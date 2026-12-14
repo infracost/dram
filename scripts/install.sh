@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install the complete CLI AI release bundle. Setup and plugin activation are separate.
+# Install the Dram release bundle, then start setup in the terminal.
 set -eu
 
 fail() {
@@ -91,7 +91,7 @@ main() {
     [ -f "$stage/bundle/plugin/.claude-plugin/plugin.json" ] &&
     [ -f "$stage/bundle/plugin/bin/dram" ] || fail 'The archive is missing the CLI or plugin.'
   chmod +x "$stage/bundle/plugin/bin/dram"
-  "$stage/bundle/plugin/bin/dram" --version
+  "$stage/bundle/plugin/bin/dram" --version >/dev/null || fail 'The downloaded executable does not run on this machine.'
   mkdir -p "$bin_dir"
   bin_tmp=$(mktemp "$bin_dir/.dram.XXXXXX")
   cp "$stage/bundle/plugin/bin/dram" "$bin_tmp"
@@ -103,14 +103,19 @@ main() {
   bin_tmp=''
   committed=true
 
-  printf '\nInstalled Dram %s.\nExecutable: %s/dram\nMarketplace: %s\n' "$version" "$bin_dir" "$install_dir"
+  printf 'Installed Dram %s to ~/.local/bin/dram\n' "$version"
   case ":$PATH:" in
     *":$bin_dir:"*) ;;
-    *) printf '\nAdd %s to PATH, or use the full executable path.\n' "$bin_dir" ;;
+    *) printf 'Add %s to your PATH to run dram by name.\n' "$bin_dir" ;;
   esac
-  printf '\nRun setup when ready; installation has not enabled background analysis:\n  dram setup\n'
-  printf 'Then install or update the Claude Code plugin, and restart Claude Code:\n  dram plugin install\n'
-  printf 'More: https://www.infracost.io/docs/dram/\n'
+  # A script piped to sh has the rest of the script as stdin, so setup is kept
+  # off it and reads the terminal itself. Without a terminal, as in CI or under
+  # an agent, setup is left to run later.
+  if [ -t 2 ] && (: </dev/tty) 2>/dev/null; then
+    "$bin_dir/dram" setup </dev/null
+  else
+    printf '\nRun %s/dram setup to finish.\n' "$bin_dir"
+  fi
 }
 
 main "$@"
