@@ -22,9 +22,9 @@ Each release archive is a folder holding this plugin, with `dram` in its `bin` f
 dram plugin install
 ```
 
-It adds the release folder as the `dram` marketplace and installs the plugin. Run it again after an upgrade to update the plugin. A `dram` marketplace from another folder is replaced.
+`dram setup` adds the plugin for you, so most people never type this. The command adds the release folder as the `dram` marketplace and installs the plugin. Run it again after an upgrade to update the plugin. A `dram` marketplace from another folder is replaced.
 
-Claude Code installs a copy of the plugin folder, and the plugin runs the `dram` in its own `bin` folder, so there's nothing else to configure. Run `plugin/bin/dram setup` from the release folder once if you haven't, so there's a report to show.
+Claude Code installs a copy of the plugin folder, and the plugin runs the `dram` in its own `bin` folder, so there's nothing else to configure. While the first review runs, `/dram` says so; your recommendations appear when it finishes.
 
 ## Install it for an organization
 

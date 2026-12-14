@@ -49,9 +49,12 @@ version.
 
 The installer needs only a POSIX shell, curl, tar and shasum or sha256sum.
 `DRAM_VERSION` selects a version. It installs the complete bundle and a
-separate CLI executable at the scheduler's stable path. It does not run setup
-or change preferences. Claude Code caches the plugin by its version, so after
-a reinstall `dram plugin install` updates the marketplace and the plugin.
+separate CLI executable at the scheduler's stable path. With a terminal
+present it then starts `dram setup`, which changes nothing until you press
+Enter. Without a terminal it says to run
+`dram setup`. Setup adds the plugin to Claude Code and, on a rerun, replaces
+Claude Code's cached copy with the new bundle's. `dram plugin install` does
+the same for the plugin alone.
 
 ## Test distribution locally
 
