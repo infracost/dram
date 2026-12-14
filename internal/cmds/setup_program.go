@@ -1,0 +1,235 @@
+package cmds
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/charmbracelet/bubbles/spinner"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/infracost/dram/internal/agent"
+	"github.com/infracost/dram/internal/ui"
+)
+
+// setupView is which of setup's views is on screen.
+type setupView int
+
+const (
+	// viewSummary shows what Dram will do and waits for Enter.
+	viewSummary setupView = iota
+	// viewEditor is the settings one step away, behind "c".
+	viewEditor
+	// viewApplying carries out the choices, one step at a time.
+	viewApplying
+)
+
+// setupStep is one thing setup does after Enter. It reports through the ui
+// package, and the program shows what it printed once it finishes.
+type setupStep struct {
+	label string
+	// skip is asked just before the step would start, since an earlier step
+	// can make it unnecessary.
+	skip func() bool
+	run  func() error
+}
+
+type stepDoneMsg struct {
+	said string
+	err  error
+}
+
+// setupProgram is interactive setup from the summary to the last step, as one
+// Bubble Tea program. It stays inline so the result remains in the terminal's
+// history, and it draws nothing once finished: runSetup prints `said`.
+type setupProgram struct {
+	ctx             context.Context
+	g               *globals
+	choices, before setupChoices
+	agents          []agent.Presence
+
+	view          setupView
+	width, height int
+	editor        *setupEditor
+	spinner       spinner.Model
+
+	steps []setupStep
+	step  int
+	// out is what each finished step printed, by step. pending marks the
+	// steps expected to run, to list them before their turn.
+	out     []string
+	pending []bool
+	// started is when the step now running began, for the seconds beside it.
+	started time.Time
+	// framed is false when there is nothing to show but one line.
+	framed bool
+	// ending follows the steps' own lines once they are done.
+	ending func() string
+
+	// said is everything setup has to leave on screen when it ends.
+	said     string
+	err      error
+	finished bool
+}
+
+func newSetupProgram(ctx context.Context, g *globals, choices setupChoices, agents []agent.Presence) *setupProgram {
+	before := choices
+	before.Plan = clonePlan(choices.Plan)
+	dots := spinner.New(spinner.WithSpinner(spinner.MiniDot))
+	dots.Style = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#cf7100", Dark: "#ffb433"})
+	return &setupProgram{ctx: ctx, g: g, choices: choices, before: before, agents: agents, width: setupWidth(), height: 24, spinner: dots}
+}
+
+func (m *setupProgram) Init() tea.Cmd { return nil }
+
+func (m *setupProgram) finish(said string) (tea.Model, tea.Cmd) {
+	m.said += said
+	m.finished = true
+	return m, tea.Quit
+}
+
+func (m *setupProgram) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if size, ok := msg.(tea.WindowSizeMsg); ok {
+		m.width, m.height = max(16, min(size.Width-4, 104)), size.Height
+	}
+	switch m.view {
+	case viewEditor:
+		_, cmd := m.editor.Update(msg)
+		if m.editor.done {
+			m.editor.commit()
+			m.editor, m.view = nil, viewSummary
+			return m, nil
+		}
+		return m, cmd
+	case viewApplying:
+		switch msg := msg.(type) {
+		case spinner.TickMsg:
+			var cmd tea.Cmd
+			m.spinner, cmd = m.spinner.Update(msg)
+			return m, cmd
+		case stepDoneMsg:
+			m.out[m.step] = msg.said
+			if msg.err != nil {
+				m.err = msg.err
+				return m.finish("")
+			}
+			m.step++
+			return m.nextStep()
+		}
+		return m, nil
+	}
+	key, ok := msg.(tea.KeyMsg)
+	if !ok {
+		return m, nil
+	}
+	switch {
+	case key.Type == tea.KeyEnter:
+		if m.choices.Saved && m.choices.same(m.before) {
+			m.steps = []setupStep{{label: "Checking what is installed", run: func() error { refreshSetup(m.ctx, m.choices); return nil }}}
+			m.ending = func() string { return "\n  Nothing changed.\n" }
+		} else {
+			m.steps, m.ending = applySteps(m.ctx, m.g, m.choices, m.before, m.agents)
+			m.framed = true
+		}
+		m.out, m.pending = make([]string, len(m.steps)), make([]bool, len(m.steps))
+		for i, step := range m.steps {
+			m.pending[i] = step.skip == nil || !step.skip()
+		}
+		m.view = viewApplying
+		model, cmd := m.nextStep()
+		return model, tea.Batch(cmd, m.spinner.Tick)
+	case key.String() == "c" || key.String() == "C":
+		// Tests change the choices directly in place of the form.
+		if editChoices != nil {
+			if err := editChoices(&m.choices); err != nil {
+				m.err = err
+				return m.finish("")
+			}
+			return m, nil
+		}
+		m.editor = newSetupEditor(&m.choices)
+		m.editor.width, m.editor.height = m.width, m.height
+		m.view = viewEditor
+	case key.Type == tea.KeyEsc || key.Type == tea.KeyCtrlC || key.String() == "q" || key.String() == "Q":
+		return m.finish("\n  Nothing changed.\n")
+	}
+	return m, nil
+}
+
+// nextStep starts the first step from m.step on that has work to do, or ends
+// setup when none is left.
+func (m *setupProgram) nextStep() (tea.Model, tea.Cmd) {
+	for ; m.step < len(m.steps); m.step++ {
+		if skip := m.steps[m.step].skip; skip == nil || !skip() {
+			run := m.steps[m.step].run
+			m.started = time.Now()
+			return m, func() tea.Msg {
+				var said bytes.Buffer
+				restore := ui.CaptureOutput(&said)
+				err := run()
+				restore()
+				return stepDoneMsg{said: said.String(), err: err}
+			}
+		}
+	}
+	return m.finish(m.progress() + m.ending())
+}
+
+// progress is setup under way or done: the sections with each step's result
+// where the plan was, or, with nothing to frame, the results alone.
+func (m *setupProgram) progress() string {
+	var rows []string
+	for i, step := range m.steps {
+		switch {
+		case i < m.step || (i == m.step && m.out[i] != ""):
+			for _, line := range strings.Split(strings.TrimRight(m.out[i], "\n"), "\n") {
+				if line != "" {
+					rows = append(rows, strings.TrimPrefix(line, "  "))
+				}
+			}
+		case i == m.step:
+			row := m.spinner.View() + "  " + step.label
+			if s := int(time.Since(m.started).Seconds()); s > 0 {
+				row = setupPair(row, ui.Muted(strconv.Itoa(s)+"s"), contentWidth(m.width))
+			}
+			rows = append(rows, row)
+		case m.pending[i]:
+			rows = append(rows, ui.MarkSkip()+"  "+ui.Muted(step.label))
+		}
+	}
+	if !m.framed {
+		if len(rows) == 0 {
+			return ""
+		}
+		return "\n  " + strings.Join(rows, "\n  ") + "\n"
+	}
+	layout := summaryLayout(m.choices, m.width)
+	layout.title, layout.progress = "Setting up", rows
+	if m.step >= len(m.steps) {
+		layout.title = "Set up"
+	}
+	return "\n" + inset(layout.sections(), 2) + "\n"
+}
+
+func (m *setupProgram) View() string {
+	if m.finished {
+		return ""
+	}
+	switch m.view {
+	case viewEditor:
+		return m.editor.View()
+	case viewApplying:
+		return strings.TrimSuffix(m.progress(), "\n")
+	}
+	return strings.TrimSuffix(setupScreen(m.choices, m.width), "\n")
+}
+
+// runProgram runs setup's program on the terminal; tests replace it to feed
+// keys without one.
+var runProgram = func(m *setupProgram) error {
+	_, err := tea.NewProgram(m, tea.WithInputTTY(), tea.WithOutput(os.Stderr)).Run()
+	return err
+}

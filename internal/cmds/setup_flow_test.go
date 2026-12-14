@@ -1,0 +1,466 @@
+package cmds
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/charmbracelet/bubbles/spinner"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/infracost/dram/internal/agent"
+	"github.com/infracost/dram/internal/collected"
+	"github.com/infracost/dram/internal/config"
+	"github.com/infracost/dram/internal/schedule"
+	"github.com/infracost/dram/internal/sessions"
+)
+
+// twoAgents is a first run's choices on a machine with Claude Code and Codex.
+func twoAgents() setupChoices {
+	usable := func(name string) agent.Presence {
+		return agent.Presence{Agent: name, Binary: "/bin/" + name, Installed: true, Compatible: true}
+	}
+	return setupChoices{
+		Plan: planSetup([]agent.Presence{usable("claude"), usable("codex"), {Agent: "copilot"}}, []sessions.LocationActivity{
+			{Source: "claude", Root: "/h/.claude", Files: 300, Recent: 212},
+			{Source: "codex", Root: "/h/.codex", Files: 40, Recent: 40},
+		}, nil, nil),
+		Logins: map[string]string{}, Plugin: true, Reviews: true, Telemetry: true,
+		Every: 6 * time.Hour,
+	}
+}
+
+// The keys a test gives setup that are not letters.
+const (
+	keyEnter  = '\r'
+	keyEscape = 0x1b
+)
+
+func screenText(c setupChoices) string { return ansi.Strip(setupScreen(c, 76)) }
+
+func TestSetupScreenOnAFirstRun(t *testing.T) {
+	got := screenText(twoAgents())
+	previous := -1
+	for _, part := range []string{"Sessions to review", "Claude Code", "Codex", "Dram will", "Claude Code", "first review", "every 6 hours", "Infracost", "Set up Dram", "Change settings", "Quit"} {
+		index := strings.Index(got[previous+1:], part)
+		if index < 0 {
+			t.Fatalf("missing or misplaced %q:\n%s", part, got)
+		}
+		previous += index + 1
+	}
+	// No frame: three rules, the sections' two and the one over the keys.
+	if strings.ContainsAny(got, "│╭╰") || strings.Count(got, "\n  ─") != 3 || strings.Count(got, "✓") != 2 {
+		t.Fatal(got)
+	}
+}
+
+func TestSetupHeader(t *testing.T) {
+	mark := "top\nmid\nend"
+	wide := setupHeader(mark, "Title", "Description", 76)
+	if !strings.Contains(wide, "end\n  \n  Title") {
+		t.Fatal(wide)
+	}
+	narrow := setupHeader(mark, "Title", "Description", 32)
+	if strings.Index(narrow, "Title") < strings.Index(narrow, "end") {
+		t.Fatal(narrow)
+	}
+}
+
+func TestSetupWidths(t *testing.T) {
+	c := twoAgents()
+	a := &c.Plan.Agents[0]
+	a.Locations = append(a.Locations, sessions.LocationActivity{Source: "claude", Root: "/home/user/" + strings.Repeat("folder", 15), Recent: 1})
+	c.Logins[a.Locations[0].Root] = strings.Repeat("user", 12) + "@example.com"
+	for _, w := range []int{28, 36, 48, 60, 76, 84} {
+		screen := setupScreen(c, w)
+		for _, line := range strings.Split(screen, "\n") {
+			if ansi.StringWidth(line) > w+2 {
+				t.Errorf("width %d exceeded by %q", w, line)
+			}
+		}
+	}
+}
+
+func TestSetupEnding(t *testing.T) {
+	for _, tc := range []struct {
+		saved, plugin, reviewing bool
+		want, avoid              string
+	}{
+		{false, true, true, "let you know in Claude Code", "minutes"},
+		{false, false, true, "dram recommendations", "/dram"},
+		{true, true, false, "/dram", "when the review finishes"},
+		{false, true, false, "\n", "/dram"},
+		{false, false, false, "\n", "recommendations"},
+	} {
+		got := ansi.Strip(setupEnding(tc.saved, tc.plugin, tc.reviewing))
+		if !strings.Contains(got, tc.want) || strings.Contains(got, tc.avoid) {
+			t.Errorf("%+v: %q", tc, got)
+		}
+	}
+}
+
+// An agent with several history folders gets a row for each, labeled with
+// the login signed in there now, and a folder left out says so.
+func TestSetupScreenListsEachProfile(t *testing.T) {
+	c := twoAgents()
+	claude := &c.Plan.Agents[0]
+	claude.Locations = append(claude.Locations, sessions.LocationActivity{Source: "claude", Root: "/h/.claude-home", Files: 9, Recent: 9})
+	c.Logins = map[string]string{"/h/.claude": "pat@work.example", "/h/.claude-home": "pat@home.example"}
+	got := screenText(c)
+	for _, want := range []string{
+		"✓  Claude Code", "212 sessions", "\n     pat@work.example  /h/.claude\n",
+		"pat@home.example", "9 sessions excluded", "/h/.claude-home",
+		"40 sessions",
+		"in Claude Code (1 profile)",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %q in:\n%s", want, got)
+		}
+	}
+}
+
+func TestSetupScreenNamesWhatIsTurnedOff(t *testing.T) {
+	c := twoAgents()
+	c.Plugin, c.Reviews, c.Telemetry, c.TelemetryEnv = false, false, false, "DO_NOT_TRACK"
+	got := screenText(c)
+	for _, want := range []string{"Off: the Claude Code plugin, automatic reviews, telemetry", "DO_NOT_TRACK"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %q in:\n%s", want, got)
+		}
+	}
+	for _, not := range []string{"Install the Dram plugin", "Infracost", "every 6 hours"} {
+		if strings.Contains(got, not) {
+			t.Fatalf("still says %q:\n%s", not, got)
+		}
+	}
+}
+
+// Sessions whose agent can't run a review are shown, with what to do, and
+// without Claude Code the screen says where results are read.
+func TestSetupScreenSaysHowToIncludeAnAgentItCantUse(t *testing.T) {
+	c := twoAgents()
+	c.Plan.Agents[0].Presence = agent.Presence{Agent: "claude", Installed: true, Missing: "--json-schema"}
+	c.Plan.Agents[0].Selected = map[string]bool{}
+	c.Plugin = false
+	got := screenText(c)
+	for _, want := range []string{
+		"Claude Code", "needs an update",
+		"✓  Codex",
+		"To include Claude Code, update it with claude update",
+		"Show results with dram recommendations",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %q in:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "Off:") {
+		t.Fatalf("a plugin that can't be added is not a choice turned off:\n%s", got)
+	}
+}
+
+func TestSetupScreenOnARerunShowsCurrentChoices(t *testing.T) {
+	c := twoAgents()
+	c.Saved = true
+	got := screenText(c)
+	for _, want := range []string{"Dram will", "Show your budget and recommendations in Claude Code", "Automatically review new sessions every 6 hours", "[Enter] Save settings"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %q in:\n%s", want, got)
+		}
+	}
+}
+
+func TestEveryPhrase(t *testing.T) {
+	for d, want := range map[time.Duration]string{6 * time.Hour: "every 6 hours", time.Hour: "every hour", 24 * time.Hour: "every day", 30 * time.Minute: "every 30 minutes"} {
+		if got := everyPhrase(d); got != want {
+			t.Errorf("%v: got %q, want %q", d, got, want)
+		}
+	}
+}
+
+// setupMachine is a home folder with recent Claude Code sessions and a claude
+// command that passes setup's checks, plus records of everything setup would
+// change outside its state directory.
+type setupMachine struct {
+	state    string
+	claude   []string
+	schedule int
+	reviews  int
+	loaded   bool
+	offs     int
+}
+
+func newSetupMachine(t *testing.T, keys ...rune) *setupMachine {
+	t.Helper()
+	base := t.TempDir()
+	t.Setenv("HOME", base)
+	for _, name := range []string{"CLAUDE_CONFIG_DIR", "CODEX_HOME", "COPILOT_HOME", "DO_NOT_TRACK", "DRAM_TELEMETRY"} {
+		t.Setenv(name, "")
+		_ = os.Unsetenv(name)
+	}
+	session := filepath.Join(base, ".claude", "projects", "p", "s.jsonl")
+	if err := os.MkdirAll(filepath.Dir(session), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(session, []byte(`{"type":"user","uuid":"u1","sessionId":"s","message":{"role":"user","content":"Fix the importer"}}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := &setupMachine{state: filepath.Join(base, "state")}
+	bin := filepath.Join(base, "bin")
+	script := "#!/bin/sh\ncase \"$*\" in *--version*) echo '2.1.345 (Claude Code)'; exit 0;; *--help*) echo '--model --output-format --safe-mode --no-session-persistence --tools --json-schema'; exit 0;; esac\nexit 1\n"
+	if err := os.MkdirAll(bin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(script), 0o700); err != nil { // #nosec G306 -- a test stand-in that must run
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+"/usr/bin"+string(os.PathListSeparator)+"/bin")
+
+	installed := false
+	saved := []any{atTerminal, runProgram, editChoices, claudePlugin, pluginSource, scheduleOn, startReview, schedulerStatus}
+	savedOff, savedSelf := scheduleOff, installSelf
+	scheduleOff = func(context.Context, string) (*collected.ScheduleOffResult, error) {
+		m.offs++
+		m.loaded = false
+		return &collected.ScheduleOffResult{}, nil
+	}
+	installSelf = func(context.Context) (schedule.SelfInstall, error) { return schedule.SelfInstall{}, nil }
+	t.Cleanup(func() {
+		scheduleOff, installSelf = savedOff, savedSelf
+		atTerminal, runProgram, editChoices = saved[0].(func() bool), saved[1].(func(*setupProgram) error), saved[2].(func(*setupChoices) error)
+		claudePlugin = saved[3].(func(context.Context, string, string, ...string) (string, error))
+		pluginSource, startReview = saved[4].(func() (string, error)), saved[6].(func(string) error)
+		scheduleOn = saved[5].(func(context.Context, string, time.Duration) (*collected.ScheduleOnResult, error))
+		schedulerStatus = saved[7].(func(context.Context, string) *collected.ScheduleStatus)
+	})
+	atTerminal = func() bool { return true }
+	// In place of a terminal: feed the test's keys to the program and run
+	// each command it returns, in order.
+	runProgram = func(p *setupProgram) error {
+		var waiting []tea.Msg
+		var take func(tea.Cmd)
+		take = func(cmd tea.Cmd) {
+			if cmd == nil {
+				return
+			}
+			switch msg := cmd().(type) {
+			case tea.BatchMsg:
+				for _, c := range msg {
+					take(c)
+				}
+			case spinner.TickMsg, tea.QuitMsg:
+			default:
+				waiting = append(waiting, msg)
+			}
+		}
+		for !p.finished {
+			var msg tea.Msg
+			switch {
+			case len(waiting) > 0:
+				msg, waiting = waiting[0], waiting[1:]
+			case len(keys) == 0:
+				t.Fatal("setup asked for more keys than the test gave")
+			default:
+				msg = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{keys[0]}}
+				switch keys[0] {
+				case keyEnter:
+					msg = tea.KeyMsg{Type: tea.KeyEnter}
+				case keyEscape:
+					msg = tea.KeyMsg{Type: tea.KeyEsc}
+				}
+				keys = keys[1:]
+			}
+			_, cmd := p.Update(msg)
+			take(cmd)
+		}
+		return nil
+	}
+	editChoices = func(*setupChoices) error { t.Fatal("the change form opened"); return nil }
+	pluginSource = func() (string, error) { return "/bundle", nil }
+	claudePlugin = func(_ context.Context, _, _ string, args ...string) (string, error) {
+		call := strings.Join(args, " ")
+		m.claude = append(m.claude, call)
+		switch call {
+		case "install " + pluginID:
+			installed = true
+		case "uninstall " + pluginID:
+			installed = false
+		case "list --json":
+			if installed {
+				return `[{"id":"dram@dram","enabled":true}]`, nil
+			}
+			return "[]", nil
+		}
+		return "", nil
+	}
+	scheduleOn = func(_ context.Context, _ string, every time.Duration) (*collected.ScheduleOnResult, error) {
+		m.schedule++
+		m.loaded = true
+		return &collected.ScheduleOnResult{Platform: "linux", IntervalSeconds: int64(every / time.Second), ExecutableOnPath: true}, nil
+	}
+	schedulerStatus = func(_ context.Context, _ string) *collected.ScheduleStatus {
+		return &collected.ScheduleStatus{Installed: m.loaded, SchedulerLoaded: m.loaded}
+	}
+	startReview = func(string) error { m.reviews++; return nil }
+	return m
+}
+
+func (m *setupMachine) setting(t *testing.T, key string) string {
+	t.Helper()
+	return strings.TrimSpace(mustExecute(t, m.state, "config", "get", key))
+}
+
+// Enter on a first run saves every default, adds the plugin, turns on
+// automatic reviews and starts a review.
+func TestSetupAppliesTheDefaultsOnEnter(t *testing.T) {
+	m := newSetupMachine(t, keyEnter)
+	mustExecute(t, m.state, "setup")
+	if got := m.setting(t, "agents.claude.locations"); !strings.HasSuffix(got, string(filepath.Separator)+".claude") {
+		t.Fatalf("locations = %q", got)
+	}
+	if got := m.setting(t, "telemetry"); got != "on" {
+		t.Fatalf("telemetry = %q", got)
+	}
+	if !slices.Contains(m.claude, "marketplace add /bundle") || !slices.Contains(m.claude, "install "+pluginID) {
+		t.Fatalf("plugin calls: %v", m.claude)
+	}
+	if m.schedule != 1 || m.reviews != 1 {
+		t.Fatalf("schedule on %d times, reviews started %d", m.schedule, m.reviews)
+	}
+}
+
+// launchd starts a job as it loads it, so setup starts no second review.
+func TestSetupLeavesTheFirstReviewToLaunchd(t *testing.T) {
+	m := newSetupMachine(t, keyEnter)
+	scheduleOn = func(context.Context, string, time.Duration) (*collected.ScheduleOnResult, error) {
+		return &collected.ScheduleOnResult{Platform: "darwin", ExecutableOnPath: true}, nil
+	}
+	mustExecute(t, m.state, "setup")
+	if m.reviews != 0 {
+		t.Fatalf("started %d reviews beside launchd's", m.reviews)
+	}
+}
+
+func TestSetupChangesNothingOnQuit(t *testing.T) {
+	m := newSetupMachine(t, 'x', 'q')
+	mustExecute(t, m.state, "setup")
+	if _, err := os.Stat(filepath.Join(m.state, config.SettingsFile)); err == nil || len(m.claude) != 0 || m.schedule != 0 || m.reviews != 0 {
+		t.Fatalf("quit changed something: settings %v, claude %v, schedule %d, reviews %d", err, m.claude, m.schedule, m.reviews)
+	}
+}
+
+// What the form turns off is not done, and telemetry is saved as off.
+func TestSetupAppliesWhatTheFormChanged(t *testing.T) {
+	m := newSetupMachine(t, 'c', keyEnter)
+	editChoices = func(c *setupChoices) error {
+		c.Plugin, c.Reviews, c.Telemetry = false, false, false
+		return nil
+	}
+	mustExecute(t, m.state, "setup")
+	if got := m.setting(t, "telemetry"); got != "off" {
+		t.Fatalf("telemetry = %q", got)
+	}
+	if len(m.claude) != 0 || m.schedule != 0 {
+		t.Fatalf("claude %v, schedule %d", m.claude, m.schedule)
+	}
+	if m.reviews != 1 {
+		t.Fatalf("a first run reviews once even with automatic reviews off; started %d", m.reviews)
+	}
+}
+
+// A rerun opens on what is in place. Keeping it starts no review; turning
+// the plugin and automatic reviews off removes both and reviews nothing.
+func TestSetupRerunStartsFromWhatIsInPlace(t *testing.T) {
+	m := newSetupMachine(t, keyEnter, keyEnter, 'c', keyEnter)
+	mustExecute(t, m.state, "setup")
+	mustExecute(t, m.state, "setup")
+	if m.schedule != 1 || m.reviews != 1 {
+		t.Fatalf("keeping the choices: schedule on %d times, reviews %d", m.schedule, m.reviews)
+	}
+	editChoices = func(c *setupChoices) error {
+		if !c.Saved || !c.Plugin || !c.Reviews || !c.Telemetry {
+			t.Fatalf("the rerun did not start from what is in place: %+v", c)
+		}
+		c.Plugin, c.Reviews = false, false
+		return nil
+	}
+	m.claude = nil
+	mustExecute(t, m.state, "setup")
+	if !slices.Contains(m.claude, "uninstall "+pluginID) {
+		t.Fatalf("plugin calls: %v", m.claude)
+	}
+	if m.reviews != 1 || m.offs != 1 {
+		t.Fatalf("turning things off: reviews started %d, schedule off %d times", m.reviews, m.offs)
+	}
+}
+
+func TestSetupWithNoSessionsSaysSoAndSavesNothing(t *testing.T) {
+	m := newSetupMachine(t)
+	home, _ := os.UserHomeDir()
+	if err := os.RemoveAll(filepath.Join(home, ".claude")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := execute(t, m.state, "setup"); err != ErrReported {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(m.state, config.SettingsFile)); err == nil {
+		t.Fatal("settings were saved")
+	}
+}
+
+// The rules, the rows and the notes share one width, so the right edge is one
+// line down the screen. The notes run on as one paragraph.
+func TestSetupScreenKeepsOneWidth(t *testing.T) {
+	c := twoAgents()
+	for _, width := range []int{76, 104} {
+		screen := ansi.Strip(setupScreen(c, width))
+		for _, line := range strings.Split(screen, "\n") {
+			if strings.HasPrefix(line, "  ─") && ansi.StringWidth(line) != 74 {
+				t.Fatalf("a rule of another width: %q", line)
+			}
+			if ansi.StringWidth(line) > 74 {
+				t.Fatalf("a row past the rules: %q", line)
+			}
+		}
+		if !strings.Contains(screen, "\n  Dram will\n  ─") || !strings.Contains(screen, "\n  Reviews send excerpts") || !strings.Contains(screen, "budget. By default, Infracost") {
+			t.Fatal(screen)
+		}
+	}
+}
+
+func TestSetupChangesInstalledInterval(t *testing.T) {
+	m := newSetupMachine(t, keyEnter, 'c', keyEnter, 'c', keyEnter)
+	mustExecute(t, m.state, "setup")
+	editChoices = func(c *setupChoices) error {
+		c.Every = time.Hour
+		return nil
+	}
+	install := scheduleOn
+	scheduleOn = func(ctx context.Context, path string, every time.Duration) (*collected.ScheduleOnResult, error) {
+		if every != time.Hour {
+			t.Fatalf("scheduler received %v", every)
+		}
+		return install(ctx, path, every)
+	}
+	mustExecute(t, m.state, "setup")
+	if got := m.setting(t, "schedule.every"); got != "1h" || m.schedule != 2 || m.reviews != 1 {
+		t.Fatalf("saved %q, installs %d, reviews %d", got, m.schedule, m.reviews)
+	}
+	editChoices = func(c *setupChoices) error {
+		if c.Every != time.Hour {
+			t.Fatalf("rerun showed %v", c.Every)
+		}
+		c.Every = 24 * time.Hour
+		return nil
+	}
+	scheduleOn = func(context.Context, string, time.Duration) (*collected.ScheduleOnResult, error) {
+		return nil, os.ErrPermission
+	}
+	mustExecute(t, m.state, "setup")
+	if got := m.setting(t, "schedule.every"); got != "1h" {
+		t.Fatalf("failed install saved %q", got)
+	}
+}

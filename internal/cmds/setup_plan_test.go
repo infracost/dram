@@ -2,7 +2,6 @@ package cmds
 
 import (
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 
@@ -117,17 +116,6 @@ func TestPlanSetup(t *testing.T) {
 	})
 }
 
-func TestSetupOutcomeNextSteps(t *testing.T) {
-	got := setupOutcome{Scheduled: true, Reviewed: true, Problems: true}.nextSteps()
-	if len(got) != 3 || got[0] != (nextStep{config.CommandName + " recs", "for what it found"}) {
-		t.Fatalf("got %v", got)
-	}
-	got = setupOutcome{}.nextSteps()
-	if len(got) != 1 || got[0] != (nextStep{config.CommandName + " run", "to build your first report"}) {
-		t.Fatalf("got %v", got)
-	}
-}
-
 // Several histories, plus a local one, must
 // all be offered with a question rather than silently picked.
 func TestPlanAsksAcrossLocalAndOtherUserHistories(t *testing.T) {
@@ -153,16 +141,5 @@ func TestPlanDoesNotAskWithOneActiveLocation(t *testing.T) {
 	a := planSetup([]agent.Presence{claude}, locations, map[string][]string{"claude": {"/a"}}, map[string]bool{"/a": true}).Agents[0]
 	if a.Ask || !a.Selected["/a"] {
 		t.Fatalf("ask=%v selected=%v", a.Ask, a.Selected)
-	}
-}
-
-func TestPartialFirstRunDoesNotPromiseAFinishedReview(t *testing.T) {
-	got := setupOutcome{Scheduled: true, Reviewed: true, Partial: true}.nextSteps()
-	if !strings.Contains(got[0].text, "background runs finish") || slices.ContainsFunc(got, func(s nextStep) bool { return strings.HasSuffix(s.command, "report --open") }) {
-		t.Fatal(got)
-	}
-	got = setupOutcome{Reviewed: true, Partial: true}.nextSteps()
-	if got[0].command != config.CommandName+" run" {
-		t.Fatal(got)
 	}
 }

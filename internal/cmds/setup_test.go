@@ -1,7 +1,6 @@
 package cmds
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,68 +20,6 @@ import (
 	"github.com/infracost/dram/internal/schedule"
 	"github.com/infracost/dram/internal/sessions"
 )
-
-func TestSetupSchedulesOnlyAfterTheFirstRun(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	w := &pipeline.StateDir{Path: t.TempDir()}
-	saved := scheduleOn
-	t.Cleanup(func() { scheduleOn = saved })
-	order := []string{}
-	scheduleOn = func(_ context.Context, state string, every time.Duration) (*collected.ScheduleOnResult, error) {
-		order = append(order, "schedule")
-		release, err := fsutil.LockState(state, "writer")
-		if err != nil {
-			return nil, err
-		}
-		release()
-		return &collected.ScheduleOnResult{IntervalSeconds: int64(every / time.Second), Mechanism: "fixture"}, nil
-	}
-	outcome := setupOutcome{}
-	ask := func(install bool) func() (bool, time.Duration, error) {
-		return func() (bool, time.Duration, error) {
-			order = append(order, "ask")
-			return install, time.Hour, nil
-		}
-	}
-	err := scheduleSteps(context.Background(), w, false, &outcome, func() error {
-		order = append(order, "first run")
-		release, err := fsutil.LockState(w.Path, "writer")
-		if err != nil {
-			return err
-		}
-		release()
-		return nil
-	}, ask(true))
-	if err != nil || strings.Join(order, ",") != "first run,ask,schedule" || !outcome.Scheduled || outcome.Problems {
-		t.Fatalf("order %v, run %v, outcome %+v", order, err, outcome)
-	}
-	order = nil
-	outcome = setupOutcome{}
-	failed := errors.New("fixture first-run failure")
-	if err := scheduleSteps(context.Background(), w, false, &outcome, func() error { order = append(order, "first run"); return failed }, ask(true)); !errors.Is(err, failed) || strings.Join(order, ",") != "first run,ask,schedule" || !outcome.Scheduled {
-		t.Fatalf("after a failed first run: order %v, %v, outcome %+v", order, err, outcome)
-	}
-	order = nil
-	if err := scheduleSteps(context.Background(), w, false, &outcome, func() error { order = append(order, "first run"); return nil }, ask(false)); err != nil || strings.Join(order, ",") != "first run,ask" {
-		t.Fatalf("without a schedule: order %v, %v", order, err)
-	}
-}
-
-func TestAnInterruptedFirstRunEndsSetupBeforeTheNextQuestion(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	asked := false
-	err := scheduleSteps(ctx, &pipeline.StateDir{Path: t.TempDir()}, false, &setupOutcome{}, func() error {
-		cancel()
-		return nil
-	}, func() (bool, time.Duration, error) {
-		asked = true
-		return true, time.Hour, nil
-	})
-	if !errors.Is(err, errSetupCancelled) || asked {
-		t.Fatalf("Ctrl+C during the first review must stop setup: %v, asked %v", err, asked)
-	}
-}
 
 // setup --yes on a Linux machine without a systemd user session saves the
 // settings and skips the schedule.
@@ -139,33 +76,6 @@ func TestMergeLocationsSkipsDuplicates(t *testing.T) {
 	})
 	if len(got) != 2 || got[0].Recent != 1 || got[1].Root != "/h/.codex-work" {
 		t.Fatalf("%+v", got)
-	}
-}
-
-// huh scrolls a multi-select to its first preselected option; when the
-// saved choice sorts last, every other location must still be on screen.
-func TestLocationPickerShowsEveryLocation(t *testing.T) {
-	a := &setupAgent{
-		Presence: agent.Presence{Agent: "claude"},
-		Locations: []sessions.LocationActivity{
-			{Source: "claude", Root: "/agent/.claude-infracost", Recent: 184},
-			{Source: "claude", Root: "/agent/.claude", Recent: 105},
-			{Source: "claude", Root: "/me/.claude", Recent: 3},
-		},
-		Selected: map[string]bool{"/me/.claude": true},
-	}
-	chosen := []string{}
-	field := locationPicker(a, &chosen)
-	field.Focus()
-	field.Update(nil)
-	view := field.View()
-	for _, want := range []string{".claude-infracost", "/agent/.claude,", "/me/.claude", "Other…"} {
-		if !strings.Contains(view, want) {
-			t.Fatalf("picker hides %q:\n%s", want, view)
-		}
-	}
-	if !reflect.DeepEqual(chosen, []string{"/me/.claude"}) {
-		t.Fatalf("chosen = %v", chosen)
 	}
 }
 
@@ -259,12 +169,5 @@ func TestSetupStopsOnAnEarlierExclusionItCantRead(t *testing.T) {
 func TestSetupNeedsATerminalOrYes(t *testing.T) {
 	if _, err := execute(t, t.TempDir(), "setup"); err == nil || !strings.Contains(err.Error(), "--yes") {
 		t.Fatal(err)
-	}
-}
-
-func TestSetupStepsRunOnlyInteractively(t *testing.T) {
-	ran, err := runSetupStep("Step", true, func() error { t.Fatal("ran without a terminal"); return nil })
-	if ran || err != nil {
-		t.Fatal(ran, err)
 	}
 }
