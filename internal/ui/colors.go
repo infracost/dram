@@ -131,6 +131,11 @@ func wrap(code, s string) string {
 	return code + s + reset
 }
 
+// Spirit returns text in the amber of the measure in Dram's glass. It is the
+// warning amber, the palette's one amber, used here as a color and not a
+// state.
+func Spirit(s string) string { return wrap(warnCode, s) }
+
 // Brand returns text in the brand color.
 func Brand(s string) string { return wrap(brandCode, s) }
 

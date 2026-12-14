@@ -62,6 +62,11 @@ func Hint(indent int, msg string) {
 // alone is not enough.
 func IsInteractive() bool { return interactive() }
 
+// HasTerminal reports whether a person is at a terminal even though stdin is
+// not one, as when an install script piped to a shell starts setup. Prompts
+// then read the controlling terminal themselves.
+func HasTerminal() bool { return isTerminal(os.Stderr) && canOpenControllingTTY() }
+
 var interactive = terminalInteractive
 
 func terminalInteractive() bool {

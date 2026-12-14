@@ -20,6 +20,10 @@ func (w *outputRouter) Write(p []byte) (int, error) {
 	return target.Write(p)
 }
 
+// CaptureOutput sends what Success, Warn, Hint and the like print to w until
+// the returned function is called, for a program that draws the screen itself.
+func CaptureOutput(w io.Writer) func() { return setOutput(w) }
+
 func setOutput(w io.Writer) func() {
 	output.mu.Lock()
 	prev := output.target

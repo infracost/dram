@@ -12,6 +12,8 @@ const (
 	GlyphPending   = "·"
 	GlyphBullet    = "•"
 	GlyphSeparator = "·"
+	// GlyphFocus marks the start of the row the keys act on.
+	GlyphFocus = "▌"
 )
 
 // MarkPass is a check that passed or a step that finished.
