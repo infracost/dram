@@ -75,6 +75,10 @@ func setupDefaults(ctx context.Context, g *globals) (*collected.SetupResult, err
 	if err != nil {
 		return nil, err
 	}
+	// Taking the defaults replaces whatever an earlier setup was stopped on.
+	if err := clearStopped(w.Path); err != nil {
+		return nil, err
+	}
 	if result.Telemetry, err = telemetrySetting(w.Path); err != nil {
 		return nil, err
 	}

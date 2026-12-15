@@ -156,7 +156,7 @@ func (m *setupProgram) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case key.Type == tea.KeyEnter:
 		if m.choices.Saved && m.choices.same(m.before) {
 			m.steps = []setupStep{{label: "Checking what is installed", run: func(ctx context.Context) error { refreshSetup(ctx, m.choices); return nil }}}
-			m.ending = func() string { return nothingChanged }
+			m.ending = func() string { return clearedStopped(m.g.stateDir().Path) + nothingChanged }
 		} else {
 			m.steps, m.ending = applySteps(m.g, m.choices, m.before, m.agents)
 			m.framed = true
@@ -216,9 +216,13 @@ func (m *setupProgram) stop() (tea.Model, tea.Cmd) {
 		return m.nextStep()
 	}
 	m.stopped = true
-	if err := saveStopped(m.g.stateDir().Path, m.choices, m.before); err != nil {
-		m.err = err
-		return m.finish("")
+	// Only choices that differ from what is in place need keeping; a stopped
+	// check of what is installed has none.
+	if m.framed {
+		if err := saveStopped(m.g.stateDir().Path, m.choices, m.before); err != nil {
+			m.err = err
+			return m.finish("")
+		}
 	}
 	m.err = ErrReported
 	return m.finish(m.progress() + "\n  Run " + ui.Code(config.CommandName+" setup") + " to finish.\n\n")

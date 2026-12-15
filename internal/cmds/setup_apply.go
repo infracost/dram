@@ -87,11 +87,17 @@ func applySteps(g *globals, c, before setupChoices, agents []agent.Presence) ([]
 	}
 	return steps, func() string {
 		g.track(setupCompleted(agents, c.Reviews))
-		if err := clearStopped(w.Path); err != nil {
-			ui.Warnf("Couldn't clear the record of the stopped setup: %v", err)
-		}
-		return setupEnding(before.Saved, plugin, reviewing)
+		return clearedStopped(w.Path) + setupEnding(before.Saved, plugin, reviewing)
 	}
+}
+
+// clearedStopped deletes the record of a stopped setup now that one has
+// finished, and returns a warning line to print if it couldn't.
+func clearedStopped(state string) string {
+	if err := clearStopped(state); err != nil {
+		return "\n  " + ui.MarkWarn() + "  The record of the stopped setup couldn't be deleted: " + err.Error() + "\n"
+	}
+	return ""
 }
 
 // scheduleOff and installSelf reach the operating system's scheduler and the
@@ -305,14 +311,22 @@ func setupEnding(saved, plugin, reviewing bool) string {
 
 // pluginRoots are the Claude Code folders the plugin goes into: each selected
 // profile, or Claude Code's first folder when none is reviewed, since results
-// from the other agents still show there.
+// from the other agents still show there. A Claude Code that has never been
+// used has no folder yet, and the plugin goes into the one it will make.
 func pluginRoots(a *setupAgent) []string {
-	roots := []string{}
-	for _, l := range a.SelectedLocations() {
+	selected := a.SelectedLocations()
+	roots := make([]string, 0, len(selected))
+	for _, l := range selected {
 		roots = append(roots, l.Root)
 	}
-	if len(roots) == 0 && len(a.Locations) > 0 {
-		roots = append(roots, a.Locations[0].Root)
+	if len(roots) > 0 {
+		return roots
+	}
+	if len(a.Locations) > 0 {
+		return []string{a.Locations[0].Root}
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		return []string{filepath.Join(home, ".claude")}
 	}
 	return roots
 }

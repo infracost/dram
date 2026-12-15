@@ -615,3 +615,56 @@ func TestPluginOffNamesTheProfile(t *testing.T) {
 		t.Fatalf("%q, %q", where, command)
 	}
 }
+
+// A Claude Code that has never been used has no folder to find, and the
+// plugin still goes somewhere: the folder Claude Code will make.
+func TestPluginGoesToTheDefaultFolderWhenClaudeHasNone(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	a := &setupAgent{Presence: agent.Presence{Agent: config.Claude, Installed: true, Compatible: true}}
+	if got := pluginRoots(a); len(got) != 1 || got[0] != filepath.Join(home, ".claude") {
+		t.Fatalf("roots = %v", got)
+	}
+}
+
+// Stopping a check of what is installed keeps no record, since there are no
+// changed choices to keep, and a setup that changes nothing clears one left
+// by an earlier stop.
+func TestSetupStopRecordDoesNotOutliveItsUse(t *testing.T) {
+	m := newSetupMachine(t, keyEnter, keyEnter, keyEnter)
+	mustExecute(t, m.state, "setup")
+	m.installing = func(ctx context.Context) error {
+		m.program.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+		return ctx.Err()
+	}
+	if _, err := execute(t, m.state, "setup"); err != ErrReported {
+		t.Fatalf("err = %v", err)
+	}
+	if loadStopped(m.state) != nil {
+		t.Fatal("a stopped check left a record")
+	}
+	m.installing = nil
+	if err := saveStopped(m.state, m.program.choices, m.program.before); err != nil {
+		t.Fatal(err)
+	}
+	mustExecute(t, m.state, "setup")
+	if loadStopped(m.state) != nil {
+		t.Fatal("a setup that changed nothing left the record in place")
+	}
+}
+
+// Taking the defaults with --yes replaces a setup stopped partway.
+func TestSetupYesClearsTheStopRecord(t *testing.T) {
+	m := newSetupMachine(t, keyEnter)
+	m.installing = func(ctx context.Context) error {
+		m.program.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+		return ctx.Err()
+	}
+	if _, err := execute(t, m.state, "setup"); err != ErrReported || loadStopped(m.state) == nil {
+		t.Fatalf("err = %v", err)
+	}
+	mustExecute(t, m.state, "setup", "--yes")
+	if loadStopped(m.state) != nil {
+		t.Fatal("--yes left the record in place")
+	}
+}
