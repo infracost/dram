@@ -168,7 +168,7 @@ func (m *setupProgram) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.view = viewApplying
 		model, cmd := m.nextStep()
 		return model, tea.Batch(cmd, m.spinner.Tick)
-	case key.String() == "c" || key.String() == "C":
+	case key.String() == "c":
 		// Tests change the choices directly in place of the form.
 		if editChoices != nil {
 			if err := editChoices(&m.choices); err != nil {
@@ -180,7 +180,7 @@ func (m *setupProgram) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.editor = newSetupEditor(&m.choices)
 		m.editor.width, m.editor.height = m.width, m.height
 		m.view = viewEditor
-	case key.Type == tea.KeyEsc || interrupt || key.String() == "q" || key.String() == "Q":
+	case key.Type == tea.KeyEsc || interrupt || key.String() == "q":
 		return m.finish(nothingChanged)
 	}
 	return m, nil

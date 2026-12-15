@@ -5,9 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/huh"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/infracost/dram/internal/config"
@@ -117,8 +115,6 @@ func (m *setupEditor) hasAgent() bool {
 	return false
 }
 
-var editorKeys = huh.NewDefaultKeyMap().MultiSelect
-
 func (m *setupEditor) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -126,9 +122,9 @@ func (m *setupEditor) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.height = msg.Height
 	case tea.KeyMsg:
 		switch {
-		case key.Matches(msg, editorKeys.Up, editorKeys.Prev):
+		case msg.Type == tea.KeyUp:
 			m.cursor = (m.cursor + len(m.rows) - 1) % len(m.rows)
-		case key.Matches(msg, editorKeys.Down), msg.Type == tea.KeyTab:
+		case msg.Type == tea.KeyDown:
 			m.cursor = (m.cursor + 1) % len(m.rows)
 		case m.cursor == m.review && m.rows[m.review].on && (msg.Type == tea.KeyLeft || msg.Type == tea.KeyRight):
 			step := 1
@@ -136,12 +132,8 @@ func (m *setupEditor) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				step = -1
 			}
 			m.interval = (m.interval + step + len(m.intervals)) % len(m.intervals)
-		case key.Matches(msg, editorKeys.Toggle):
+		case msg.Type == tea.KeySpace:
 			m.rows[m.cursor].on = !m.rows[m.cursor].on
-		case key.Matches(msg, editorKeys.GotoTop):
-			m.cursor = 0
-		case key.Matches(msg, editorKeys.GotoBottom):
-			m.cursor = len(m.rows) - 1
 		case msg.Type == tea.KeyEnter:
 			if !m.hasAgent() {
 				m.cursor = 0
@@ -149,7 +141,7 @@ func (m *setupEditor) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.accepted, m.done = true, true
 			return m, nil
-		case msg.Type == tea.KeyEsc || msg.Type == tea.KeyCtrlC || msg.String() == "q":
+		case msg.Type == tea.KeyEsc:
 			m.done = true
 			return m, nil
 		}

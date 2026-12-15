@@ -17,8 +17,6 @@ func versionLabel(version string) string {
 }
 
 // Mark is an unpadded wordmark for composing with the setup introduction.
-// Inline images occupy terminal cells that text layout cannot measure, so
-// only use them on explicit request, on a row of their own.
 func Mark(version string, width int) string {
 	label := ""
 	if v := versionLabel(version); v != "" {
@@ -26,11 +24,6 @@ func Mark(version string, width int) string {
 	}
 	if !isTerminal(os.Stderr) || os.Getenv("TERM") == "dumb" {
 		return Bold("Dram") + label
-	}
-	if width >= 27+ansi.StringWidth(label) && os.Getenv("INFRACOST_ICONS") == "on" && hasIcons() {
-		if logo := imageBanner(); logo != "" {
-			return logo + label + "\n"
-		}
 	}
 	return logoMark(width, label)
 }

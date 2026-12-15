@@ -286,14 +286,16 @@ func latestResult(r *store.Run) doctorResult {
 	return doctorResult{Status: statusPass, Label: text.Time(r.FinishedAt), Detail: ui.Dim(ansi.Truncate(strings.Join(parts, ", "), detailWidth, "…"))}
 }
 
+// updateCommands is how each agent is updated from a terminal.
+var updateCommands = map[string]string{
+	config.Claude:  "claude update",
+	config.Codex:   "npm install -g @openai/codex@latest",
+	config.Copilot: "npm install -g @github/copilot@latest",
+}
+
 func upgradeHint(name string) string {
-	switch name {
-	case config.Claude:
-		return "Update Claude Code: claude update"
-	case config.Codex:
-		return "Update Codex: npm install -g @openai/codex@latest"
-	case config.Copilot:
-		return "Update Copilot: npm install -g @github/copilot@latest"
+	if command, ok := updateCommands[name]; ok {
+		return "Update " + render.AgentName(name) + ": " + command
 	}
 	return "Update the agent CLI"
 }

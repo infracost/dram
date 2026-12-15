@@ -207,13 +207,6 @@ func nothingToReview(out io.Writer, plan setupPlan) error {
 	return ErrReported
 }
 
-// updateCommands is how each agent is updated from a terminal.
-var updateCommands = map[string]string{
-	config.Claude:  "claude update",
-	config.Codex:   "npm install -g @openai/codex@latest",
-	config.Copilot: "npm install -g @github/copilot@latest",
-}
-
 // unusableNote is the few words beside an agent whose sessions can't be
 // reviewed.
 func unusableNote(p agent.Presence) string {

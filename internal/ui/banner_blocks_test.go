@@ -80,20 +80,3 @@ func TestDrawsOctants(t *testing.T) {
 		}
 	}
 }
-
-func TestImageBanner(t *testing.T) {
-	savedDark := darkBackground
-	t.Cleanup(func() { darkBackground = savedDark })
-	darkBackground = true
-	lightInk := imageBanner()
-	darkBackground = false
-	darkInk := imageBanner()
-	if lightInk == darkInk {
-		t.Fatal("both backgrounds use the same image")
-	}
-	for _, s := range []string{darkInk, lightInk} {
-		if !strings.HasPrefix(s, "\x1b_G") || !strings.Contains(s, "c=27,r=3") || !strings.HasSuffix(s, "\x1b\\") {
-			t.Fatal("expected an inline 27 by 3 logo")
-		}
-	}
-}

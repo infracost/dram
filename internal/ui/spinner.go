@@ -34,7 +34,7 @@ func (w programWriter) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
-var spinnerStyle = lipgloss.NewStyle().Foreground(brandColor)
+var spinnerStyle = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: hexBrandLight, Dark: hexBrandDark})
 
 // isTTY reports whether stderr is a terminal.
 func isTTY() bool { return isTerminal(os.Stderr) }

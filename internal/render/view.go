@@ -35,9 +35,6 @@ var productNames = map[string]string{config.Claude: "Claude Code", config.Codex:
 // AgentName is an agent's product name.
 func AgentName(agent string) string { return productName(agent) }
 
-// SourceName is a history source's product name.
-func SourceName(source string) string { return productName(source) }
-
 func productName(name string) string {
 	if product, ok := productNames[name]; ok {
 		return product

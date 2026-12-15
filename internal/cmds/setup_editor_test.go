@@ -19,11 +19,11 @@ func pressEditor(m *setupEditor, keys ...tea.KeyType) {
 func TestSetupEditorNavigation(t *testing.T) {
 	c := twoAgents()
 	m := newSetupEditor(&c)
-	pressEditor(m, tea.KeyDown, tea.KeyTab, tea.KeySpace)
+	pressEditor(m, tea.KeyDown, tea.KeyDown, tea.KeySpace)
 	if m.cursor != 2 || m.rows[2].on || !strings.Contains(ansi.Strip(m.View()), "▌ [ ]  Install the Dram plugin") {
 		t.Fatal(m.View())
 	}
-	pressEditor(m, tea.KeyShiftTab, tea.KeyUp, tea.KeyUp)
+	pressEditor(m, tea.KeyUp, tea.KeyUp, tea.KeyUp)
 	if m.cursor != len(m.rows)-1 {
 		t.Fatal(m.View())
 	}

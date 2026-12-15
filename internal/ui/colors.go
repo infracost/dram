@@ -30,7 +30,6 @@ const (
 	hexTextLight    = "#171512" // fg
 
 	// The label on a brand-filled surface, which is dark in both modes.
-	hexOnSolid = "#FFFFFF" // fg.inverted
 )
 
 const (
