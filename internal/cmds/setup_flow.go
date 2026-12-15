@@ -31,9 +31,6 @@ type setupChoices struct {
 	Plugin bool
 	// PluginIn are the Claude Code folders that have the plugin now.
 	PluginIn []string
-	// NoBundle is true when this dram came without the plugin's files, as
-	// from go install, so setup has no plugin to add.
-	NoBundle bool
 	// Reviews turns on automatic reviews, Every apart.
 	Reviews   bool
 	Every     time.Duration
@@ -47,11 +44,6 @@ type setupChoices struct {
 	// ReviewDue is true on a rerun whose changes start a review, so the
 	// screen lists it. The program keeps it current.
 	ReviewDue bool
-}
-
-// offersPlugin reports whether setup has a plugin to add or to remove.
-func (c setupChoices) offersPlugin() bool {
-	return c.claude() != nil && (!c.NoBundle || len(c.PluginIn) > 0)
 }
 
 // claude is Claude Code's entry in the plan, or nil when it can't run.
@@ -119,7 +111,7 @@ func runSetup(cmd *cobra.Command, g *globals) error {
 		return nothingToReview(out, choices.Plan)
 	}
 	if !saved {
-		choices.Plugin, choices.Reviews = choices.offersPlugin(), true
+		choices.Plugin, choices.Reviews = choices.claude() != nil, true
 	}
 	if stopped != nil {
 		choices = stopped.resume(choices)
@@ -156,8 +148,6 @@ func findChoices(ctx context.Context, g *globals, saved bool) (before, proposed 
 		return setupChoices{}, setupChoices{}, nil, err
 	}
 	c := setupChoices{Saved: saved, Logins: map[string]string{}, Every: settings.Schedule.Every}
-	_, bundleErr := pluginBundle()
-	c.NoBundle = bundleErr != nil
 	err = ui.RunWithSpinnerErr(ctx, "Finding your coding agents…", func(ctx context.Context) error {
 		agents = agent.Detect(ctx, setupBinaries(settings, saved))
 		c.Plan = planSetup(agents, savedAndFoundLocations(settings), savedSelection(settings, saved), savedOffered(settings))
@@ -285,9 +275,6 @@ func unusableFix(p agent.Presence) string {
 	return "To include " + name + ", check that " + ui.Code(p.Agent+" --help") + " runs" + again
 }
 
-// pluginGuide is where the install steps that include the plugin are.
-const pluginGuide = "https://www.infracost.io/docs/dram/"
-
 // setupScreen keeps copy and keyboard actions together. The renderer
 // handles sizing and alignment, including long profile labels.
 func setupScreen(c setupChoices, width int) string {
@@ -396,7 +383,7 @@ func willDo(c setupChoices) []string {
 // turnedOff names each default the person has switched off.
 func turnedOff(c setupChoices) []string {
 	off := []string{}
-	if !c.Plugin && c.offersPlugin() {
+	if !c.Plugin && c.claude() != nil {
 		off = append(off, "the Claude Code plugin")
 	}
 	if !c.Reviews {
@@ -429,9 +416,6 @@ func agentFixes(c setupChoices) []string {
 		if !a.Usable() && len(shownLocations(a)) > 0 {
 			fixes = append(fixes, unusableFix(a.Presence))
 		}
-	}
-	if c.NoBundle && c.claude() != nil && len(c.PluginIn) == 0 {
-		fixes = append(fixes, "This copy of Dram came without the Claude Code plugin. To add it, install Dram from "+pluginGuide+", then run "+ui.Code(config.CommandName+" setup")+" again.")
 	}
 	return fixes
 }
