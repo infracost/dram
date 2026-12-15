@@ -1,4 +1,4 @@
-import type { ElementTable, RenderElement } from 'claude-code'
+import type { ElementTable, RenderElement, RenderNode } from 'claude-code'
 
 import type { TurnNote } from '../status'
 
@@ -34,13 +34,15 @@ export const WIDE_COLUMNS = 64
  */
 export function statusRow({ Box, Text, Button }: Ui & Pick<ElementTable, 'Button'>, note: TurnNote, indent: number, id: string, show: Show): RenderElement {
   const hasNews = show.news !== null
-  const hasLead = hasNews || show.isReviewing === true
+  let lead: RenderNode = null
+  if (hasNews) lead = <Text color="suggestion">{`● ${show.news}`}</Text>
+  else if (show.isReviewing) lead = REVIEWING
   return (
     <Box paddingLeft={indent} flexDirection="row" gap="sm">
       <Text size="caption" color="subtle">
-        {hasNews ? <Text color="suggestion">{`● ${show.news}`}</Text> : show.isReviewing ? REVIEWING : ''}
+        {lead}
         {note.parts.flatMap((part, index) => [
-          index > 0 || hasLead ? ' · ' : '',
+          index > 0 || lead !== null ? ' · ' : '',
           part.isWarning ? <Text color="warning">{`${WARNING_MARK} ${part.text}`}</Text> : part.text,
         ])}
       </Text>
