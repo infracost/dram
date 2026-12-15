@@ -6,6 +6,10 @@ on:
         description: "Version to release (e.g. 0.1.0 or v0.1.0-preview.1)"
         type: string
         required: true
+      skip-docs-check:
+        description: "Release even if the Dram docs page is not live"
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -46,6 +50,7 @@ jobs:
           echo "VERSION=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Check the Dram docs are live
+        if: ${{ !inputs.skip-docs-check }}
         run: |
           docs_url=https://www.infracost.io/docs/dram/
           if ! status="$(curl -fsS --max-time 30 -o /dev/null -w '%{http_code}' "$docs_url")" || [ "$status" != 200 ]; then
