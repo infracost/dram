@@ -50,6 +50,10 @@ function noteFor(figures: Figures, { budget, plan, sessionUsd: session }: Snapsh
   // The budget's own figure comes first, and it alone warns: the turn's cost and the context stay dim beside it.
   if ((budget?.percent ?? 0) >= settings.budgetWarnPercent) parts[0]!.isWarning = true
   say(`context ${thousands(contextTokensOf(usage))}`)
+  // Only when one is loaded: most people have no added packs, and a standing
+  // indicator for them would be noise.
+  const unverified = figures.unverifiedPacks
+  if (unverified.length > 0) say(unverified.length === 1 ? `${unverified[0]} unverified` : `${unverified.length} unverified packs`)
   return { parts }
 }
 
@@ -64,7 +68,7 @@ export async function refresh($: EngineInterface, note: TurnNote | null, before:
   const now = new Date(await $.clock.now())
   const known = spent ?? (await readSpend($))
   const isFailed = spent === undefined ? await readIsSpendFailed($) : spent === null
-  const figures: Figures = { usage, before, spentBefore: spentBeforeOf(known, now), isSpendFailed: isFailed }
+  const figures: Figures = { usage, before, spentBefore: spentBeforeOf(known, now), unverifiedPacks: known?.unverifiedPacks ?? [], isSpendFailed: isFailed }
   const latest = snapshotOf(figures, settings, now)
   await writeSnapshot($, latest)
   if (note) Object.assign(note, noteFor(figures, latest, settings, now))

@@ -10,6 +10,8 @@ export type Figures = {
   before: SessionUsage | null
   /** This month's spend at API price, less the session's cost at the read. Null if unknown or read in an earlier month. */
   spentBefore: number | null
+  /** The packs loaded from a source that is neither built in nor allowed. */
+  unverifiedPacks: string[]
   /** Whether `dram stats` failed, so a set budget goes by this month's last reading, if any. */
   isSpendFailed: boolean
 }
