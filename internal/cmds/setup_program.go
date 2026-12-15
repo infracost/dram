@@ -308,9 +308,19 @@ func lowerFirst(s string) string {
 	return string(unicode.ToLower(r)) + s[size:]
 }
 
+// fits reports whether the terminal can show all of view. It draws only as
+// many of a view's last lines as the window is tall, so the top of a taller
+// one is never seen.
+func (m *setupProgram) fits(view string) bool {
+	return strings.Count(view, "\n")+1 < m.height
+}
+
 // progress is setup under way, done or stopped: the sections with each step's
 // result where the plan was, or, with nothing to frame, the results alone.
-func (m *setupProgram) progress() string {
+func (m *setupProgram) progress() string { return m.progressRows(false) }
+
+// progressRows is progress with each agent's profiles in one row when folded.
+func (m *setupProgram) progressRows(folded bool) string {
 	var rows []string
 	for i, step := range m.steps {
 		switch {
@@ -347,6 +357,7 @@ func (m *setupProgram) progress() string {
 		return "\n  " + strings.Join(rows, "\n  ") + "\n"
 	}
 	layout := summaryLayout(m.shown(), m.width)
+	layout.rows = agentRows(m.shown(), folded)
 	layout.title, layout.progress = "Setting up", rows
 	switch {
 	case m.stopped:
@@ -365,9 +376,21 @@ func (m *setupProgram) View() string {
 	case viewEditor:
 		return m.editor.View()
 	case viewApplying:
-		return strings.TrimSuffix(m.progress(), "\n")
+		view := strings.TrimSuffix(m.progress(), "\n")
+		if !m.fits(view) {
+			view = strings.TrimSuffix(m.progressRows(true), "\n")
+		}
+		return view
 	}
-	return strings.TrimSuffix(setupScreen(m.shown(), m.width), "\n")
+	layout := summaryLayout(m.shown(), m.width)
+	view := strings.TrimSuffix(layout.render(), "\n")
+	if !m.fits(view) {
+		// A row for each profile makes the summary taller than the window,
+		// so each agent gets one row.
+		layout.rows = agentRows(m.shown(), true)
+		view = strings.TrimSuffix(layout.render(), "\n")
+	}
+	return view
 }
 
 // runProgram runs setup's program on the terminal; tests replace it to feed

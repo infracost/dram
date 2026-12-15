@@ -292,7 +292,7 @@ func summaryLayout(c setupChoices, width int) setupLayout {
 		width:   width,
 		heading: "Sessions to review",
 		period:  "Last 30 days",
-		rows:    agentRows(c),
+		rows:    agentRows(c, false),
 		title:   "Dram will",
 		actions: willDo(c),
 		off:     turnedOff(c),
@@ -315,10 +315,16 @@ func shownLocations(a setupAgent) []sessions.LocationActivity {
 }
 
 // Use file counts from discovery. Session contents are read after confirmation.
-func agentRows(c setupChoices) []setupRow {
+// folded gives an agent with several profiles one row in place of one for
+// each, for a window too short to show them all; the settings still list them.
+func agentRows(c setupChoices, folded bool) []setupRow {
 	var rows []setupRow
 	for _, a := range c.Plan.Agents {
 		shown := shownLocations(a)
+		if folded && len(shown) > 1 {
+			rows = append(rows, foldedRow(a, shown))
+			continue
+		}
 		for _, l := range shown {
 			row := setupRow{name: render.AgentName(a.Presence.Agent), count: text.Plural(l.Recent, "session")}
 			if !a.Usable() {
@@ -334,6 +340,31 @@ func agentRows(c setupChoices) []setupRow {
 		}
 	}
 	return rows
+}
+
+// foldedRow is one row for all of an agent's profiles: how many are
+// reviewed, and their sessions together.
+func foldedRow(a setupAgent, shown []sessions.LocationActivity) setupRow {
+	selected, recent, all := 0, 0, 0
+	for _, l := range shown {
+		all += l.Recent
+		if a.Selected[l.Root] {
+			selected++
+			recent += l.Recent
+		}
+	}
+	profiles := text.Plural(len(shown), "profile")
+	if selected > 0 && selected < len(shown) {
+		profiles = fmt.Sprintf("%d of %s", selected, profiles)
+	}
+	row := setupRow{name: render.AgentName(a.Presence.Agent) + " (" + profiles + ")", count: text.Plural(recent, "session")}
+	switch {
+	case !a.Usable():
+		row.note = unusableNote(a.Presence)
+	case selected == 0:
+		row.note = text.Plural(all, "session") + " excluded"
+	}
+	return row
 }
 
 // everyPhrase is an interval as a person says it: "every 6 hours".

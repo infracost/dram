@@ -807,3 +807,30 @@ func TestSetupRerunShowsUnansweredTelemetryAsOff(t *testing.T) {
 	}
 	mustExecute(t, m.state, "setup")
 }
+
+// The terminal draws only the last lines of a screen taller than the window,
+// so a summary that doesn't fit gives each agent one row and keeps its top.
+func TestSetupSummaryFoldsProfilesInAShortWindow(t *testing.T) {
+	c := twoAgents()
+	claude := &c.Plan.Agents[0]
+	for _, root := range []string{"/h/.claude-work", "/h/.claude-client"} {
+		claude.Locations = append(claude.Locations, sessions.LocationActivity{Source: "claude", Root: root, Files: 9, Recent: 9})
+		claude.Selected[root] = root == "/h/.claude-work"
+	}
+	c.Logins = map[string]string{"/h/.claude": "pat@home.example", "/h/.claude-work": "pat@work.example", "/h/.claude-client": "pat@client.example"}
+	c.Reviews = false
+	p := newSetupProgram(context.Background(), nil, c, c, nil)
+
+	p.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
+	tall := ansi.Strip(p.View())
+	require.Contains(t, tall, "pat@client.example", "a window with room lost the profiles:\n%s", tall)
+	require.NotContains(t, tall, "profiles)                ")
+
+	p.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	short := ansi.Strip(p.View())
+	require.Less(t, strings.Count(short, "\n")+1, 24, "still taller than the window:\n%s", short)
+	require.Contains(t, short, "Sessions to review")
+	require.Contains(t, short, "Claude Code (2 of 3 profiles)")
+	require.Contains(t, short, "221 sessions")
+	require.NotContains(t, short, "pat@client.example")
+}
