@@ -29,8 +29,9 @@ Install (Terminal)
 4. Add the Claude Code plugin. It shows your budget and context after
    each answer, and a summary with /dram:
 
-       claude plugin marketplace add ~/.local/share/dram
-       claude plugin install dram@dram
+       ~/.local/bin/dram plugin install
+
+   After an upgrade, run it again to update the plugin.
 
 Afterwards
 ----------

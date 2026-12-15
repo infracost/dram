@@ -94,7 +94,7 @@ func Root() *cobra.Command {
 		Use:   config.CommandName,
 		Short: "Dram reviews how you work with AI coding agents, on this machine",
 		Long: "Dram reads your local Claude Code, Codex and Copilot logs and reviews how you work with them.\n" +
-			"Only setup, run and schedule spend agent quota or change your system.",
+			"Only setup, run, schedule and plugin install spend agent quota or change your system.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
@@ -123,7 +123,7 @@ func Root() *cobra.Command {
 		return nil
 	}
 	cobra.EnableCommandSorting = false
-	root.AddCommand(setupCommand(g), runCommand(g), reportCommand(g), evidenceCommand(g), recommendationsCommand(g), statsCommand(g), scheduleCommand(g), doctorCommand(g), configCommand(g), packCommand(g), loginCommand(g), logoutCommand(), versionCommand())
+	root.AddCommand(setupCommand(g), runCommand(g), reportCommand(g), evidenceCommand(g), recommendationsCommand(g), statsCommand(g), scheduleCommand(g), pluginCommand(), doctorCommand(g), configCommand(g), packCommand(g), loginCommand(g), logoutCommand(), versionCommand())
 	instrument(root, g)
 	return root
 }

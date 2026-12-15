@@ -108,9 +108,9 @@ main() {
     *":$bin_dir:"*) ;;
     *) printf '\nAdd %s to PATH, or use the full executable path.\n' "$bin_dir" ;;
   esac
-  printf '\nRun setup when ready; installation has not enabled background analysis.\n'
-  printf 'Setup and Claude Code plugin instructions: https://www.infracost.io/docs/dram/\n'
-  printf 'If the Claude Code plugin is already installed, update its marketplace and plugin, then restart Claude Code.\n'
+  printf '\nRun setup when ready; installation has not enabled background analysis:\n  dram setup\n'
+  printf 'Then install or update the Claude Code plugin, and restart Claude Code:\n  dram plugin install\n'
+  printf 'More: https://www.infracost.io/docs/dram/\n'
 }
 
 main "$@"
