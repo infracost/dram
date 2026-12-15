@@ -7,7 +7,7 @@ You need:
 
 - The Go version in `go.mod`.
 - The Claude Code, Codex or Copilot CLI, with some history on this machine.
-- `$(go env GOPATH)/bin` on your PATH. `make install` copies `dram` there.
+- `$(go env GOPATH)/bin` on your PATH. `make install` links `dram` there.
 
 ## Install
 
@@ -24,6 +24,9 @@ You need:
    make install GOPATH=$(go env GOPATH)
    dram --version
    ```
+
+   `make install` links `dram` on your PATH to `bin/dram` in the clone, which
+   is how setup finds the plugin there. Keep the clone where it is.
 
 3. Run setup. Read [Privacy](../README.md#privacy) before you start.
 
@@ -95,6 +98,15 @@ Runs use your agent's quota. The default budget is $20 over 30 days. See
    That refreshes the two copies the update doesn't reach: the one the
    background run uses, at `~/.local/bin/dram`, and the plugin Claude Code
    cached. Restart Claude Code afterward.
+
+   A build from source always has plugin version 0.1.0, so Claude Code can
+   keep its cached copy. If `/dram` still shows the old plugin, remove it and
+   run setup again:
+
+   ```sh
+   claude plugin uninstall dram@dram
+   dram setup
+   ```
 
 ## If something fails
 

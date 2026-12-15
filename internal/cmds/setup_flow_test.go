@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -107,7 +108,7 @@ func TestSetupEnding(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := ansi.Strip(setupEnding(tt.saved, tt.plugin, tt.reviewing, 76))
+			got := ansi.Strip(setupEnding(tt.saved, tt.plugin, tt.reviewing, false, 76))
 			assert.Contains(t, got, tt.want)
 			assert.NotContains(t, got, tt.avoid)
 		})
@@ -228,7 +229,9 @@ func newSetupMachine(t *testing.T, keys ...rune) *setupMachine {
 	savedTerminal, savedRun, savedEdit := atTerminal, runProgram, editChoices
 	savedOn, savedStart, savedStatus := scheduleOn, startReview, schedulerStatus
 	savedBundle, savedInstall, savedRemove, savedEnabled := pluginBundle, installPlugin, removePlugin, pluginEnabled
-	savedOff, savedSelf := scheduleOff, installSelf
+	savedOff, savedSelf, savedSelfInstalled, savedLine := scheduleOff, installSelf, selfInstalled, setupCommandLine
+	selfInstalled = func() bool { return false }
+	setupCommandLine = func() string { return "dram setup" }
 	scheduleOff = func(context.Context, string) (*collected.ScheduleOffResult, error) {
 		m.offs++
 		m.loaded = false
@@ -236,7 +239,7 @@ func newSetupMachine(t *testing.T, keys ...rune) *setupMachine {
 	}
 	installSelf = func(context.Context) (schedule.SelfInstall, error) { return schedule.SelfInstall{}, nil }
 	t.Cleanup(func() {
-		scheduleOff, installSelf = savedOff, savedSelf
+		scheduleOff, installSelf, selfInstalled, setupCommandLine = savedOff, savedSelf, savedSelfInstalled, savedLine
 		atTerminal, runProgram, editChoices = savedTerminal, savedRun, savedEdit
 		pluginBundle, installPlugin, removePlugin, pluginEnabled = savedBundle, savedInstall, savedRemove, savedEnabled
 		scheduleOn, startReview, schedulerStatus = savedOn, savedStart, savedStatus
@@ -529,7 +532,8 @@ func TestSetupRerunLeavesTelemetryAloneWhenTheEnvironmentTurnsItOff(t *testing.T
 	require.Equal(t, "on", m.setting(t, "telemetry"), "telemetry")
 }
 
-// Ctrl+C ends setup from the settings too, with nothing changed.
+// Ctrl+C ends setup from the settings too, with nothing changed. On a first
+// run it says how to come back.
 func TestSetupCtrlCInTheSettingsEndsSetup(t *testing.T) {
 	c := twoAgents()
 	p := newSetupProgram(context.Background(), nil, c, c, nil)
@@ -540,7 +544,8 @@ func TestSetupCtrlCInTheSettingsEndsSetup(t *testing.T) {
 	require.Equal(t, viewEditor, p.view, "the settings did not open")
 	p.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
 	require.True(t, p.finished, "finished %v, said %q", p.finished, p.said)
-	require.Equal(t, nothingChanged, p.said)
+	require.Contains(t, p.said, "Nothing changed. Set up Dram later with ")
+	require.Contains(t, p.said, " setup.")
 }
 
 // What the settings file's own code has to say during a step shows under that
@@ -613,7 +618,7 @@ func TestPluginFailureInOneProfileLeavesTheOthersTried(t *testing.T) {
 		return ansi.Strip(out.String()), ok
 	}
 
-	got, added := said(func() bool { return applyPlugin(context.Background(), c, setupChoices{}) })
+	got, added := said(func() bool { in, _ := applyPlugin(context.Background(), c, setupChoices{}); return in })
 	require.False(t, added, "added")
 	require.Equal(t, []string{work, personal}, tried, "tried")
 	for _, part := range []string{"couldn't be added to Claude Code (~/.claude): marketplace not found", "claude plugin marketplace add /bundle and then claude plugin install dram@dram", "Added the Dram plugin to Claude Code (~/.claude-personal)"} {
@@ -621,7 +626,10 @@ func TestPluginFailureInOneProfileLeavesTheOthersTried(t *testing.T) {
 	}
 
 	tried, c.Plugin = nil, false
-	got, left := said(func() bool { return applyPlugin(context.Background(), c, setupChoices{Plugin: true}) })
+	got, left := said(func() bool {
+		in, _ := applyPlugin(context.Background(), c, setupChoices{Plugin: true, PluginIn: []string{work, personal}})
+		return in
+	})
 	require.True(t, left, "left")
 	require.Equal(t, []string{work, personal}, tried, "tried")
 	// A reason too long to read as one is left out; the hint's command shows it.
@@ -700,4 +708,100 @@ func TestSetupYesClearsTheStopRecord(t *testing.T) {
 	require.NotNil(t, loadStopped(m.state), "the stop kept no record")
 	mustExecute(t, m.state, "setup", "--yes")
 	require.Nil(t, loadStopped(m.state), "--yes left the record in place")
+}
+
+// A folder found since the last setup is ticked on the screen and is not yet
+// in place, so Enter saves it and reviews it.
+func TestSetupRerunSavesAFolderFoundSinceTheLastSetup(t *testing.T) {
+	proposed := twoAgents()
+	proposed.Saved = true
+	before := proposed
+	before.Plan = savedOnly(proposed.Plan, map[string][]string{"claude": {"/h/.claude"}})
+
+	require.Len(t, before.Plan.Selected(), 1, "what is in place")
+	require.Len(t, proposed.Plan.Selected(), 2, "what setup proposes")
+	require.False(t, proposed.same(before), "Enter would take the nothing-changed path")
+	require.True(t, reviewDue(proposed, before, false), "the new folder is not reviewed")
+	p := newSetupProgram(context.Background(), nil, proposed, before, nil)
+	require.Contains(t, ansi.Strip(p.View()), "Start a review in the background")
+}
+
+func TestReviewDueOnARerun(t *testing.T) {
+	both := twoAgents()
+	both.Saved = true
+	one := both
+	one.Plan = savedOnly(both.Plan, map[string][]string{"claude": {"/h/.claude"}})
+	off := func(c setupChoices) setupChoices { c.Reviews = false; return c }
+	tests := []struct {
+		name      string
+		c, before setupChoices
+		want      bool
+	}{
+		{"a folder added with automatic reviews on", both, one, true},
+		{"a folder added with automatic reviews off", off(both), off(one), false},
+		{"a folder removed", one, both, false},
+		{"a folder removed and automatic reviews turned off", off(one), both, false},
+		{"automatic reviews turned on", both, off(both), true},
+		{"nothing changed", both, both, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, reviewDue(tt.c, tt.before, false))
+		})
+	}
+}
+
+// A choice from a stopped setup is carried over only where nothing changed
+// after the stop, and never turns telemetry back on.
+func TestStoppedSetupKeepsWhatChangedAfterTheStop(t *testing.T) {
+	now := twoAgents()
+	now.Plugin, now.PluginIn, now.Reviews, now.Telemetry = false, nil, false, false
+	record := &stoppedSetup{
+		FirstRun: true, Plugin: true, Reviews: true, Telemetry: true, Every: time.Hour,
+		Selected: []stoppedLocation{{Source: "claude", Root: "/h/.claude"}},
+		Was:      stoppedWas{Telemetry: true},
+	}
+	c := record.resume(now)
+	assert.True(t, c.Plugin, "the plugin was not in place then or now, so the choice stands")
+	assert.True(t, c.Reviews, "automatic reviews were off then and now, so the choice stands")
+	assert.False(t, c.Telemetry, "telemetry was turned off after the stop")
+	assert.Equal(t, time.Hour, c.Every)
+
+	record.Was.Reviews = true
+	assert.False(t, record.resume(now).Reviews, "automatic reviews were turned off after the stop")
+}
+
+func TestShellWord(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX quoting")
+	}
+	tests := []struct{ in, want string }{
+		{"/Users/jo/.claude", "/Users/jo/.claude"},
+		{"/Users/Jo Smith/dram", "'/Users/Jo Smith/dram'"},
+		{"/tmp/a&b;c", "'/tmp/a&b;c'"},
+		{"/tmp/$HOME`id`", "'/tmp/$HOME`id`'"},
+		{"/tmp/it's", `'/tmp/it'\''s'`},
+	}
+	for _, tt := range tests {
+		assert.Equal(t, tt.want, shellWord(tt.in))
+	}
+}
+
+func TestSetupEndingSaysToRestartClaudeCode(t *testing.T) {
+	for _, saved := range []bool{false, true} {
+		assert.Contains(t, ansi.Strip(setupEnding(saved, true, !saved, true, 76)), "restart it to load the Dram plugin")
+		assert.NotContains(t, ansi.Strip(setupEnding(saved, true, !saved, false, 76)), "restart")
+	}
+}
+
+// A dram that came without the plugin's files has none to add, so the screen
+// doesn't offer it or call it switched off, and says where to get it.
+func TestSetupScreenWithoutAPluginToAdd(t *testing.T) {
+	c := twoAgents()
+	c.Plugin, c.NoBundle = false, true
+	got := screenText(c)
+	assert.NotContains(t, got, "Install the Dram plugin")
+	assert.NotContains(t, got, "the Claude Code plugin\n")
+	assert.Contains(t, got, "came without the Claude Code plugin")
+	assert.Contains(t, got, "dram recommendations")
 }

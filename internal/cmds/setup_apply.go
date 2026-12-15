@@ -7,7 +7,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
+	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
@@ -17,6 +18,7 @@ import (
 	"github.com/infracost/dram/internal/config"
 	"github.com/infracost/dram/internal/fsutil"
 	"github.com/infracost/dram/internal/schedule"
+	"github.com/infracost/dram/internal/sessions"
 	"github.com/infracost/dram/internal/ui"
 )
 
@@ -25,7 +27,10 @@ import (
 // run by hand and does not stop the steps after it; only failing to save does.
 func applySteps(g *globals, c, before setupChoices, agents []agent.Presence) ([]setupStep, func(width int) string) {
 	w := g.stateDir()
-	plugin, started, reviewing := false, false, false
+	plugin, restart, started, reviewing := false, false, false, false
+	// scheduled is whether automatic reviews are on once the steps are done,
+	// which is what setup reports, whatever was chosen.
+	scheduled := before.Reviews
 	// A first run saves every choice on the summary. After that setup saves
 	// only what the person changed, so a setting they never saw stays as it is.
 	saveSelection := !before.Saved || !sameSelection(c.Plan, before.Plan)
@@ -79,12 +84,15 @@ func applySteps(g *globals, c, before setupChoices, agents []agent.Presence) ([]
 		{
 			label: pluginLabel, undone: pluginUndone,
 			skip: func() bool { return c.claude() == nil || (!c.Plugin && !before.Plugin) },
-			run:  func(ctx context.Context) error { plugin = applyPlugin(ctx, c, before); return nil },
+			run:  func(ctx context.Context) error { plugin, restart = applyPlugin(ctx, c, before); return nil },
 		},
 		{
 			label: scheduleLabel, undone: scheduleUndone,
 			skip: func() bool { return !c.Reviews && !before.Reviews },
-			run:  func(ctx context.Context) error { started = applySchedule(ctx, g, c, before); return nil },
+			run: func(ctx context.Context) error {
+				started, scheduled = applySchedule(ctx, g, c, before)
+				return nil
+			},
 		},
 		{
 			label: reviewLabel, undone: reviewUndone, atomic: true,
@@ -93,8 +101,8 @@ func applySteps(g *globals, c, before setupChoices, agents []agent.Presence) ([]
 		},
 	}
 	return steps, func(width int) string {
-		g.track(setupCompleted(agents, c.Reviews))
-		return clearStopped(w.Path) + setupEnding(before.Saved, plugin, reviewing, width)
+		g.track(setupCompleted(agents, scheduled))
+		return clearStopped(w.Path) + setupEnding(before.Saved, plugin, reviewing, restart, width)
 	}
 }
 
@@ -106,14 +114,16 @@ var (
 )
 
 // refreshSetup brings what an earlier setup installed up to this build, for a
-// person who reran the installer and kept their choices.
-func refreshSetup(ctx context.Context, c setupChoices) {
-	applyPlugin(ctx, c, c)
+// person who reran the installer and kept their choices. It reports whether
+// Claude Code needs a restart to load what changed.
+func refreshSetup(ctx context.Context, c setupChoices) (restart bool) {
+	_, restart = applyPlugin(ctx, c, c)
 	if c.Reviews && ctx.Err() == nil {
 		if _, err := installSelf(ctx); err != nil {
 			ui.Warnf("Automatic reviews still use the earlier version of %s: %v", config.CommandName, err)
 		}
 	}
+	return restart
 }
 
 // pluginBundle, installPlugin, removePlugin and pluginEnabled reach the
@@ -131,59 +141,72 @@ var (
 	}
 )
 
-// applyPlugin adds or removes the Claude Code plugin to match the choice, in
-// every folder it belongs in, and reports whether the plugin is in place
-// afterward. One folder failing doesn't stop the others.
-func applyPlugin(ctx context.Context, c, before setupChoices) bool {
+// restartLine is what setup says when Claude Code has a plugin to load.
+const restartLine = "If Claude Code is open, restart it to load the Dram plugin."
+
+// applyPlugin adds or removes the Claude Code plugin to match the choice. It
+// adds the plugin to every folder it belongs in and removes it from every
+// folder that has it, selected or not. inPlace is whether the plugin is there
+// afterward, and restart whether Claude Code has a new copy to load. One
+// folder failing doesn't stop the others.
+func applyPlugin(ctx context.Context, c, before setupChoices) (inPlace, restart bool) {
 	a := c.claude()
 	if a == nil {
-		return false
+		return false, false
 	}
-	roots, profiles := pluginRoots(a), len(shownLocations(*a)) > 1
+	profiles := len(shownLocations(*a)) > 1 || len(before.PluginIn) > 1
 	if !c.Plugin {
-		if !before.Plugin {
-			return false
-		}
-		left := false
-		for _, root := range roots {
+		for _, root := range before.PluginIn {
 			where, prefix := pluginAt(root, profiles)
 			if err := removePlugin(ctx, a.Presence.Binary, root); err != nil {
 				ui.Warn("The Dram plugin couldn't be removed from " + where + reasonFor(err))
 				ui.Hint(5, "Remove it yourself with "+ui.Code(prefix+"claude plugin uninstall "+claudeplugin.ID))
-				left = true
+				inPlace = true
 				continue
 			}
 			ui.Success("Removed the Dram plugin from " + where)
 		}
-		return left
+		return inPlace, false
 	}
 	bundle, err := pluginBundle()
 	if err != nil {
+		// A plugin added by hand stays as it is: this dram has no copy to
+		// refresh it from.
+		if len(before.PluginIn) > 0 {
+			return true, false
+		}
 		ui.Warn("The Dram plugin couldn't be added to Claude Code" + reasonFor(err))
-		return false
+		return false, false
 	}
-	added := true
-	for _, root := range roots {
+	inPlace = true
+	for _, root := range pluginRoots(a) {
 		where, prefix := pluginAt(root, profiles)
 		r, err := installPlugin(ctx, a.Presence.Binary, root, bundle)
 		if err != nil {
 			ui.Warn("The Dram plugin couldn't be added to " + where + reasonFor(err))
-			ui.Hint(5, "Add it yourself with "+ui.Code(prefix+"claude plugin marketplace add "+bundle)+" and then "+ui.Code(prefix+"claude plugin install "+claudeplugin.ID))
-			added = false
+			ui.Hint(5, "Add it yourself with "+ui.Code(prefix+"claude plugin marketplace add "+shellWord(bundle))+" and then "+ui.Code(prefix+"claude plugin install "+claudeplugin.ID))
+			inPlace = false
 			continue
 		}
-		// A plugin that was already there is only refreshed to this build's
-		// copy, which is not news.
-		if !before.Plugin {
+		// A plugin that was already there and is unchanged is not news.
+		switch {
+		case !slices.Contains(before.PluginIn, root):
 			ui.Success("Added the Dram plugin to " + where)
+			restart = true
+		case r.Action == collected.PluginUpdated:
+			ui.Success("Updated the Dram plugin in " + where)
+			restart = true
+		}
+		if r.ReplacedMarketplace != "" {
+			ui.Hint(5, ui.Muted("Replaced the dram marketplace from "+r.ReplacedMarketplace))
 		}
 		if r.Disabled {
 			ui.Warn("The Dram plugin is turned off in " + where)
 			ui.Hint(5, "Turn it on with "+ui.Code(prefix+"claude plugin enable "+claudeplugin.ID))
-			added = false
+			inPlace = false
 		}
 	}
-	return added
+	return inPlace, restart
 }
 
 // pluginAt names the Claude Code at root and gives what a claude command
@@ -195,14 +218,35 @@ func pluginAt(root string, profiles bool) (where, prefix string) {
 	if profiles {
 		where += " (" + fsutil.Tilde(root) + ")"
 	}
-	if !claudeplugin.IsDefaultDir(root) {
-		dir := fsutil.Tilde(root)
-		if strings.ContainsAny(dir, " \t") {
-			dir = strconv.Quote(root)
-		}
-		prefix = agent.ConfigEnv[config.Claude] + "=" + dir + " "
+	if claudeplugin.IsDefaultDir(root) {
+		return where, ""
 	}
-	return where, prefix
+	name := agent.ConfigEnv[config.Claude]
+	if runtime.GOOS == "windows" {
+		return where, "$env:" + name + "=" + shellWord(root) + "; "
+	}
+	// A shell expands a leading ~ in an assignment, and not inside quotes.
+	dir := fsutil.Tilde(root)
+	if shellWord(dir) != dir {
+		dir = shellWord(root)
+	}
+	return where, name + "=" + dir + " "
+}
+
+// shellWord is s written so a shell reads it as one word when a person
+// pastes it: as it is when every character is safe, else in single quotes,
+// which neither a POSIX shell nor PowerShell expands anything inside.
+func shellWord(s string) string {
+	safe := func(r rune) bool {
+		return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune(`/\._-~+:@%`, r)
+	}
+	if s != "" && !strings.ContainsFunc(s, func(r rune) bool { return !safe(r) }) {
+		return s
+	}
+	if runtime.GOOS == "windows" {
+		return "'" + strings.ReplaceAll(s, "'", "''") + "'"
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // reasonFor is why a claude command failed, to follow a warning, when it is
@@ -216,11 +260,12 @@ func reasonFor(err error) string {
 	return ": " + reason
 }
 
-// applySchedule turns automatic reviews on or off to match the choice, and
-// reports whether doing so started a review.
-func applySchedule(ctx context.Context, g *globals, c, before setupChoices) bool {
+// applySchedule turns automatic reviews on or off to match the choice. It
+// reports whether doing so started a review, and whether automatic reviews
+// are on afterward.
+func applySchedule(ctx context.Context, g *globals, c, before setupChoices) (started, on bool) {
 	w := g.stateDir()
-	started := false
+	on = before.Reviews
 	switch {
 	case c.Reviews && before.Reviews && c.Every == before.Every:
 		// The timer runs the installed copy; refresh it so reviews use this
@@ -233,6 +278,10 @@ func applySchedule(ctx context.Context, g *globals, c, before setupChoices) bool
 		switch {
 		case err != nil && before.Reviews:
 			ui.Warnf("Couldn’t change the automatic review interval: %v", err)
+			// A scheduler that refuses the new job can drop the old one too.
+			if on = scheduleInstalled(ctx, w); !on {
+				ui.Warn("Automatic reviews are now off")
+			}
 			ui.Hint(5, "Try again with "+ui.Code(config.CommandName+" schedule on --every "+c.Every.String()))
 		case errors.Is(err, schedule.ErrNoSystemd):
 			ui.Warn("Automatic reviews couldn't be turned on: " + err.Error())
@@ -258,7 +307,7 @@ func applySchedule(ctx context.Context, g *globals, c, before setupChoices) bool
 			}
 			// launchd starts a job as it loads it; the other schedulers wait
 			// for the first interval.
-			started = result.Platform == "darwin"
+			started, on = result.Platform == "darwin", true
 		}
 	case before.Reviews:
 		if _, err := scheduleOff(ctx, w.Path); err != nil {
@@ -266,15 +315,40 @@ func applySchedule(ctx context.Context, g *globals, c, before setupChoices) bool
 			ui.Hint(5, "Try again with "+ui.Code(config.CommandName+" schedule off"))
 		} else {
 			ui.Success("Turned off automatic reviews")
+			on = false
 		}
 	}
-	return started
+	return started, on
 }
 
 // reviewDue reports whether setup has a review to start or to announce. A
-// rerun that only switched something off has nothing new to review.
+// first run always has one. A rerun has one only with automatic reviews on,
+// when they were just turned on or a folder was added: a review spends the
+// person's budget, so switching something off never starts one.
 func reviewDue(c, before setupChoices, started bool) bool {
-	return started || !before.Saved || (c.Reviews && !before.Reviews) || !sameSelection(c.Plan, before.Plan)
+	if started || !before.Saved {
+		return true
+	}
+	return c.Reviews && (!before.Reviews || addsFolder(c.Plan, before.Plan))
+}
+
+// addsFolder reports whether plan reviews a folder that before doesn't.
+func addsFolder(plan, before setupPlan) bool {
+	had := before.Selected()
+	return slices.ContainsFunc(plan.Selected(), func(l sessions.LocationActivity) bool {
+		return !slices.ContainsFunc(had, func(h sessions.LocationActivity) bool { return h.Source == l.Source && h.Root == l.Root })
+	})
+}
+
+// selfInstalled reports whether the copy of dram that automatic reviews run
+// exists; tests replace it.
+var selfInstalled = func() bool {
+	self, err := schedule.SelfInstallPath()
+	if err != nil {
+		return false
+	}
+	_, err = os.Stat(self)
+	return err == nil
 }
 
 // applyReview starts a review now, unless turning automatic reviews on already
@@ -282,8 +356,13 @@ func reviewDue(c, before setupChoices, started bool) bool {
 func applyReview(ctx context.Context, g *globals, before setupChoices, started bool) bool {
 	if !started {
 		// The review runs the installed copy when there is one, so bring it up
-		// to this build first. Without one the review runs this executable.
-		_, _ = installSelf(ctx)
+		// to this build first. Without one the review runs this executable,
+		// and setup doesn't make a copy that nothing would keep current.
+		if selfInstalled() {
+			if _, err := installSelf(ctx); err != nil {
+				ui.Warnf("The review uses the earlier version of %s: %v", config.CommandName, err)
+			}
+		}
 		if err := startReview(g.stateDir().Path); err != nil {
 			ui.Warnf("A review couldn't be started: %v", err)
 			ui.Hint(5, "Start one with "+ui.Code(config.CommandName+" run"))
@@ -301,7 +380,7 @@ func applyReview(ctx context.Context, g *globals, before setupChoices, started b
 // setupEnding is what setup says last. The terminal can't report a review that
 // finishes after setup exits, so a first run points to Claude Code, where the
 // plugin can.
-func setupEnding(saved, plugin, reviewing bool, width int) string {
+func setupEnding(saved, plugin, reviewing, restart bool, width int) string {
 	// If the first review failed, leave the retry command as the last word.
 	if !saved && !reviewing {
 		return "\n"
@@ -314,16 +393,24 @@ func setupEnding(saved, plugin, reviewing bool, width int) string {
 		return "\n" + wrapped(when+ui.Code(config.CommandName+" recommendations")+" for results.", 2, width) + "\n\n"
 	}
 	if saved {
-		return "\n" + wrapped("Your spending and recommendations are in "+ui.Code("/dram")+" in Claude Code.", 2, width) + "\n\n"
+		ending := "\n" + wrapped("Your spending and recommendations are in "+ui.Code("/dram")+" in Claude Code.", 2, width) + "\n"
+		if restart {
+			ending += wrapped(restartLine, 2, width) + "\n"
+		}
+		return ending + "\n"
 	}
 	w := contentWidth(width)
+	bullets := []string{
+		"Dram will let you know in Claude Code when your recommendations are ready.",
+		"In the meantime, you can run " + ui.Code("/dram") + " there to see an overview of your usage.",
+		"Prefer the CLI? You can use " + ui.Code(config.CommandName+" recommendations") + " once the review has finished.",
+	}
+	if restart {
+		bullets = slices.Insert(bullets, 0, restartLine)
+	}
 	return "\n" + inset(ui.Ruled(w, ui.RuledSection{Title: "What's next"}), 2) + "\n" +
 		wrapped("Dram is reviewing your sessions now.", 2, width) + "\n\n" +
-		inset(bulleted([]string{
-			"Dram will let you know in Claude Code when your recommendations are ready.",
-			"In the meantime, you can run " + ui.Code("/dram") + " there to see an overview of your usage.",
-			"Prefer the CLI? You can use " + ui.Code(config.CommandName+" recommendations") + " once the review has finished.",
-		}, ui.Spirit(ui.GlyphBullet), w), 2) + "\n\n"
+		inset(bulleted(bullets, ui.Spirit(ui.GlyphBullet), w), 2) + "\n\n"
 }
 
 // pluginRoots are the Claude Code folders the plugin goes into: each selected
@@ -348,6 +435,19 @@ func pluginRoots(a *setupAgent) []string {
 	}
 	if home, err := os.UserHomeDir(); err == nil {
 		return []string{filepath.Join(home, ".claude")}
+	}
+	return roots
+}
+
+// pluginFolders are the Claude Code folders setup looks in for the plugin:
+// the ones it goes into and every other one found, since a folder the person
+// stopped reviewing can still have it.
+func pluginFolders(a *setupAgent) []string {
+	roots := pluginRoots(a)
+	for _, l := range a.Locations {
+		if !slices.Contains(roots, l.Root) {
+			roots = append(roots, l.Root)
+		}
 	}
 	return roots
 }

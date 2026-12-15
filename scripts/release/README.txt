@@ -3,8 +3,8 @@ Dram
 
 Reviews your local Claude Code, Codex and Copilot history and shows how
 effectively you direct and check AI coding agents. Your history never leaves
-your Mac except in calls to your own agent accounts. Setup asks before
-sending telemetry to Infracost.
+your Mac except in calls to your own agent accounts. Telemetry to Infracost
+is on by default; setup says so and lets you turn it off.
 
 Install (Terminal)
 ------------------

@@ -92,7 +92,10 @@ func FindBundle() (string, error) {
 		}
 		return root, nil
 	}
-	if root := filepath.Dir(bin); filepath.Base(bin) == "bin" && isBundle(root) {
+	// A clone is trusted on its location alone, so it has to be the
+	// person's own: a build run from a shared folder must not pick up a
+	// plugin someone else put beside it.
+	if root := filepath.Dir(bin); filepath.Base(bin) == "bin" && isBundle(root) && ownFolder(root) && ownFolder(filepath.Join(root, "plugin")) {
 		return root, nil
 	}
 	for _, root := range Installed() {
@@ -149,7 +152,9 @@ func (c Claude) Install(ctx context.Context, bundle string) (*collected.PluginIn
 		if err := c.claude(ctx, "plugin", "marketplace", "remove", marketplaceName, "--scope", "user"); err != nil {
 			return nil, err
 		}
-		if err := c.claude(ctx, "plugin", "marketplace", "add", bundle); err != nil {
+		// Removing the old marketplace uninstalled the plugin, so a stop
+		// between the two commands must not leave the person without one.
+		if err := c.claude(context.WithoutCancel(ctx), "plugin", "marketplace", "add", bundle); err != nil {
 			restore := "Run dram setup again."
 			if src := cmp.Or(old.Path, old.Repo, old.URL); src != "" {
 				restore = "Restore it with:\n  claude plugin marketplace add " + src + "\n  claude plugin install " + ID
@@ -285,11 +290,12 @@ func (c Claude) claudeJSON(ctx context.Context, out any, args ...string) error {
 }
 
 // fromList is out from its first line that begins a JSON list. Claude Code
-// may print a notice before the list, and a notice can hold a bracket itself.
+// may print a notice before the list, and a notice can hold a bracket or
+// start with one itself, so the rest has to parse.
 func fromList(out []byte) []byte {
 	for rest := out; len(rest) > 0; {
 		line, after, _ := bytes.Cut(rest, []byte("\n"))
-		if bytes.HasPrefix(bytes.TrimSpace(line), []byte("[")) {
+		if bytes.HasPrefix(bytes.TrimSpace(line), []byte("[")) && json.Valid(rest) {
 			return rest
 		}
 		rest = after

@@ -427,3 +427,23 @@ func writeFile(t *testing.T, path, contents string) {
 	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o750))
 	require.NoError(t, os.WriteFile(path, []byte(contents), 0o600))
 }
+
+// A notice line that itself starts with a bracket is not the list.
+func TestFromListSkipsANoticeThatStartsWithABracket(t *testing.T) {
+	list := `[{"id":"dram@dram","enabled":true,"scope":"user","version":"1.2.0"}]`
+	assert.Equal(t, list, string(fromList([]byte("[notice] A new version is available [2.2.0].\n"+list))))
+}
+
+// A clone is used only when the folder is the person's own and closed to
+// everyone else, so a build in a shared folder can't pick up another
+// person's plugin.
+func TestOwnFolderRefusesAFolderAnyoneCanWriteTo(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("mode bits")
+	}
+	dir := t.TempDir()
+	require.True(t, ownFolder(dir))
+	require.NoError(t, os.Chmod(dir, 0o777)) // #nosec G302 -- the case under test
+	assert.False(t, ownFolder(dir))
+	assert.False(t, ownFolder(filepath.Join(dir, "missing")))
+}

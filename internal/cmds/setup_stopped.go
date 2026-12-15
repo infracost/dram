@@ -25,6 +25,16 @@ type stoppedSetup struct {
 	Every     time.Duration     `json:"every"`
 	Telemetry bool              `json:"telemetry"`
 	Selected  []stoppedLocation `json:"selected"`
+	// Was is what was in place when the choices were confirmed. A choice is
+	// carried over only where that still holds, so a change the person made
+	// after stopping stays.
+	Was stoppedWas `json:"was"`
+}
+
+type stoppedWas struct {
+	Plugin    bool `json:"plugin"`
+	Reviews   bool `json:"reviews"`
+	Telemetry bool `json:"telemetry"`
 }
 
 type stoppedLocation struct {
@@ -34,6 +44,7 @@ type stoppedLocation struct {
 
 func saveStopped(state string, c, before setupChoices) error {
 	s := stoppedSetup{FirstRun: !before.Saved, Plugin: c.Plugin, Reviews: c.Reviews, Every: c.Every, Telemetry: c.Telemetry}
+	s.Was = stoppedWas{Plugin: before.Plugin, Reviews: before.Reviews, Telemetry: before.Telemetry}
 	for _, l := range c.Plan.Selected() {
 		s.Selected = append(s.Selected, stoppedLocation{Source: l.Source, Root: l.Root})
 	}
@@ -73,7 +84,9 @@ func clearStopped(state string) string {
 
 // resume returns c with the choices of the stopped setup in place of what is
 // installed now. Folders that have since gone are left out, and if none of
-// the chosen folders is left the choices are returned as they are.
+// the chosen folders is left the choices are returned as they are. The
+// plugin, automatic reviews and telemetry keep what is in place now wherever
+// that changed after the stop, and telemetry is never turned back on.
 func (s *stoppedSetup) resume(now setupChoices) setupChoices {
 	c := now
 	c.Plan = clonePlan(now.Plan)
@@ -92,13 +105,17 @@ func (s *stoppedSetup) resume(now setupChoices) setupChoices {
 	if len(c.Plan.Selected()) == 0 {
 		return now
 	}
-	c.Plugin = s.Plugin && c.claude() != nil
-	c.Reviews = s.Reviews
+	if now.Plugin == s.Was.Plugin {
+		c.Plugin = s.Plugin && c.offersPlugin()
+	}
+	if now.Reviews == s.Was.Reviews {
+		c.Reviews = s.Reviews
+	}
 	if s.Every > 0 {
 		c.Every = s.Every
 	}
-	if c.TelemetryEnv == "" {
-		c.Telemetry = s.Telemetry
+	if c.TelemetryEnv == "" && now.Telemetry == s.Was.Telemetry {
+		c.Telemetry = s.Telemetry && now.Telemetry
 	}
 	return c
 }

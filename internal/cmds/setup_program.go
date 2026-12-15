@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/infracost/dram/internal/agent"
 	"github.com/infracost/dram/internal/config"
+	"github.com/infracost/dram/internal/fsutil"
 	"github.com/infracost/dram/internal/ui"
 )
 
@@ -116,6 +118,35 @@ func (m *setupProgram) finish(said string) (tea.Model, tea.Cmd) {
 
 const nothingChanged = "\n  Nothing changed.\n"
 
+// setupCommandLine is the command that runs setup again: by name when the
+// shell can find dram, else by the path of this executable. The install
+// script starts setup before its folder is on PATH.
+var setupCommandLine = func() string {
+	if _, err := exec.LookPath(config.CommandName); err != nil {
+		if self, err := os.Executable(); err == nil {
+			return shellWord(fsutil.Tilde(self)) + " setup"
+		}
+	}
+	return config.CommandName + " setup"
+}
+
+// unchanged is what setup says when the person leaves without confirming. On
+// a first run it says how to come back, since the install script may have
+// started this setup for them.
+func (m *setupProgram) unchanged() string {
+	if m.before.Saved {
+		return nothingChanged
+	}
+	return "\n  Nothing changed. Set up Dram later with " + ui.Code(setupCommandLine()) + ".\n"
+}
+
+// shown is the choices as the screen draws them.
+func (m *setupProgram) shown() setupChoices {
+	c := m.choices
+	c.ReviewDue = c.Saved && reviewDue(c, m.before, false)
+	return c
+}
+
 func (m *setupProgram) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if size, ok := msg.(tea.WindowSizeMsg); ok {
 		m.width, m.height = max(16, min(size.Width-4, 104)), size.Height
@@ -125,7 +156,7 @@ func (m *setupProgram) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch m.view {
 	case viewEditor:
 		if interrupt {
-			return m.finish(nothingChanged)
+			return m.finish(m.unchanged())
 		}
 		_, cmd := m.editor.Update(msg)
 		if m.editor.done {
@@ -155,9 +186,28 @@ func (m *setupProgram) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch {
 	case key.Type == tea.KeyEnter:
 		if m.choices.Saved && m.choices.same(m.before) {
-			m.steps = []setupStep{{label: "Checking what is installed", run: func(ctx context.Context) error { refreshSetup(ctx, m.choices); return nil }}}
-			m.ending = func(int) string { return clearStopped(m.g.stateDir().Path) + nothingChanged }
+			restart := false
+			m.steps = []setupStep{{label: "Checking what is installed", run: func(ctx context.Context) error { restart = refreshSetup(ctx, m.choices); return nil }}}
+			// The check can add or update the plugin; "Nothing changed" is
+			// for when it did neither.
+			m.ending = func(width int) string {
+				warning := clearStopped(m.g.stateDir().Path)
+				switch {
+				case restart:
+					return warning + "\n" + wrapped(restartLine, 2, width) + "\n\n"
+				case m.out[0] != "":
+					return warning + "\n"
+				}
+				return warning + nothingChanged
+			}
 		} else {
+			// The record is written before the first step, so a setup that
+			// is killed or loses its terminal is finished by the next one
+			// like one stopped with Ctrl+C. The ending deletes it.
+			if err := saveStopped(m.g.stateDir().Path, m.choices, m.before); err != nil {
+				m.err = err
+				return m.finish("")
+			}
 			m.steps, m.ending = applySteps(m.g, m.choices, m.before, m.agents)
 			m.framed = true
 		}
@@ -181,7 +231,7 @@ func (m *setupProgram) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.editor.width, m.editor.height = m.width, m.height
 		m.view = viewEditor
 	case key.Type == tea.KeyEsc || interrupt || key.String() == "q":
-		return m.finish(nothingChanged)
+		return m.finish(m.unchanged())
 	}
 	return m, nil
 }
@@ -225,7 +275,7 @@ func (m *setupProgram) stop() (tea.Model, tea.Cmd) {
 		}
 	}
 	m.err = ErrReported
-	return m.finish(m.progress() + "\n  Run " + ui.Code(config.CommandName+" setup") + " to finish.\n\n")
+	return m.finish(m.progress() + "\n  Run " + ui.Code(setupCommandLine()) + " to finish.\n\n")
 }
 
 // nextStep starts the first step from m.step on that has work to do, or ends
@@ -296,7 +346,7 @@ func (m *setupProgram) progress() string {
 		}
 		return "\n  " + strings.Join(rows, "\n  ") + "\n"
 	}
-	layout := summaryLayout(m.choices, m.width)
+	layout := summaryLayout(m.shown(), m.width)
 	layout.title, layout.progress = "Setting up", rows
 	switch {
 	case m.stopped:
@@ -317,7 +367,7 @@ func (m *setupProgram) View() string {
 	case viewApplying:
 		return strings.TrimSuffix(m.progress(), "\n")
 	}
-	return strings.TrimSuffix(setupScreen(m.choices, m.width), "\n")
+	return strings.TrimSuffix(setupScreen(m.shown(), m.width), "\n")
 }
 
 // runProgram runs setup's program on the terminal; tests replace it to feed

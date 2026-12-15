@@ -25,7 +25,7 @@ func setupCommand(g *globals) *cobra.Command {
 		Short: "Set up Dram, or change what you chose",
 		Long: "Find your coding agents and their sessions, show what Dram will do, and wait for Enter. Then add the plugin to Claude Code, turn on automatic reviews and start a review.\n" +
 			"Run it again to see your choices and change them.\n" +
-			"With --yes, take the defaults without asking: every agent with recent sessions and automatic reviews on. It adds no plugin and starts no review.",
+			"With --yes, take the defaults without asking: every agent with recent sessions and automatic reviews on. It adds no plugin. On macOS, turning on automatic reviews also starts the first one.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			yes, _ := cmd.Flags().GetBool("yes")
@@ -46,9 +46,9 @@ func setupCommand(g *globals) *cobra.Command {
 	return c
 }
 
-// atTerminal reports whether a person can answer setup's screen; tests
-// replace it.
-var atTerminal = func() bool { return ui.IsInteractive() || ui.HasTerminal() }
+// atTerminal reports whether a person can see setup's screen, which draws on
+// stderr, and answer it; tests replace it.
+var atTerminal = ui.HasTerminal
 
 // setupDefaults is setup with every question answered by its default.
 func setupDefaults(ctx context.Context, g *globals) (*collected.SetupResult, error) {

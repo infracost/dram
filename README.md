@@ -70,7 +70,9 @@ it changes anything, and lets you turn it off there. It says what happened
 viewed) and never includes prompts, code, paths, repo names or what you
 spend. Once you log in, it's linked to your Infracost login. Turn it off by
 running `dram setup` again, with `dram config set telemetry off`, or by
-setting `DO_NOT_TRACK=1`.
+setting `DO_NOT_TRACK=1`. The variable covers commands run in a shell that
+has it. Background runs get it when it is set at the time `dram setup` or
+`dram schedule on` turns them on (macOS and Linux).
 
 **Work and personal.** The `work.*` settings say which sessions are personal:
 `work.orgs` lists the git orgs that count as work, and `work.exclude_paths`
@@ -111,7 +113,8 @@ dram recommendations refresh         # find new ones
 ## Background runs and budget
 
 `setup` turns on a background run unless you switch it off there, and starts
-the first one at once. `dram schedule on` does the same. It runs `dram run --scheduled` every `schedule.every`
+the first one at once. `dram schedule on` turns it on too, and starts a run at
+once only on macOS. It runs `dram run --scheduled` every `schedule.every`
 (6 hours by default) through launchd, systemd or Task Scheduler, under your
 own user. Each run reads new history, reviews what fits the budget, saves a
 report and exits.

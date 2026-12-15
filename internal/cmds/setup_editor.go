@@ -63,7 +63,7 @@ func newSetupEditor(c *setupChoices) *setupEditor {
 			apply: func(on bool) { *value = on },
 		})
 	}
-	if c.claude() != nil {
+	if c.offersPlugin() {
 		label := "Install the Dram plugin in Claude Code"
 		if c.Saved && c.Plugin {
 			label = "Use the Dram plugin in Claude Code"

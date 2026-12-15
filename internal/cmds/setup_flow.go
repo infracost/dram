@@ -29,6 +29,11 @@ type setupChoices struct {
 	Logins map[string]string
 	// Plugin adds Dram to Claude Code, the one agent that shows results.
 	Plugin bool
+	// PluginIn are the Claude Code folders that have the plugin now.
+	PluginIn []string
+	// NoBundle is true when this dram came without the plugin's files, as
+	// from go install, so setup has no plugin to add.
+	NoBundle bool
 	// Reviews turns on automatic reviews, Every apart.
 	Reviews   bool
 	Every     time.Duration
@@ -39,6 +44,14 @@ type setupChoices struct {
 	// Saved is true when setup has run before, so the screen shows current
 	// choices instead of a plan.
 	Saved bool
+	// ReviewDue is true on a rerun whose changes start a review, so the
+	// screen lists it. The program keeps it current.
+	ReviewDue bool
+}
+
+// offersPlugin reports whether setup has a plugin to add or to remove.
+func (c setupChoices) offersPlugin() bool {
+	return c.claude() != nil && (!c.NoBundle || len(c.PluginIn) > 0)
 }
 
 // claude is Claude Code's entry in the plan, or nil when it can't run.
@@ -80,8 +93,7 @@ func runSetup(cmd *cobra.Command, g *globals) error {
 	ctx := cmd.Context()
 	out := cmd.ErrOrStderr()
 	_, savedErr := os.Stat(filepath.Join(g.state, config.SettingsFile))
-	onDisk := savedErr == nil
-	saved := onDisk
+	saved := savedErr == nil
 	// A first setup stopped partway has saved its settings, and is still a
 	// first run to the person finishing it.
 	stopped := loadStopped(g.stateDir().Path)
@@ -96,19 +108,18 @@ func runSetup(cmd *cobra.Command, g *globals) error {
 	width := setupWidth()
 	_, _ = fmt.Fprintln(out, "\n"+setupHeader(ui.Mark(releaseVersion(), width), title, description, width))
 
-	before, agents, err := findChoices(ctx, g, saved, onDisk)
+	before, choices, agents, err := findChoices(ctx, g, saved)
 	if err != nil {
 		return err
 	}
 	if ctx.Err() != nil {
 		return errSetupCancelled
 	}
-	if len(before.Plan.Selected()) == 0 {
-		return nothingToReview(out, before.Plan)
+	if len(choices.Plan.Selected()) == 0 {
+		return nothingToReview(out, choices.Plan)
 	}
-	choices := before
 	if !saved {
-		choices.Plugin, choices.Reviews = choices.claude() != nil, true
+		choices.Plugin, choices.Reviews = choices.offersPlugin(), true
 	}
 	if stopped != nil {
 		choices = stopped.resume(choices)
@@ -131,19 +142,22 @@ func releaseVersion() string {
 	return ""
 }
 
-// findChoices looks for agents and sessions and returns what is in place now.
-// saved says whether this is a rerun, which decides the wording and what is
-// read back from the settings. onDisk says whether any setup has saved its
-// settings, a first one stopped partway included: only then can the plugin or
-// the schedule be installed, so only then are they looked for.
-func findChoices(ctx context.Context, g *globals, saved, onDisk bool) (setupChoices, []agent.Presence, error) {
+// findChoices looks for agents and sessions and returns what is in place now
+// and what setup proposes. saved says whether this is a rerun, which decides
+// the wording and what is read back from the settings. On a rerun the two
+// differ by the folders found since the last setup: the proposal ticks them,
+// and what is in place doesn't have them, so confirming saves them. The
+// plugin and the schedule are looked for on a first run too, since either can
+// be installed by hand before setup.
+func findChoices(ctx context.Context, g *globals, saved bool) (before, proposed setupChoices, agents []agent.Presence, err error) {
 	state := g.state
 	settings, carried, err := setupSettings(state)
 	if err != nil {
-		return setupChoices{}, nil, err
+		return setupChoices{}, setupChoices{}, nil, err
 	}
 	c := setupChoices{Saved: saved, Logins: map[string]string{}, Every: settings.Schedule.Every}
-	var agents []agent.Presence
+	_, bundleErr := pluginBundle()
+	c.NoBundle = bundleErr != nil
 	err = ui.RunWithSpinnerErr(ctx, "Finding your coding agents…", func(ctx context.Context) error {
 		agents = agent.Detect(ctx, setupBinaries(settings, saved))
 		c.Plan = planSetup(agents, savedAndFoundLocations(settings), savedSelection(settings, saved), savedOffered(settings))
@@ -159,23 +173,49 @@ func findChoices(ctx context.Context, g *globals, saved, onDisk bool) (setupChoi
 				c.Logins[l.Root] = agent.Login(l.Source, l.Root)
 			}
 		}
-		if onDisk {
-			c.Reviews = scheduleInstalled(ctx, g.stateDir())
-			if a := c.claude(); a != nil {
-				c.Plugin = slices.ContainsFunc(pluginRoots(a), func(root string) bool { return pluginEnabled(ctx, a.Presence.Binary, root) })
+		c.Reviews = scheduleInstalled(ctx, g.stateDir())
+		if a := c.claude(); a != nil {
+			for _, root := range pluginFolders(a) {
+				if pluginEnabled(ctx, a.Presence.Binary, root) {
+					c.PluginIn = append(c.PluginIn, root)
+				}
 			}
+			c.Plugin = len(c.PluginIn) > 0
 		}
 		return nil
 	})
 	if err != nil {
-		return c, nil, err
+		return c, c, nil, err
 	}
 	status := telemetry.Resolve(settings.Telemetry, os.Getenv)
 	c.Telemetry = status.Mode != telemetry.Off
 	if status.Mode == telemetry.Off && status.Reason != "telemetry" {
 		c.TelemetryEnv = status.Reason
 	}
-	return c, agents, nil
+	before = c
+	if saved {
+		before.Plan = savedOnly(c.Plan, savedSelection(settings, saved))
+	}
+	return before, c, agents, nil
+}
+
+// savedOnly is p with only the saved folders ticked: what the last setup
+// left in place, without the folders found since.
+func savedOnly(p setupPlan, saved map[string][]string) setupPlan {
+	out := clonePlan(p)
+	for i := range out.Agents {
+		a := &out.Agents[i]
+		selected := map[string]bool{}
+		if a.Usable() {
+			for _, l := range a.Locations {
+				if slices.Contains(saved[a.Presence.Agent], l.Root) {
+					selected[l.Root] = true
+				}
+			}
+		}
+		a.Selected = selected
+	}
+	return out
 }
 
 func clonePlan(p setupPlan) setupPlan {
@@ -195,7 +235,13 @@ func clonePlan(p setupPlan) setupPlan {
 func nothingToReview(out io.Writer, plan setupPlan) error {
 	line := func(format string, args ...any) { _, _ = fmt.Fprintf(out, format+"\n", args...) }
 	line("")
-	if blocked := plan.Blocked(); len(blocked) > 0 {
+	var blocked []setupAgent
+	for _, a := range plan.Agents {
+		if !a.Usable() && len(shownLocations(a)) > 0 {
+			blocked = append(blocked, a)
+		}
+	}
+	if len(blocked) > 0 {
 		for _, a := range blocked {
 			line("  Dram found recent %s sessions, but can't use %s to", render.AgentName(a.Presence.Agent), render.AgentName(a.Presence.Agent))
 			line("  review them.")
@@ -234,10 +280,13 @@ func unusableFix(p agent.Presence) string {
 	case p.Missing != "":
 		return "To include " + name + ", update it with " + ui.Code(updateCommands[p.Agent]) + again
 	case p.Error != "":
-		return name + " couldn't be checked: " + firstLineOf(p.Error)
+		return name + " couldn't be checked: " + firstLineOf(p.Error) + ". Check that " + ui.Code(p.Agent+" --help") + " runs" + again
 	}
 	return "To include " + name + ", check that " + ui.Code(p.Agent+" --help") + " runs" + again
 }
+
+// pluginGuide is where the install steps that include the plugin are.
+const pluginGuide = "https://www.infracost.io/docs/dram/"
 
 // setupScreen keeps copy and keyboard actions together. The renderer
 // handles sizing and alignment, including long profile labels.
@@ -329,8 +378,11 @@ func willDo(c setupChoices) []string {
 			items = append(items, "Install the Dram plugin in "+where)
 		}
 	}
-	if !c.Saved {
+	switch {
+	case !c.Saved:
 		items = append(items, "Start your first review in the background")
+	case c.ReviewDue:
+		items = append(items, "Start a review in the background")
 	}
 	if c.Reviews {
 		items = append(items, "Automatically review new sessions "+everyPhrase(c.Every))
@@ -344,7 +396,7 @@ func willDo(c setupChoices) []string {
 // turnedOff names each default the person has switched off.
 func turnedOff(c setupChoices) []string {
 	off := []string{}
-	if !c.Plugin && c.claude() != nil {
+	if !c.Plugin && c.offersPlugin() {
 		off = append(off, "the Claude Code plugin")
 	}
 	if !c.Reviews {
@@ -377,6 +429,9 @@ func agentFixes(c setupChoices) []string {
 		if !a.Usable() && len(shownLocations(a)) > 0 {
 			fixes = append(fixes, unusableFix(a.Presence))
 		}
+	}
+	if c.NoBundle && c.claude() != nil && len(c.PluginIn) == 0 {
+		fixes = append(fixes, "This copy of Dram came without the Claude Code plugin. To add it, install Dram from "+pluginGuide+", then run "+ui.Code(config.CommandName+" setup")+" again.")
 	}
 	return fixes
 }

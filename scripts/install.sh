@@ -113,6 +113,9 @@ main() {
   # an agent, setup is left to run later. Dram is installed by now, so however
   # setup ends, the install succeeded.
   if [ -t 2 ] && (: </dev/tty) 2>/dev/null; then
+    # Ctrl+C during setup reaches this shell too. Setup handles it, and the
+    # install has already succeeded, so the earlier trap must not exit 1.
+    trap : INT
     "$bin_dir/dram" setup </dev/null || true
   else
     printf '\nRun %s/dram setup to finish.\n' "$bin_dir"
