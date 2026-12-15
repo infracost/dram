@@ -64,8 +64,9 @@ const SEEN_RECS = 'seenRecs'
 async function countUnseen($: EngineInterface, state: RecsState) {
   if (state.kind !== 'saved') return
   const stored: unknown = await $.store.get(SEEN_RECS)
-  const isFirst = !Array.isArray(stored)
-  const seen = new Set<string>(isFirst ? [] : (stored as string[]))
+  const seen = new Set<string>(Array.isArray(stored) ? (stored as string[]) : [])
+  // Seen none yet, not "none saved": the tab opened on an empty list saves an empty record.
+  const isFirst = seen.size === 0
   const isShown = (await readPaneTab($)) === 'recs' && (await $.ui.panes()).some(pane => pane.id === SUMMARY_PANE)
   if (isShown) {
     for (const rec of state.list.items) seen.add(refOf(rec))

@@ -253,3 +253,11 @@ test('a later review runs without the status saying so', async ($, on) => {
   await turn($, 't1')
   expect(await closingLine($, 'line-1')).not.toContain('reviewing')
 })
+
+test('the Recommendations tab opened before the first review ends leaves its recommendations ready, not new', async ($, on) => {
+  const { clock, store } = engine(on, { usage: () => usageAt(20000), infracost: { recs: RECS() } })
+  store.set('seenRecs', [])
+  await start($, clock)
+  await turn($, 't1')
+  expect(await closingLine($, 'line-1')).toContain('● 4 recommendations ready · ')
+})
