@@ -261,3 +261,21 @@ test('the Recommendations tab opened before the first review ends leaves its rec
   await turn($, 't1')
   expect(await closingLine($, 'line-1')).toContain('● 4 recommendations ready · ')
 })
+
+test("a list that can't be read takes the first review's line off the status and stops the rereading", async ($, on) => {
+  const recs: Record<string, unknown> = { ...RECS(), refreshed_at: null, items: [], reviewing: true }
+  const { clock, runs } = engine(on, { usage: () => usageAt(20000), infracost: { recs: recs as never } })
+  await start($, clock)
+  await turn($, 't1')
+  expect(await closingLine($, 'line-1')).toContain('⏳ Dram is reviewing your sessions')
+
+  recs.items = null
+  await clock.advance(30 * 1000)
+  await clock.settle()
+  expect(await closingLine($, 'line-1')).not.toContain('reviewing')
+  const reads = () => runs.filter(argv => argv[1] === 'recommendations').length
+  const before = reads()
+  await clock.advance(60 * 1000)
+  await clock.settle()
+  expect(reads()).toBe(before)
+})

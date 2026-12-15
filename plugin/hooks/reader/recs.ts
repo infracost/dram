@@ -59,10 +59,14 @@ const SEEN_RECS = 'seenRecs'
 /**
  * Counts the open recommendations the person hasn't seen listed, which the status names, and notes whether
  * the first review is still running. A list read while the Recommendations tab is open counts as seen,
- * whatever each item's status, so one reopened later isn't news.
+ * whatever each item's status, so one reopened later isn't news. A list that can't be read clears both.
  */
 async function countUnseen($: EngineInterface, state: RecsState) {
-  if (state.kind !== 'saved') return
+  if (state.kind !== 'saved') {
+    // A list that can't be read is no grounds for a claim, so the status says nothing rather than what it last knew.
+    await writeRecNews($, { count: 0, isFirst: false, isReviewing: false })
+    return
+  }
   const stored: unknown = await $.store.get(SEEN_RECS)
   const seen = new Set<string>(Array.isArray(stored) ? (stored as string[]) : [])
   // Seen none yet, not "none saved": the tab opened on an empty list saves an empty record.
