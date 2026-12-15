@@ -1,0 +1,34 @@
+# Account claude, 2026-10-02 to 2026-10-31
+
+# Totals for the sessions and jobs below
+- Spend by model: claude-opus-5-5 $3 (9 calls), claude-haiku-5-5 $0.40 (3 calls), claude-sonnet-5-5 $0.02 (1 calls)
+- Spend by project: costdev (jobs) $2 (4 calls), cli-ai $1 (9 calls)
+- Spend by request size in input tokens: under 100k $3 (11 calls), 100k-200k $0.20 (2 calls)
+- Skills by spend of the prompts that ran them (their own calls and subagents'):
+  - review: 1 runs, 0 changed files, $0.30 claude-opus-5-5
+- Costliest sessions: S1 $1 peak 160k
+
+# How the sessions went, counted from their structure
+- 1 attended sessions, 3 prompts; 1 prompts compacted the context; 0 sessions used /clear
+- Longest sessions by prompts: S1 3
+- Tool calls by name: Bash ×2, Artifact ×1, Edit ×1
+- Shell commands by name: gh pr ×1, rm ×1
+- Shell calls that changed directory and then ran more in the same call: 0; that ran an inline script (python -, node -e, bash -c): 0
+- Tool calls that failed: 1; that the person declined: 1
+- Prompts of 2 words or fewer: 1; most often: fix both ×1
+
+## S1 | project cli-ai | 2026-10-03 09:00 | 3 prompts | $1 | models claude-opus-5-5,claude-sonnet-5-5 | 1 model switches | 1 compactions | peak context 160k
+- p1 09:00 wait 1m0s $0.30 ctx 120k [invokes review] [tool-error 1] [declined 1] tools[Bash ×2] cmds[gh pr ×1, rm ×1]
+  > <command-message>review</command-message>
+  < Two findings: the lock and [EMAIL]'s retry.
+- p2 09:02 wait 1m0s $0.60 ctx 160k [compaction] [ran artifact] [changes-files] tools[Artifact ×1, Edit ×1] cmds[]
+  > fix both
+  < ok
+  (background task finished 16m0s before this prompt)
+- p3 09:20 wait 1m0s $0.12 ctx 1k [model-switch] tools[] cmds[]
+  > and the other one
+  < ok
+
+# Unattended jobs, grouped by identical opening request
+- J1 2 runs on 2 days | project costdev | $0.10 claude-haiku-5-5, $2 claude-opus-5-5
+  > Refresh the catalog

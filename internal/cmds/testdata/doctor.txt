@@ -1,0 +1,28 @@
+
+  Your AI coding agents
+  ✗  Claude Code: couldn't be checked
+     →  claude capability check failed for <TMP>/bin/claude: exit status 99: no diagnostic output; check wrapper permissions and noninteractive authentication
+  ✗  Codex: couldn't be checked
+     →  codex capability check failed for <TMP>/bin/codex: exit status 99: no diagnostic output; check wrapper permissions and noninteractive authentication
+  ✗  Copilot: couldn't be checked
+     →  copilot capability check failed for <TMP>/bin/copilot: exit status 99: no diagnostic output; check wrapper permissions and noninteractive authentication
+
+  Git
+  ✓  Found at <TMP>/bin/git
+
+  Background run
+  !  Off
+     →  Run dram schedule on to run in the background
+
+  Last report
+  ✓  <TIME>: 12 sessions, 13 Aug to 12 Sep, 0 recommendations, 2 packs ran, none matched
+
+  Infracost Cloud
+  ○  Not logged in
+     →  Run dram login to connect Infracost Cloud; local reports don't need it
+
+  Telemetry
+  ○  not asked yet
+     →  Answer with dram config set telemetry on (or off)
+
+  3 problems and 1 warning found.

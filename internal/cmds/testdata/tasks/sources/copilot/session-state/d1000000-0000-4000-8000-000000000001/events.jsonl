@@ -1,0 +1,3 @@
+{"id":"d100-start","type":"session.start","timestamp":"2026-09-09T16:00:00Z","data":{"sessionId":"d1000000-0000-4000-8000-000000000001","copilotVersion":"1.0.11","context":{"cwd":"{{REPO_B}}","branch":"main"}}}
+{"id":"d100-e0","type":"user.message","timestamp":"2026-09-09T16:00:00Z","data":{"content":"Finish INF-42: the dedupe window should be ten minutes."}}
+{"id":"d100-e1","type":"assistant.message","timestamp":"2026-09-09T16:01:00Z","data":{"content":"The dedupe window is now ten minutes."}}

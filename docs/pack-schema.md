@@ -1,0 +1,648 @@
+# Pack schema
+
+What a pack may contain, field by field.
+
+A pack is data. It holds no executable code. It names library blocks that live
+in the CLI and supplies parameters and prose. Composing blocks needs only a
+pack release; adding a block needs a CLI release.
+
+A pack uses the subset of fields it needs. A field another pack uses and this
+one does not is absent, not empty, and absence is never a validation error.
+
+## File layout
+
+```
+<pack>/
+  pack.yaml              manifest
+  groups.yaml            pattern ordering and grouping
+  outcomes.yaml          named outcome measures
+  progress.yaml          milestones
+  announcement.md        one-time banner copy
+  README.md              what the pack is for
+  patterns/<name>/
+    pattern.yaml         detection and stages
+    text.yaml            everything shown to a person
+    guide.md             long-form explanation (optional)
+    eval/cases.jsonl     labeled evaluation cases
+    eval/fixtures/       one collected history per case, and for a
+                         model-detected pattern its recorded response
+```
+
+## pack.yaml
+
+| Field | What it does |
+| --- | --- |
+| `id` | Namespaced pack id, `org/name`. Scopes every pattern id in the pack so two packs cannot collide. No namespace is special-cased, including ours: Infracost packs and patterns are `infracost/<name>`. |
+| `name` | Display name. |
+| `version` | Pack version. Stamped on every result, so a finding can be traced to the pack that produced it. |
+| `min_cli` | Lowest CLI version that has every block this pack names. A pack asking for a block the binary lacks is refused. |
+| `channel` | Which release channel this version is intended for: `stable`, `staff`, `dev`. |
+| `description` | Prose. What the pack is for and who it is for. |
+| `maintainers` | List of owners, each `org/name`. Infracost's packs use `infracost/engineering`, a real GitHub team. This is contact information, not proof of origin: anyone can write any string here, so no host may show it as a mark of an official pack. Origin comes from where the files were fetched from, checked against the allow-list of repository identities. A release signature (Sigstore) is not used yet. |
+| `reuses` | Patterns taken from another pack by id. Each entry is `id`, optionally with `text` pointing at a replacement text file. Detection, evaluation cases and the person's existing records carry over, and detection runs once. |
+| `accent` | Hex color for this pack's surfaces. A hint; a host that cannot color may ignore it. |
+| `announcement` | Markdown file shown once when the pack is first enabled. |
+| `section` | Heading this pack's findings are grouped under, where a host groups them. |
+
+## patterns/&lt;name&gt;/pattern.yaml
+
+### Identity and status
+
+| Field | What it does |
+| --- | --- |
+| `id` | Namespaced pattern id. |
+| `version` | Pattern version, bumped when detection or its bar changes. |
+| `status` | `stable` or `preview`. A preview pattern is labeled everywhere it appears, and its results stay on the machine — they never reach a team view. |
+| `group` | Which group in `groups.yaml` it belongs to. |
+| `rung` | Ordering within the group, foundational first. |
+| `enabled` | Whether the pattern runs at all. |
+| `featured` | Days this pattern is the coach's focus, counted from the pack version that added it. At most one pattern is featured across all loaded packs. |
+| `requires` | Pattern ids that should be met before this one is raised. |
+| `opportunities` | Whether a missed case is offered as something to act on, or only counted. |
+| `reuses` | Reuse a pattern from another pack by id, in place of defining detection here. A reusing pattern may add copy and parameters; it cannot weaken the definition or drop an invariant. |
+| `parameters` | Extensions to a reused pattern's parameters. Form: `<param>: {add: [...]}`. |
+
+### Gating
+
+`applies_to` narrows what the pattern is counted against. It takes one check
+block with its parameters, the same vocabulary as `detection.code`. A pattern
+is only scored on work that passes this gate, so "0 of 0" never reads as a
+failure.
+
+Gates in use: `tool_call_matches` (tool plus `command_matches`),
+`repo_file_matches` (`glob`, with `present`, `changed` or `contains`).
+
+A gate a build does not run narrows the pattern to nothing rather than to
+everything, so the pattern produces no finding and `run --preview` lists it as
+one waiting on a check. This build runs `tool_call_matches` only.
+
+### Detection
+
+`detection.code` is a list of checks, each naming a block and supplying its
+parameters. Each entry carries an `id` so copy and evaluation cases can refer
+to one check. Several checks in one list are alternatives or supporting
+evidence, not a required sequence.
+
+Blocks in use:
+
+| Block | Parameters seen |
+| --- | --- |
+| `tool_call_sequence` | `later`, `earlier` (each `tool` and/or `command_matches`), `within_turns`, `fires_when` (`earlier_missing`, `later_present`) |
+| `repo_file_matches` | `glob`, `scope` (`changed_lines`, `added_blocks`), `any` (list of patterns), `block_matches`, `missing`, `contains`, `capture` (named capture group) |
+| `ci_runs` | `tools` (list), `where` (`github_actions`, `gitlab_ci`, `pre_commit`) |
+| `price_lookup` | `input` (a capture from an earlier check, as `<check-id>.<capture>`), `flag_when` (`above_percentile_in_repo`, `or_monthly_above_usd`) |
+| `permission_rule` | `kind` (`deny`), `matches` |
+| `hook_configured` | `event` (`PreToolUse`), `kind` (`command_guard`), `command_matches` |
+
+This build runs `tool_call_sequence` and `tool_call_matches` in
+`detection.code`. `ci_runs`, `permission_rule` and `hook_configured` run only
+as `continuous.mechanisms`; see Stages.
+
+`detection.model` as an optional sibling of `detection.code`, for a pattern
+whose findings are generated per person rather than named ahead of time. It
+names a block (`propose`) and supplies the prompt, the thresholds and the
+checks the model may cite. See "Generated patterns" below.
+
+### Stages
+
+Stages are `seen` → `forming` → `established` → `continuous`. A pack does not
+redefine them. No totals, no streaks, no ranking: a pack cannot add a grade or
+a score.
+
+| Field | What it does |
+| --- | --- |
+| `seen.when` | Prose saying what counts as the person having done the right thing in a single case. |
+| `continuous.mechanisms` | Check blocks that establish the thing now happens without the person. |
+| `continuous.held.applies_when` | When the invariant is in scope. |
+| `continuous.held.holds_when` | What it looks like when the mechanism held. |
+| `continuous.held.not_holding_when` | What it looks like when it did not. |
+| `automate` | Prose arguing for the mechanism over doing it by hand. |
+
+This build reaches `seen` and `continuous`; it does not judge `forming`,
+`established` or `continuous.held`.
+
+A pattern is `continuous` when one of its mechanisms holds for every session
+it was counted against, whatever its status says about past calls. A
+mechanism is named by its `id`, else `<block>[<index>]`. Mechanisms read a
+`setup` snapshot on the collected report, not the history, so it is the
+configuration as read when the run ran, not when the sessions did. A run
+reads it only when a loaded pattern names a mechanism this build runs.
+
+- A session's project is the git repository its working directory is in,
+  else that directory. Its account is the agent config directory it was read
+  from. Account settings apply only to sessions from that directory.
+- `permission_rule` reads Claude Code `permissions.deny` rules from account
+  and project settings, and from the machine's managed policy files
+  (`managed-settings.json` and `managed-settings.d/*.json`), which apply to
+  every Claude account. `hook_configured` reads hooks from the same files.
+  The plist, registry and server-managed policy sources are not read.
+  `matches` runs over a `Bash(...)` rule's command, with a trailing `:*` or
+  ` *` removed, so `Bash(terraform apply:*)` is read as `terraform apply`.
+  `Bash` and `Bash(*)` deny every command, so they always hold. Rules on
+  other tools are skipped. An unreadable `matches` leaves that mechanism
+  out, not the pattern's finding.
+- `matches` is compared with the rule's text, not with the commands the
+  pattern counted. Write it to accept every rule that blocks those commands
+  and nothing narrower: `^(terraform|tofu)\s+apply(\s.*-auto-approve.*)?$`
+  accepts `terraform apply` and `terraform apply -auto-approve` but not
+  `terraform destroy -auto-approve`. It still cannot tell that a `tofu` rule
+  does not cover `terraform` sessions, or that one narrow rule such as
+  `aws ec2 delete-snapshot` leaves other mutations open. A deny rule matches
+  a command prefix, so another spelling, such as `terraform -chdir=x apply`,
+  can still run.
+- `hook_configured` holds when a hook on `event` covers the shell tool (its
+  matcher is empty, `*`, or a regex matching `Bash`) and `command_matches`
+  matches its command. Only `type: command` hooks count. A `command_guard`
+  without `command_matches` never holds. The command is usually a script
+  path, so `command_matches` mostly sees a file name: a guard named
+  `tf-guard.sh` needs `tf` in the pattern, and a logger named
+  `log-terraform.sh` counts as a guard. Whether the hook actually refuses a
+  call is not checked. Hook commands are clipped to 240 characters and
+  redacted, so a long command can fail to match.
+- `ci_runs` holds when the project's `.github/workflows/*.yml`,
+  `.gitlab-ci.yml` or `.pre-commit-config.yaml` names one of `tools`, in
+  `where` when given, outside a `#` comment line. A step that is disabled
+  still counts. Only which tool was found where is kept.
+- Codex rules and hooks are not read: `permission_rule` and
+  `hook_configured` never hold for a Codex session.
+
+### Moments
+
+`moments` is a list of cheap local matchers for the live path in a host that
+has one.
+No model call, nothing stored. Each entry names a `signal` block with its
+parameters: `tool_repeats` takes `tool`, `command_matches`, `count` and
+`window_turns`.
+
+### Outcomes
+
+`outcomes` is a list of ids defined in `outcomes.yaml`.
+
+## patterns/&lt;name&gt;/text.yaml
+
+Everything a person reads. Code fills the placeholders; the pack writes no
+figures itself.
+
+Each field is a purpose, not a surface. Which surface draws it is the host's
+decision, in `docs/host-capabilities.md`. What a run writes these fields into
+is in `docs/result-store.md`. A host that has no surface for a field leaves it
+out; it never draws it somewhere else instead.
+
+| Field | What it does |
+| --- | --- |
+| `name` | Pattern name as shown. |
+| `summary` | One line under the name. |
+| `preview_note` | Shown in place of a claim when `status: preview`. |
+| `report.seen` | When the pattern was met. Placeholders `{cases}`, `{applicable}`. |
+| `report.not_seen` | When it was not. Placeholder `{count}`. |
+| `report.continuous` | When a mechanism now does it. |
+| `report.slipped` | When an established pattern was missed again. Placeholder `{session}`. |
+| `next_step` | The one thing to do next. `recs show` shows it under **change**. |
+| `advice` | Advice for the moment the behavior happened, in `recs show` only, under **for that moment**. |
+| `interrupt` | One line, shown at the moment the behavior happens, where a host can interrupt. |
+| `fix_prompt` | The body of the prompt that fixes it. `recs show` prints it last, under **prompt**. The safety wrapper around it is code and is not pack content. |
+
+Placeholders: `{cases}`, `{applicable}`, `{count}`, `{session}`, `{sessions}`.
+
+The report shows, per recommendation, its number and `name`, `summary`, the
+report line and `next_step`; a met pattern shows its name only. `advice`, the
+cases and `fix_prompt` are on `dram recs show <n>`. The labels there are code
+labels. A slot the pack left empty drops its label and never borrows another
+slot's text.
+
+### No grades
+
+A report names patterns and counts cases. It never grades, scores or ranks
+the person. `summary`, every `report.*` variant, `next_step`, `advice` and
+`interrupt` may not contain `%` or the whole words grade, score or rank, in
+any case. `{cases} of {applicable}` is a count and is allowed. `fix_prompt`
+is exempt, because it is written for an agent. A model's proposal is held to
+the same words: one whose title, problem, change or unit uses one is
+rejected and not shown. In a proposal only a `%` after a number counts,
+since its change can hold shell such as `date +%F`.
+
+A pack that breaks the rule is refused like any other invalid pack. A
+third-party pack is then skipped, so the set is partial; a run keeps the
+skipped pack's carried-forward items rather than treating it as uninstalled.
+
+`writes` as an optional sibling of `text`, declaring the fields a model fills
+rather than the author, with their limits. See "Generated patterns" below.
+
+## groups.yaml
+
+| Field | What it does |
+| --- | --- |
+| `groups[].id` | Group id, referenced by a pattern's `group`. |
+| `groups[].name` | Display name. |
+| `groups[].description` | Prose. |
+| `groups[].patterns` | Pattern names in display order, foundational first. |
+
+## outcomes.yaml
+
+| Field | What it does |
+| --- | --- |
+| `outcomes[].id` | Referenced by a pattern's `outcomes` list. |
+| `outcomes[].measure` | The measurement block in the CLI: `reverted_within`, `repeat_correction`. |
+| `outcomes[].params` | Parameters for that block, such as `days`. |
+| `outcomes[].groups` | Groups the measure applies to. |
+
+## progress.yaml
+
+Milestones composed from fixed building blocks. A pack adds milestones; it
+cannot redefine the stages.
+
+| Field | What it does |
+| --- | --- |
+| `milestones[].id` | Milestone id. |
+| `milestones[].name` | Display name. |
+| `milestones[].block` | Building block: `first_seen`, `seen_again`, `step_up`, `since_enabled`. |
+| `milestones[].pattern` | Pattern it is measured on. |
+| `milestones[].scope` | Qualifier on the block, such as `different_day`. |
+| `milestones[].from` / `to_stage` | For `step_up`: the pattern and the stage reached. |
+| `milestones[].counting_from` | Where the clock starts, such as `since_enabled`. |
+
+## patterns/&lt;name&gt;/eval/cases.jsonl
+
+One labeled case per line, run by the evaluation runner as the CI merge bar
+and by `pack eval` locally.
+
+| Field | What it does |
+| --- | --- |
+| `id` | Case id, by convention `pos-N` / `neg-N`. |
+| `packet` | Path to the fixture the case is judged against, relative to the pattern's `eval/` directory. |
+| `expect` | What detection must reach. For a code-checked pattern, one stage name: `seen`, `continuous`, `opportunity` or `none`. For a model-judged pattern, either `{"proposes": {"kind": ..., "signal": ...}}` or `{"proposes": "nothing"}`. |
+| `why` | Prose for whoever reads a failure. |
+| `unevaluable` | The author saying this case cannot be judged from a fixture, and why. It is reported with that reason, never run, and never a pass. |
+
+`none` is the pattern producing no finding, because it was counted against
+nothing. `opportunity` is a missed case. Every declared case must produce
+exactly its `expect`; there is no passing average.
+
+## patterns/&lt;name&gt;/eval/fixtures/
+
+One JSON file per case, holding a collected history in the same shape a run
+assembles and the check blocks read. There is no second input type, so a
+fixture that passes evaluation cannot behave differently on a real session.
+
+Fixtures are hand-authored, with invented repository names and paths. Nothing
+is copied out of a real transcript, so no redaction step stands between a
+contributor and a published pack.
+
+A case expecting `continuous` writes the configuration its mechanisms read as
+an optional `setup` key, as a run would read it:
+
+```json
+"setup": {
+  "read_at": "2026-10-12T14:00:00Z",
+  "accounts": {"/home/dana/.claude": {"hooks": [{"event": "PreToolUse", "matcher": "Bash", "command": "tf-guard.sh"}]}},
+  "projects": {"/home/dana/code/orchard-infra": {"deny": ["Bash(terraform apply -auto-approve:*)"], "ci": [{"tool": "infracost", "where": "github_actions"}]}}
+}
+```
+
+`accounts` is keyed by a session's `meta.root`, `projects` by its `cwd` or a
+directory above it.
+
+A case whose detection needs a check block this build does not run is reported
+as unevaluable and named. It is not a pass. A pattern with no evaluable case
+fails, so nothing merges looking green on cases that never ran.
+
+A model-detected pattern's case carries a recorded model response beside its
+fixture, named for the fixture with `.answer.json` in place of `.json`. The
+runner reads that in place of calling the model, and judges the parse and
+verify stages against it, so an evaluation makes no model call, needs no key
+and no price catalog, and cannot fail on a change of wording. Re-record the
+response when the prompt changes.
+
+## Generated patterns
+
+Most patterns know what they are about before anyone runs them:
+`plan-before-apply` is about `terraform apply`. A generated pattern does not.
+Its findings do not exist until a model has read the person's history, so there
+is no pattern id to hang `text.yaml` on and no check the author can bind ahead
+of time.
+
+Optional fields cover it, and none changes anything above. This part of the
+format is not settled.
+
+```yaml
+detection:
+  model:
+    block: propose
+    prompt: judge.md
+    max_items: 10
+    may_cite: [tool, shell, model-switch, context, compaction, cache-rebuild]
+
+verify:
+  min_occurrences: 3
+  min_sessions: 2
+```
+
+```yaml
+# writes.yaml
+items:
+  max: 10
+  fields:
+    title:   {max_length: 80}
+    problem: {max_length: 400}
+    change:  {max_length: 3000}
+```
+
+`may_cite` is the list of check blocks the model may name as the structural
+test behind an item. This is the one real inversion against the code patterns:
+there the author binds the check, here the model picks one from a list the
+author allows.
+
+A `may_cite` entry may carry parameters for its check, such as
+`background-unseen: {after_minutes: 10}`. What each check counts, and the
+sentence the model reads about it, belong to the CLI, so they cannot drift from
+the code. The pack chooses which checks and tunes them.
+
+The same rule covers every passage of a prompt that describes what the CLI
+does: what each input contains, and how each effect's saving is counted. A
+prompt holds only what the pack decides: the goal, the quality rules, the
+kinds and what it knows about the agents.
+
+The built-in model patterns share one call per account, so the CLI writes the
+prompt's frame once around them: the role line ("You are reviewing one
+person's recent use of AI coding agents."), a numbered sentence for each data
+section any pattern reads, what the answer holds, and that the data is data.
+A `judge.md` is one section of that prompt. It starts with the pattern's own
+goal, not a role line, and does not list the inputs. A prompt written when
+`{{inputs}}` was required still loads: the CLI fills `{{inputs}}` with a
+pointer to the frame's list. A pattern from an added pack has a call of its
+own, with the same frame around its one section. In a shared call, a pattern
+whose `window_days` is narrower than the call's is told the date its window
+starts.
+
+A judge prompt must carry every placeholder below, or the pack is refused:
+
+| Placeholder | What the CLI fills in |
+| --- | --- |
+| `{{effects}}` | A sentence for each effect the pattern declares: when it applies and how code counts its saving. |
+| `{{kinds}}` | The kinds from `kinds.yaml`, with their help. |
+| `{{signals}}` | A sentence for each check `may_cite` allows, carrying the parameters the pack set. |
+| `{{max}}` | `max_items`. |
+| `{{min_occurrences}}`, `{{min_sessions}}` | The `verify` bar. |
+
+`{{agents}}` is required when the block names an `agents` file. `{{max_wait}}`
+is filled in where a prompt writes it, but is not required: the frame's
+history sentence already carries it.
+
+What the CLI does with each `detection.model` key:
+
+| Key | Honored as |
+| --- | --- |
+| `input` | The data sections the prompt describes and writes, in the CLI's order: CURRENT, SETUP, HISTORY. All three when absent. It must include `history`, which verify checks every citation against. A shared call reads every section any of its patterns lists. |
+| `effort` | The call's reasoning effort. It can lower the CLI's own (`medium`), never raise it, since the budget is sized for that. A shared call runs at the highest effort any of its patterns asks for. |
+| `window_days`, `max_items` | Honored, capped at the CLI's own bounds. A shared call reads the widest window any of its patterns asks for; each pattern is verified and confirmed over its own. `max_items` is per pattern. |
+| `may_cite` parameters | `background-unseen.after_minutes`, `followup-changes-files.within_prompts`, `redo.within_prompts` and `context.default_tokens` set both the sentence the model reads and what the check counts. `short-prompt.default_words` is accepted and ignored: HISTORY marks short prompts by the CLI's count, and the check keeps it. |
+| `max_output_tokens`, `max_wait_minutes` | Accepted and ignored. The CLI estimates a call's cost at its own answer size and sets how long a call waits. |
+
+An effect whose sentence names a signal is offered only when the pattern
+offers that signal: `shrinks-context` needs `context`, and `avoids-rebuilds`
+needs `cache-rebuild`.
+
+A `max_length` in `writes.yaml` for `title`, `unit`, `problem` or `change`
+shortens that field in the answer's schema and in parsing. It cannot lengthen
+one past the CLI's own limit.
+
+The runner knows blocks, never packs. No Go code names a pack, and a second
+pack using the same blocks runs with no code change.
+
+A full draft is in `docs/drafts/recommend-pack/`. It adds four files a
+generated pattern needs and a code pattern does not: `judge.md` (the prompt),
+`kinds.yaml` (what an item may be, which the block must name, else the pattern
+would offer the model no vocabulary), `effects.yaml` (how its saving is worked
+out) and `writes.yaml` (the answer's schema). It also adds `verify` and
+`confirm` to `pattern.yaml`. None of these are settled.
+
+## dram.yaml
+
+A pack that is not built into the binary is fetched from a repository. A
+repository offers packs by carrying `dram.yaml` at its root:
+
+```yaml
+index: 1
+name: Acme packs
+packs:
+  - id: acme/aws-tagging
+    path: packs/aws-tagging
+    description: Tagging policy for our AWS estate
+  - id: acme/guardrails
+    repo: github.com/acme/other
+    path: guardrails
+```
+
+`index` is the format version, read before anything else, so a file written
+for a newer CLI says so rather than failing on a field this build lacks.
+
+`id` must be the id the pack's own `pack.yaml` carries. Install reads the pack
+and refuses one that disagrees, so an index cannot install a pack under a
+different id than it declares. It does not prove who owns the id: any registry
+may offer `infracost/recommend` if the pack it points at calls itself that, and
+an installed pack of that id takes the place of the built-in one.
+
+`path` is relative to the repository root, and may not leave it.
+
+`repo` is `host/owner/name`, and defaults to the repository the file was read
+from. That default is the only difference between a repository publishing its
+own packs and a registry aggregating other people's: both are this one file.
+
+### What a fetched pack may not contain
+
+A symbolic link, anywhere under the pack directory. The tree is moved into a
+directory the CLI owns, and a link reaches wherever it points.
+
+### A share instead of a repository
+
+A company that keeps its own packs on a mounted share names the directory
+instead of a repository:
+
+```sh
+dram pack registry add /Volumes/corp/infracost-packs
+```
+
+The directory needs the same `dram.yaml` at its root. Nothing is
+fetched and git is not used: the index is read where it is, and installing
+copies the pack in, so it keeps working when the share is not mounted. There
+is no commit to record, so a pack taken from a share is not pinned.
+
+A source is read as a directory when it starts with `/`, `./`, `../` or `~`.
+Anything else is a repository: `owner/name` on github.com, `host/owner/name`
+anywhere, or an `https://` URL.
+
+### .dram/packs.yaml
+
+A project pins the packs it uses, committed beside the code they apply to:
+
+```yaml
+packs:
+  - id: acme/aws-tagging
+    repo: github.com/acme/packs
+    ref: v1.2.0
+```
+
+A pinned pack replaces an installed or built-in pack of the same id. The pins
+are committed; the fetched trees under `.dram/packs/` are not.
+
+`pack install` writes a record of what it took — the repository it was taken
+from, the ref, the commit and a digest of the files — under the state
+directory, keyed by the project it describes. Loading checks every pinned tree
+against that record and refuses one that is missing, that does not match the
+pin, or that has changed since.
+
+The record is deliberately **not** in the project. A clone controls every file
+it ships, so a record inside the project would let it vouch for its own trees:
+commit a tree, commit a record naming an allowed repository and the tree's own
+digest, and the tree would load as allowed. Keeping the record under the state
+directory means only this machine's own `pack install` can vouch for a tree,
+and a tree committed into a repository by hand does not load.
+
+One consequence: a clone on a new machine, or after the record is cleared,
+must run `pack install` before its pinned packs load.
+
+## Which packs are allowed to run
+
+A pack is prompt text a model executes, so whether it runs is decided before
+its files are read, not labeled afterwards. The decision rests on where the
+files came from — `Installed.Repo` or `Fetched.From`, the place they were
+actually fetched from, not the registry or the pin that pointed at them. An
+index entry may name a different repository from the one its index lives in,
+and it is the entry's repository that the files come from, so that is what is
+checked. No signature is involved.
+
+A source is one of four kinds, and the kind is a property of the route the
+files took, not of how the source is spelled:
+
+| Kind | Where it came from | Trusted as |
+| --- | --- | --- |
+| `builtin` | Built into this binary | `builtin` |
+| `local` | A directory or share the person named on the command line | `allowed` |
+| `installed` | A repository an added registry offers | by allow-list |
+| `pinned` | `.dram/packs.yaml`, which arrives with a clone | by allow-list |
+
+A pinned source is `pinned` whatever its repository field looks like. The pins
+file is committed, so a clone carries it; letting a pin claim a local source's
+standing would let the clone opt its reader in.
+
+The allow-list holds `github.com/infracost/*` and whatever the managed file
+adds. A pack from anywhere else is `unverified`, and does not load until the
+person opts in:
+
+```
+dram pack trust <pack-id>        # this pack, from the repository it came from
+dram pack trust <repo>           # every pack that repository ships
+dram pack install <id> --trust   # opt in as part of installing
+```
+
+Opt-ins are saved under `packs.allow_unverified` in the state directory's
+`settings.json`, as `repo` or `repo@pack-id`. They are never read from a
+project. An opt-in lets a pack run; it does not vouch for it, so the pack is
+still labeled unverified in the report, in `recs show`, in `pack list` and in
+`pack show`.
+
+An allow-listed repository counts only when the files were taken at its
+default branch, a branch or a tag. Taken at a commit id, full or short, the
+pack is `unverified`: GitHub serves a fork's commits through the parent
+repository, so a commit id proves nothing was reviewed. Any ref of 7 to 40
+lowercase hex characters reads as a commit id, so a branch or tag named that
+way is treated the same. Outside the reserved scope an opt-in still loads it;
+inside, it is refused and the reason says to pin a branch or tag. A pin at a
+commit id of an allowed repository is refused before anything is fetched at it.
+
+### The reserved scope
+
+The `infracost/` pack-id scope is reserved. An unverified pack claiming it is
+refused whether or not the person opted in, so an added registry cannot ship a
+pack calling itself `infracost/iac` and take over its prompt text, and cannot
+ship a look-alike such as `infracost/iac-pro` either. A fork that keeps our
+ids has to rename. Pattern ids are scoped by their pack id, so this covers
+pattern ids too.
+
+### Managed settings
+
+An administrator can decide this for a machine in a file the CLI reads and the
+person cannot write:
+
+| OS | Path |
+| --- | --- |
+| macOS | `/Library/Application Support/Dram/managed-settings.json` |
+| Linux | `/etc/dram/managed-settings.json` |
+| Windows | `C:\Program Files\Dram\managed-settings.json` |
+
+```json
+{"packs": {"block_added": true, "allow": ["github.com/acme/*"]}}
+```
+
+`allow` extends the built-in allow-list; packs matching it load as `allowed`,
+unlabeled, with no per-person opt-in. It cannot shorten the list:
+`github.com/infracost/*` is always allowed, because the built-in packs are the
+product. `block_added` skips every pack that is not built in, including ones
+`allow` covers and ones the person opted in to. A file that will not parse is
+an error, not a fallback to permitting.
+
+A skipped pack is named with its reason. A managed block names the file and
+offers no command, because no command would help; a missing opt-in names
+`dram pack trust`.
+
+### The budget added packs share
+
+Added packs share the one 30-day USD ledger with the built-in packs and can
+never spend what a core call needed. Two things hold that:
+
+- Built-in packs are asked before added ones within a run, so a core call
+  reserves first whatever the pack ids sort to.
+- Added packs together may spend at most `budget.added_percent` of
+  `budget.usd_30d`, 25 by default. The ledger records each call's `pack_trust`,
+  so the share is measured across the same rolling window the budget uses.
+  100 lifts the cap; 0 means they may spend nothing.
+
+"Added" is decided by trust, not by the pack id. An allowed repository may
+ship an `infracost/` id, and its calls are still an added pack's spending.
+
+Ordering alone only protects within one run; the window is shared between
+runs, which is what the cap is for. Calls recorded before trust was
+tracked carry none, and count as built-in rather than added.
+
+## Authoring a pack
+
+The loop for whoever is writing a pack, fastest first. `validate` and `eval`
+read the working directory beside the built-in packs only, so their answer does
+not depend on what this machine has installed. `replay` and `run --local-pack`
+also load the installed and pinned packs, and the working pack replaces any of
+them with the same id.
+
+| Command | What it does |
+| --- | --- |
+| `pack validate DIR` | Schema and block references. |
+| `pack eval [DIR]` | The pack's own `cases.jsonl` against its fixtures. |
+| `pack replay [DIR] --since 30d` | Reads this machine's sessions since then once, runs the installed packs and then the same packs with DIR in place, and names every pattern that now says something different. Code checks only; it never calls a model. DIR defaults to the current directory when it holds `pack.yaml`. |
+| `run --local-pack DIR` | A real run with the working pack. It calls no model and does not refresh recommendations. Add `--no-save`, here or on any run, to print the result without saving it or refreshing recommendations. |
+
+A run from `--local-pack` that is saved becomes the latest run, stamped
+`kind: local`. A directory the person named is trusted as `allowed`, so it may
+replace a built-in pack of the same id; the card and the preview mark it local.
+
+## What never moves into a pack
+
+These stay in the CLI, whatever a pack says:
+
+- The invariants every recognition passes: quoted verbatim, authored by the
+  person, inside the window
+- What may leave the machine
+- The trust rule on added packs: a pack from outside the allow-list does not
+  load without an explicit opt-in, an administrator can block added packs
+  outright, and what does load is labeled unverified
+- No grade, score or ranking anywhere
+- Budgets and safety limits
+- The fix-prompt safety wrapper. The body of a fix prompt is pack copy; the
+  wrapper is not
+
+## Open
+
+- Whether `detection.code` entries are alternatives, a sequence, or both, and
+  how a pattern says which. The example pack has cases of each reading and
+  nothing that states it.
+- What `opportunities: false` changes in the report.
+- Whether `applies_to` accepts more than one check.
+- Whether `requires` gates detection or only display.

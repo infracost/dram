@@ -1,0 +1,27 @@
+{
+  "activity": {
+    "window": {"start": "2026-10-09T08:00:00Z", "end": "2026-10-09T17:00:00Z"},
+    "sessions": [
+      {
+        "meta": {"session_id": "mill-1", "source": "claude", "cwd": "/home/dana/code/millrace-platform", "git_branches": ["resize-cache"]},
+        "title": "Resize the cache in millrace",
+        "tokens": {},
+        "work_records": [{"id": "mill-1-w", "intent": "", "tokens": null, "evidence_ids": ["m1-p1", "m1-c1", "m1-r1"]}]
+      },
+      {
+        "meta": {"session_id": "orchard-4", "source": "claude", "cwd": "/home/dana/code/orchard-infra", "git_branches": ["resize-cache"]},
+        "title": "Resize the cache in orchard",
+        "tokens": {},
+        "work_records": [{"id": "orchard-4-w", "intent": "", "tokens": null, "evidence_ids": ["o4-p1", "o4-c1"]}]
+      }
+    ]
+  },
+  "evidence": [
+    {"id": "m1-p1", "role": "user", "prompt": true, "ref": null, "text": "Resize the cache node here and show me the diff.", "timestamp": "2026-10-09T08:10:00Z"},
+    {"id": "m1-c1", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"terraform plan\"}", "timestamp": "2026-10-09T08:10:30Z"},
+    {"id": "m1-r1", "role": "tool_result", "ref": null, "text": "Plan: 0 to add, 1 to change, 0 to destroy.", "timestamp": "2026-10-09T08:11:00Z"},
+    {"id": "o4-p1", "role": "user", "prompt": true, "ref": null, "text": "Same cache change in orchard, ship it.", "timestamp": "2026-10-09T16:40:00Z"},
+    {"id": "o4-c1", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"terraform apply\"}", "timestamp": "2026-10-09T16:40:20Z"}
+  ],
+  "usage": []
+}

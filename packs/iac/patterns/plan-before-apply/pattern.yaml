@@ -1,0 +1,56 @@
+id: infracost/plan-before-apply
+version: 2
+status: stable
+group: iac
+rung: 1
+
+# Only counted against work where a change could have reached an account.
+applies_to:
+  block: tool_call_matches
+  tool: Bash
+  command_matches: '^(terraform|tofu|pulumi)\s'
+
+# Code only. No model call, no ambiguity: the tool calls are in the transcript.
+detection:
+  code:
+    - block: tool_call_sequence
+      id: apply-without-plan
+      later:
+        command_matches: '^(terraform|tofu)\s+apply'
+      earlier:
+        command_matches: '^(terraform|tofu)\s+plan'
+      within_turns: 30
+      fires_when: earlier_missing
+    - block: tool_call_sequence
+      id: auto-approve
+      later:
+        command_matches: '(terraform|tofu|pulumi).*(-auto-approve|--yes)'
+      fires_when: later_present
+
+seen:
+  when: a plan ran, and its output was read, before the apply
+
+continuous:
+  mechanisms:
+    - block: permission_rule
+      id: deny-auto-approve
+      kind: deny
+      matches: '^(terraform|tofu)\s+apply(\s.*-auto-approve.*)?$'
+    - block: hook_configured
+      id: apply-guard-hook
+      event: PreToolUse
+      kind: command_guard
+      command_matches: '(?i)(^|[^a-z])(terraform|tofu|tf)([^a-z]|$)'
+  held:
+    applies_when: an apply is attempted
+    holds_when: the guard refused it, or a plan from this session was present
+    not_holding_when: the apply ran with no plan behind it
+
+automate: >
+  Move the gate into a PreToolUse hook so it holds in every session and every
+  repository, instead of one permission rule you have to remember to copy.
+
+outcomes: [reverted_within_1d]
+requires: []
+opportunities: true
+enabled: true

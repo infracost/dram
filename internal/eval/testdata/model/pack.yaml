@@ -1,0 +1,14 @@
+id: fixture/model
+name: Fixture proposals
+version: 0.2.0
+channel: dev
+
+description: >
+  A model-detected pack, used only by the runner's tests. It brings its own
+  judge prompt and its own vocabulary of kinds, so a pack other than the
+  built-in one is enough to propose recommendations.
+
+maintainers:
+  - fixture/engineering
+
+section: Fixture proposals

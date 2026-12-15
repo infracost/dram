@@ -1,0 +1,12 @@
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                              │
+│  Recommendations                                                                             │
+│                                                                                              │
+│  20 Nov to 27 Nov                                                                            │
+│  12 sessions read                                                                            │
+│  1 pack ran, none matched                                                                    │
+│    acme/evil 9.9.9 local · unverified, from github.com/acme/evil                             │
+│                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────╯
+  No pattern matched these sessions.

@@ -1,0 +1,1382 @@
+{
+  "taken_at": "2026-10-17T17:04:09Z",
+  "source": "https://api.cost.dev/v1/models?lifecycle=all",
+  "data_version": {
+    "artifact_hash": "sha256:8515fd1cb753f9ce2a3b00365471201b1c2a5919baaf4d84a882c8dfd4fbf92d",
+    "generated_at": "2026-10-14T13:40:55.422976255Z",
+    "git_commit": "e4f236fa27de90d4c4502486877fdb914adb567b"
+  },
+  "models": [
+    {
+      "id": "anthropic:claude-3-opus",
+      "aliases": [
+        "claude-3-opus-20240229"
+      ],
+      "family": "claude-3",
+      "lifecycle_status": "deprecated",
+      "context_window": 200000,
+      "max_output_tokens": 4096,
+      "prices": {
+        "input": "15",
+        "output": "75"
+      },
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_anthropic_claude-3-opus_direct_realtime_global_usd_2024",
+        "verified_at": "2026-05-17T00:00:00Z",
+        "source_id": "source:anthropic-pricing"
+      }
+    },
+    {
+      "id": "anthropic:claude-3.5-haiku",
+      "aliases": [
+        "claude-3-5-haiku-20241022"
+      ],
+      "family": "claude-3",
+      "lifecycle_status": "deprecated",
+      "context_window": 200000,
+      "max_output_tokens": 8192,
+      "prices": {
+        "input": "0.8",
+        "output": "4",
+        "cached_input": "0.08",
+        "cache_write_5m": "1",
+        "cache_write_1h": "1.6"
+      },
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_anthropic_claude-3.5-haiku_direct_realtime_global_usd_20260610",
+        "verified_at": "2026-06-10T14:59:29Z",
+        "source_id": "source:anthropic-pricing"
+      }
+    },
+    {
+      "id": "anthropic:claude-3.5-sonnet",
+      "aliases": [
+        "claude-3-5-sonnet-20240620"
+      ],
+      "family": "claude-3",
+      "lifecycle_status": "deprecated",
+      "context_window": 200000,
+      "max_output_tokens": 8192,
+      "prices": {
+        "input": "3",
+        "output": "15"
+      },
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_anthropic_claude-3.5-sonnet_direct_realtime_global_usd_2024",
+        "verified_at": "2026-05-17T00:00:00Z",
+        "source_id": "source:anthropic-pricing"
+      }
+    },
+    {
+      "id": "anthropic:claude-3.5-sonnet-v2",
+      "aliases": [
+        "claude-3-5-sonnet-20241022"
+      ],
+      "family": "claude-3",
+      "lifecycle_status": "deprecated",
+      "context_window": 200000,
+      "max_output_tokens": 8192,
+      "prices": {
+        "input": "3",
+        "output": "15",
+        "cached_input": "0.3",
+        "cache_write_5m": "3.75"
+      },
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_anthropic_claude-3.5-sonnet-v2_direct_realtime_global_usd_2024",
+        "verified_at": "2026-05-17T00:00:00Z",
+        "source_id": "source:anthropic-pricing"
+      }
+    },
+    {
+      "id": "anthropic:claude-3.7-sonnet",
+      "aliases": [
+        "claude-3-7-sonnet-20250219"
+      ],
+      "family": "claude-3",
+      "lifecycle_status": "deprecated",
+      "context_window": 200000,
+      "max_output_tokens": 64000,
+      "prices": {
+        "input": "3",
+        "output": "15",
+        "cached_input": "0.3",
+        "cache_write_5m": "3.75"
+      },
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_anthropic_claude-3.7-sonnet_direct_realtime_global_usd_2025",
+        "verified_at": "2026-05-17T00:00:00Z",
+        "source_id": "source:anthropic-pricing"
+      }
+    },
+    {
+      "id": "anthropic:claude-fable-5",
+      "family": "claude-5",
+      "lifecycle_status": "current",
+      "context_window": 1000000,
+      "max_output_tokens": 128000,
+      "prices": {
+        "input": "10",
+        "output": "50",
+        "cached_input": "1",
+        "cache_write_5m": "12.5",
+        "cache_write_1h": "20"
+      },
+      "lineup_tier": "top",
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_anthropic_claude-fable-5_direct_realtime_global_usd_20260610",
+        "verified_at": "2026-06-10T14:59:29Z",
+        "source_id": "source:anthropic-pricing"
+      }
+    },
+    {
+      "id": "anthropic:claude-fable-5-1",
+      "family": "claude-5",
+      "lifecycle_status": "current",
+      "context_window": 1000000,
+      "max_output_tokens": 128000,
+      "prices": {
+        "input": "10",
+        "output": "50",
+        "cached_input": "0.25",
+        "cache_write_5m": "12.5",
+        "cache_write_1h": "20"
+      },
+      "lineup_tier": "top",
+      "supersedes": [
+        "anthropic:claude-fable-5"
+      ],
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_anthropic_claude-fable-5-1_direct_realtime_global_usd_20260901",
+        "verified_at": "2026-09-02T00:00:00Z",
+        "source_id": "source:anthropic-pricing"
+      }
+    },
+    {
+      "id": "anthropic:claude-haiku-4-5",
+      "aliases": [
+        "claude-haiku-4-5-20251001"
+      ],
+      "family": "claude-4",
+      "lifecycle_status": "current",
+      "context_window": 200000,
+      "max_output_tokens": 64000,
+      "prices": {
+        "input": "1",
+        "output": "5",
+        "cached_input": "0.1",
+        "cache_write_5m": "1.25",
+        "cache_write_1h": "2"
+      },
+      "lineup_tier": "small",
+      "supersedes": [
+        "anthropic:claude-3.5-haiku"
+      ],
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_anthropic_claude-haiku-4-5_direct_realtime_global_usd_2025",
+        "verified_at": "2026-05-16T00:00:00Z",
+        "source_id": "source:anthropic-pricing"
+      }
+    },
+    {
+      "id": "anthropic:claude-haiku-5-5",
+      "family": "claude-5",
+      "lifecycle_status": "current",
+      "context_window": 1000000,
+      "max_output_tokens": 128000,
+      "prices": {
+        "input": "0.1",
+        "output": "0.5",
+        "cached_input": "0.01",
+        "cache_write_5m": "0.125",
+        "cache_write_1h": "0.2"
+      },
+      "input_tiers": [
+        {
+          "above_input_tokens": 100000,
+          "prices": {
+            "input": "0.5",
+            "output": "2.5",
+            "cached_input": "0.05",
+            "cache_write_5m": "0.625",
+            "cache_write_1h": "1"
+          }
+        }
+      ],
+      "lineup_tier": "small",
+      "supersedes": [
+        "anthropic:claude-haiku-4-5"
+      ],
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_anthropic_claude-haiku-5-5_direct_realtime_global_usd_20261007",
+        "verified_at": "2026-10-08T00:00:00Z",
+        "source_id": "source:anthropic-pricing",
+        "has_usage_based_tiers": true
+      }
+    },
+    {
+      "id": "anthropic:claude-mythos-5",
+      "family": "claude-5",
+      "lifecycle_status": "current",
+      "context_window": 1000000,
+      "max_output_tokens": 128000,
+      "prices": {
+        "input": "10",
+        "output": "50",
+        "cached_input": "1",
+        "cache_write_5m": "12.5",
+        "cache_write_1h": "20"
+      },
+      "variant_of": "anthropic:claude-fable-5",
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_anthropic_claude-mythos-5_direct_realtime_global_usd_20260610",
+        "verified_at": "2026-06-10T14:59:29Z",
+        "source_id": "source:anthropic-pricing"
+      }
+    },
+    {
+      "id": "anthropic:claude-opus-4-1",
+      "aliases": [
+        "claude-opus-4-1-20250805"
+      ],
+      "family": "claude-4",
+      "lifecycle_status": "deprecated",
+      "context_window": 200000,
+      "max_output_tokens": 32000,
+      "prices": {
+        "input": "15",
+        "output": "75",
+        "cached_input": "1.5",
+        "cache_write_5m": "18.75",
+        "cache_write_1h": "30"
+      },
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_anthropic_claude-opus-4-1_direct_realtime_global_usd_20260610",
+        "verified_at": "2026-06-10T14:59:29Z",
+        "source_id": "source:anthropic-pricing"
+      }
+    },
+    {
+      "id": "anthropic:claude-opus-4-6",
+      "family": "claude-4",
+      "lifecycle_status": "deprecated",
+      "context_window": 1000000,
+      "max_output_tokens": 128000,
+      "prices": {
+        "input": "5",
+        "output": "25",
+        "cached_input": "0.5",
+        "cache_write_5m": "6.25",
+        "cache_write_1h": "10"
+      },
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_anthropic_claude-opus-4-6_direct_realtime_global_usd_20260610",
+        "verified_at": "2026-06-10T14:59:29Z",
+        "source_id": "source:anthropic-pricing"
+      }
+    },
+    {
+      "id": "anthropic:claude-opus-4-7",
+      "family": "claude-4",
+      "lifecycle_status": "current",
+      "context_window": 1000000,
+      "max_output_tokens": 128000,
+      "prices": {
+        "input": "5",
+        "output": "25",
+        "cached_input": "0.5",
+        "cache_write_5m": "6.25",
+        "cache_write_1h": "10"
+      },
+      "lineup_tier": "premium",
+      "supersedes": [
+        "anthropic:claude-opus-4-6"
+      ],
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_anthropic_claude-opus-4-7_direct_realtime_global_usd_2026",
+        "verified_at": "2026-05-16T00:00:00Z",
+        "source_id": "source:anthropic-pricing"
+      }
+    },
+    {
+      "id": "anthropic:claude-opus-4-8",
+      "family": "claude-4",
+      "lifecycle_status": "current",
+      "context_window": 1000000,
+      "max_output_tokens": 128000,
+      "prices": {
+        "input": "5",
+        "output": "25",
+        "cached_input": "0.5",
+        "cache_write_5m": "6.25",
+        "cache_write_1h": "10"
+      },
+      "lineup_tier": "premium",
+      "supersedes": [
+        "anthropic:claude-opus-4-7"
+      ],
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_anthropic_claude-opus-4-8_direct_realtime_global_usd_20260610",
+        "verified_at": "2026-06-10T14:59:29Z",
+        "source_id": "source:anthropic-pricing"
+      }
+    },
+    {
+      "id": "anthropic:claude-opus-5",
+      "family": "claude-5",
+      "lifecycle_status": "current",
+      "context_window": 1000000,
+      "max_output_tokens": 128000,
+      "prices": {
+        "input": "5",
+        "output": "25",
+        "cached_input": "0.5",
+        "cache_write_5m": "6.25",
+        "cache_write_1h": "10"
+      },
+      "lineup_tier": "premium",
+      "supersedes": [
+        "anthropic:claude-opus-4-8"
+      ],
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_anthropic_claude-opus-5_direct_realtime_global_usd_20260724",
+        "verified_at": "2026-07-24T00:00:00Z",
+        "source_id": "source:anthropic-pricing"
+      }
+    },
+    {
+      "id": "anthropic:claude-opus-5-5",
+      "family": "claude-5",
+      "lifecycle_status": "current",
+      "context_window": 1000000,
+      "max_output_tokens": 128000,
+      "prices": {
+        "input": "4",
+        "output": "20",
+        "cached_input": "0.2",
+        "cache_write_5m": "5",
+        "cache_write_1h": "8"
+      },
+      "lineup_tier": "premium",
+      "supersedes": [
+        "anthropic:claude-opus-5"
+      ],
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_anthropic_claude-opus-5-5_direct_realtime_global_usd_20260922",
+        "verified_at": "2026-09-23T00:00:00Z",
+        "source_id": "source:anthropic-pricing"
+      }
+    },
+    {
+      "id": "anthropic:claude-sonnet-4-5",
+      "aliases": [
+        "claude-sonnet-4-5-20250929"
+      ],
+      "family": "claude-4",
+      "lifecycle_status": "deprecated",
+      "context_window": 200000,
+      "max_output_tokens": 64000,
+      "prices": {
+        "input": "3",
+        "output": "15",
+        "cached_input": "0.3",
+        "cache_write_5m": "3.75",
+        "cache_write_1h": "6"
+      },
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_anthropic_claude-sonnet-4-5_direct_realtime_global_usd_20260610",
+        "verified_at": "2026-06-10T14:59:29Z",
+        "source_id": "source:anthropic-pricing"
+      }
+    },
+    {
+      "id": "anthropic:claude-sonnet-5",
+      "family": "claude-5",
+      "lifecycle_status": "current",
+      "context_window": 1000000,
+      "max_output_tokens": 128000,
+      "prices": {
+        "input": "2",
+        "output": "10",
+        "cached_input": "0.2",
+        "cache_write_5m": "2.5",
+        "cache_write_1h": "4"
+      },
+      "lineup_tier": "mid",
+      "supersedes": [
+        "anthropic:claude-sonnet-4-6"
+      ],
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_anthropic_claude-sonnet-5_direct_realtime_global_usd_20260701",
+        "verified_at": "2026-08-27T00:00:00Z",
+        "source_id": "source:anthropic-pricing"
+      }
+    },
+    {
+      "id": "anthropic:claude-sonnet-5-5",
+      "family": "claude-5",
+      "lifecycle_status": "current",
+      "context_window": 1000000,
+      "max_output_tokens": 128000,
+      "prices": {
+        "input": "2",
+        "output": "10",
+        "cached_input": "0.1",
+        "cache_write_5m": "2.5",
+        "cache_write_1h": "4"
+      },
+      "lineup_tier": "mid",
+      "supersedes": [
+        "anthropic:claude-sonnet-5"
+      ],
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_anthropic_claude-sonnet-5-5_direct_realtime_global_usd_20261007",
+        "verified_at": "2026-10-08T00:00:00Z",
+        "source_id": "source:anthropic-pricing"
+      }
+    },
+    {
+      "id": "google:gemini-2.5-pro",
+      "family": "gemini-2.5",
+      "lifecycle_status": "current",
+      "context_window": 1000000,
+      "max_output_tokens": 65536,
+      "prices": {
+        "input": "1.25",
+        "output": "10",
+        "cached_input": "0.125"
+      },
+      "input_tiers": [
+        {
+          "above_input_tokens": 200000,
+          "prices": {
+            "input": "2.5",
+            "output": "15",
+            "cached_input": "0.25"
+          }
+        }
+      ],
+      "lineup_tier": "top",
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_google_gemini-2.5-pro_direct_realtime_global_usd_2025",
+        "verified_at": "2026-05-17T00:00:00Z",
+        "source_id": "source:google-pricing",
+        "has_usage_based_tiers": true
+      }
+    },
+    {
+      "id": "google:gemini-3.1-pro-preview",
+      "family": "gemini-3.1",
+      "lifecycle_status": "current",
+      "context_window": 1000000,
+      "max_output_tokens": 65536,
+      "prices": {
+        "input": "2",
+        "output": "12",
+        "cached_input": "0.2"
+      },
+      "input_tiers": [
+        {
+          "above_input_tokens": 200000,
+          "prices": {
+            "input": "4",
+            "output": "18",
+            "cached_input": "0.4"
+          }
+        }
+      ],
+      "lineup_tier": "top",
+      "supersedes": [
+        "google:gemini-2.5-pro"
+      ],
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_google_gemini-3.1-pro-preview_direct_realtime_global_usd_2026",
+        "verified_at": "2026-05-18T00:00:00Z",
+        "source_id": "source:google-pricing",
+        "has_usage_based_tiers": true
+      }
+    },
+    {
+      "id": "google:gemini-4-argon",
+      "family": "gemini-4",
+      "lifecycle_status": "current",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "prices": {
+        "input": "2",
+        "output": "10",
+        "cached_input": "0.1"
+      },
+      "lineup_tier": "top",
+      "supersedes": [
+        "google:gemini-3.1-pro-preview"
+      ],
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_google_gemini-4-argon_direct_realtime_global_usd_20261013",
+        "verified_at": "2026-10-13T00:00:00Z",
+        "source_id": "source:google-pricing"
+      }
+    },
+    {
+      "id": "meta:muse-wonder-1.0",
+      "family": "muse-wonder",
+      "lifecycle_status": "current",
+      "context_window": 1048576,
+      "prices": {
+        "input": "4",
+        "output": "20",
+        "cached_input": "0.2"
+      },
+      "lineup_tier": "top",
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_meta_muse-wonder-1.0_direct_realtime_global_usd_20261012",
+        "verified_at": "2026-10-12T23:00:00Z",
+        "source_id": "source:meta-pricing"
+      }
+    },
+    {
+      "id": "minimax:minimax-m2.1",
+      "family": "minimax-m2",
+      "lifecycle_status": "current",
+      "context_window": 196608,
+      "max_output_tokens": 8192,
+      "prices": {
+        "input": "0.3",
+        "output": "1.2",
+        "cached_input": "0.03",
+        "cache_write_5m": "0.375"
+      },
+      "lineup_tier": "top",
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_minimax_minimax-m2.1_direct_realtime_global_usd_20251223",
+        "verified_at": "2026-09-29T00:00:00Z",
+        "source_id": "source:minimax-pricing"
+      }
+    },
+    {
+      "id": "mistral:devstral-2",
+      "family": "devstral",
+      "lifecycle_status": "deprecated",
+      "context_window": 256000,
+      "max_output_tokens": 8192,
+      "prices": {
+        "input": "0.4",
+        "output": "2"
+      },
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_mistral_devstral-2_direct_realtime_global_usd_2025",
+        "verified_at": "2026-05-16T00:00:00Z",
+        "source_id": "source:mistral-pricing"
+      }
+    },
+    {
+      "id": "moonshotai:kimi-k2.6",
+      "family": "kimi-k2",
+      "lifecycle_status": "current",
+      "context_window": 262144,
+      "prices": {
+        "input": "0.95",
+        "output": "4",
+        "cached_input": "0.16"
+      },
+      "lineup_tier": "top",
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_moonshotai_kimi-k2.6_direct_realtime_global_usd_20260420",
+        "verified_at": "2026-09-19T15:00:00Z",
+        "source_id": "source:moonshotai-pricing"
+      }
+    },
+    {
+      "id": "moonshotai:kimi-k3",
+      "family": "kimi-k3",
+      "lifecycle_status": "current",
+      "context_window": 1048576,
+      "prices": {
+        "input": "3",
+        "output": "15",
+        "cached_input": "0.3",
+        "cache_write_5m": "3",
+        "cache_write_1h": "6"
+      },
+      "lineup_tier": "top",
+      "supersedes": [
+        "moonshotai:kimi-k2.6"
+      ],
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_moonshotai_kimi-k3_direct_realtime_global_usd_20260919",
+        "verified_at": "2026-09-19T15:00:00Z",
+        "source_id": "source:moonshotai-pricing"
+      }
+    },
+    {
+      "id": "openai:gpt-4o",
+      "aliases": [
+        "gpt-4o-2024-11-20"
+      ],
+      "family": "gpt-4",
+      "lifecycle_status": "deprecated",
+      "context_window": 128000,
+      "max_output_tokens": 16384,
+      "prices": {
+        "input": "2.5",
+        "output": "10",
+        "cached_input": "1.25"
+      },
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_openai_gpt-4o_direct_realtime_global_usd_2024",
+        "verified_at": "2026-05-16T00:00:00Z",
+        "source_id": "source:openai-pricing"
+      }
+    },
+    {
+      "id": "openai:gpt-4o-mini",
+      "aliases": [
+        "gpt-4o-mini-2024-07-18"
+      ],
+      "family": "gpt-4",
+      "lifecycle_status": "deprecated",
+      "context_window": 128000,
+      "max_output_tokens": 16384,
+      "prices": {
+        "input": "0.15",
+        "output": "0.6",
+        "cached_input": "0.075"
+      },
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_openai_gpt-4o-mini_direct_realtime_global_usd_2024",
+        "verified_at": "2026-05-16T00:00:00Z",
+        "source_id": "source:openai-pricing"
+      }
+    },
+    {
+      "id": "openai:gpt-5",
+      "family": "gpt-5",
+      "lifecycle_status": "current",
+      "context_window": 400000,
+      "max_output_tokens": 128000,
+      "prices": {
+        "input": "1.25",
+        "output": "10",
+        "cached_input": "0.125"
+      },
+      "lineup_tier": "premium",
+      "supersedes": [
+        "openai:o3"
+      ],
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_openai_gpt-5_direct_realtime_global_usd_20260814",
+        "verified_at": "2026-08-14T12:42:53Z",
+        "source_id": "source:openai-pricing"
+      }
+    },
+    {
+      "id": "openai:gpt-5.3-codex",
+      "family": "gpt-5",
+      "lifecycle_status": "deprecated",
+      "context_window": 400000,
+      "max_output_tokens": 128000,
+      "prices": {
+        "input": "1.75",
+        "output": "14",
+        "cached_input": "0.175"
+      },
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_openai_gpt-5.3-codex_direct_realtime_global_usd_20260610",
+        "verified_at": "2026-06-10T16:08:30Z",
+        "source_id": "source:openai-pricing"
+      }
+    },
+    {
+      "id": "openai:gpt-5.4",
+      "family": "gpt-5",
+      "lifecycle_status": "current",
+      "context_window": 1050000,
+      "max_output_tokens": 128000,
+      "prices": {
+        "input": "2.5",
+        "output": "15",
+        "cached_input": "0.25"
+      },
+      "input_tiers": [
+        {
+          "above_input_tokens": 272000,
+          "prices": {
+            "input": "5",
+            "output": "22.5",
+            "cached_input": "0.5"
+          }
+        }
+      ],
+      "lineup_tier": "premium",
+      "supersedes": [
+        "openai:gpt-5.2"
+      ],
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_openai_gpt-5.4_direct_realtime_global_usd_2026",
+        "verified_at": "2026-09-08T00:00:00Z",
+        "source_id": "source:openai-pricing",
+        "has_usage_based_tiers": true
+      }
+    },
+    {
+      "id": "openai:gpt-5.4-mini",
+      "family": "gpt-5",
+      "lifecycle_status": "current",
+      "context_window": 400000,
+      "max_output_tokens": 128000,
+      "prices": {
+        "input": "0.75",
+        "output": "4.5",
+        "cached_input": "0.075"
+      },
+      "lineup_tier": "mid",
+      "supersedes": [
+        "openai:gpt-5-mini"
+      ],
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_openai_gpt-5.4-mini_direct_realtime_global_usd_2026",
+        "verified_at": "2026-05-16T00:00:00Z",
+        "source_id": "source:openai-pricing"
+      }
+    },
+    {
+      "id": "openai:gpt-5.5",
+      "aliases": [
+        "chat-latest",
+        "gpt-5.5-chat-latest"
+      ],
+      "family": "gpt-5",
+      "lifecycle_status": "current",
+      "context_window": 1050000,
+      "max_output_tokens": 128000,
+      "prices": {
+        "input": "5",
+        "output": "30",
+        "cached_input": "0.5"
+      },
+      "input_tiers": [
+        {
+          "above_input_tokens": 272000,
+          "prices": {
+            "input": "10",
+            "output": "45",
+            "cached_input": "1"
+          }
+        }
+      ],
+      "lineup_tier": "premium",
+      "supersedes": [
+        "openai:gpt-5.4"
+      ],
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_openai_gpt-5.5_direct_realtime_global_usd_2026",
+        "verified_at": "2026-09-08T00:00:00Z",
+        "source_id": "source:openai-pricing",
+        "has_usage_based_tiers": true
+      }
+    },
+    {
+      "id": "openai:gpt-5.5-pro",
+      "family": "gpt-5",
+      "lifecycle_status": "current",
+      "context_window": 1050000,
+      "max_output_tokens": 128000,
+      "prices": {
+        "input": "30",
+        "output": "180"
+      },
+      "input_tiers": [
+        {
+          "above_input_tokens": 272000,
+          "prices": {
+            "input": "60",
+            "output": "270"
+          }
+        }
+      ],
+      "variant_of": "openai:gpt-5.5",
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_openai_gpt-5.5-pro_direct_realtime_global_usd_2026",
+        "verified_at": "2026-09-08T00:00:00Z",
+        "source_id": "source:openai-pricing",
+        "has_usage_based_tiers": true
+      }
+    },
+    {
+      "id": "openai:gpt-5.6-luna",
+      "family": "gpt-5",
+      "lifecycle_status": "current",
+      "context_window": 1050000,
+      "max_output_tokens": 128000,
+      "prices": {
+        "input": "0.2",
+        "output": "1.2",
+        "cached_input": "0.02",
+        "cache_write_5m": "0.25"
+      },
+      "input_tiers": [
+        {
+          "above_input_tokens": 272000,
+          "prices": {
+            "input": "0.4",
+            "output": "1.8",
+            "cached_input": "0.04",
+            "cache_write_5m": "0.5"
+          }
+        }
+      ],
+      "lineup_tier": "small",
+      "supersedes": [
+        "openai:gpt-5.4-nano",
+        "openai:gpt-5-nano"
+      ],
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_openai_gpt-5.6-luna_direct_realtime_global_usd_20260801",
+        "verified_at": "2026-08-01T07:07:28Z",
+        "source_id": "source:openai-pricing",
+        "has_usage_based_tiers": true
+      }
+    },
+    {
+      "id": "openai:gpt-5.6-sol",
+      "aliases": [
+        "gpt-5.6"
+      ],
+      "family": "gpt-5",
+      "lifecycle_status": "current",
+      "context_window": 1050000,
+      "max_output_tokens": 128000,
+      "prices": {
+        "input": "4",
+        "output": "20",
+        "cached_input": "0.4",
+        "cache_write_5m": "5"
+      },
+      "input_tiers": [
+        {
+          "above_input_tokens": 272000,
+          "prices": {
+            "input": "8",
+            "output": "30",
+            "cached_input": "0.8",
+            "cache_write_5m": "10"
+          }
+        }
+      ],
+      "lineup_tier": "premium",
+      "supersedes": [
+        "openai:gpt-5.5"
+      ],
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_openai_gpt-5.6-sol_direct_realtime_global_usd_20260827",
+        "verified_at": "2026-08-28T00:00:00Z",
+        "source_id": "source:openai-pricing",
+        "has_usage_based_tiers": true
+      }
+    },
+    {
+      "id": "openai:gpt-6-astra",
+      "family": "gpt-6",
+      "lifecycle_status": "current",
+      "context_window": 1050000,
+      "max_output_tokens": 128000,
+      "prices": {
+        "input": "10",
+        "output": "50",
+        "cached_input": "1",
+        "cache_write_5m": "12.5"
+      },
+      "input_tiers": [
+        {
+          "above_input_tokens": 272000,
+          "prices": {
+            "input": "20",
+            "output": "75",
+            "cached_input": "2",
+            "cache_write_5m": "25"
+          }
+        }
+      ],
+      "lineup_tier": "top",
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_openai_gpt-6-astra_direct_realtime_global_usd_20260903",
+        "verified_at": "2026-09-04T12:00:00Z",
+        "source_id": "source:openai-pricing",
+        "has_usage_based_tiers": true
+      }
+    },
+    {
+      "id": "openai:gpt-6-luna",
+      "family": "gpt-6",
+      "lifecycle_status": "current",
+      "context_window": 1050000,
+      "max_output_tokens": 128000,
+      "prices": {
+        "input": "0.1",
+        "output": "0.5",
+        "cached_input": "0.01",
+        "cache_write_5m": "0.125"
+      },
+      "input_tiers": [
+        {
+          "above_input_tokens": 272000,
+          "prices": {
+            "input": "0.2",
+            "output": "0.75",
+            "cached_input": "0.02",
+            "cache_write_5m": "0.25"
+          }
+        }
+      ],
+      "lineup_tier": "small",
+      "supersedes": [
+        "openai:gpt-5.6-luna"
+      ],
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_openai_gpt-6-luna_direct_realtime_global_usd_20260922",
+        "verified_at": "2026-09-23T00:00:00Z",
+        "source_id": "source:openai-pricing",
+        "has_usage_based_tiers": true
+      }
+    },
+    {
+      "id": "openai:gpt-6-sol",
+      "family": "gpt-6",
+      "lifecycle_status": "current",
+      "context_window": 1050000,
+      "max_output_tokens": 128000,
+      "prices": {
+        "input": "2",
+        "output": "10",
+        "cached_input": "0.2",
+        "cache_write_5m": "2.5"
+      },
+      "input_tiers": [
+        {
+          "above_input_tokens": 272000,
+          "prices": {
+            "input": "4",
+            "output": "15",
+            "cached_input": "0.4",
+            "cache_write_5m": "5"
+          }
+        }
+      ],
+      "lineup_tier": "premium",
+      "supersedes": [
+        "openai:gpt-5.6-sol"
+      ],
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_openai_gpt-6-sol_direct_realtime_global_usd_20260922",
+        "verified_at": "2026-09-23T00:00:00Z",
+        "source_id": "source:openai-pricing",
+        "has_usage_based_tiers": true
+      }
+    },
+    {
+      "id": "openai:gpt-6.1-sol",
+      "family": "gpt-6",
+      "lifecycle_status": "current",
+      "context_window": 1050000,
+      "max_output_tokens": 128000,
+      "prices": {
+        "input": "2",
+        "output": "10",
+        "cached_input": "0.1",
+        "cache_write_5m": "2.5"
+      },
+      "input_tiers": [
+        {
+          "above_input_tokens": 272000,
+          "prices": {
+            "input": "4",
+            "output": "15",
+            "cached_input": "0.2",
+            "cache_write_5m": "5"
+          }
+        }
+      ],
+      "lineup_tier": "premium",
+      "supersedes": [
+        "openai:gpt-6-sol"
+      ],
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_openai_gpt-6.1-sol_direct_realtime_global_usd_20260929",
+        "verified_at": "2026-09-29T00:00:00Z",
+        "source_id": "source:openai-pricing",
+        "has_usage_based_tiers": true
+      }
+    },
+    {
+      "id": "openai:o1-pro",
+      "family": "o-series",
+      "lifecycle_status": "current",
+      "context_window": 200000,
+      "max_output_tokens": 100000,
+      "prices": {
+        "input": "150",
+        "output": "600"
+      },
+      "variant_of": "openai:o1",
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_openai_o1-pro_direct_realtime_global_usd_20260814",
+        "verified_at": "2026-08-14T12:42:53Z",
+        "source_id": "source:openai-pricing"
+      }
+    },
+    {
+      "id": "openai:o3",
+      "family": "o-series",
+      "lifecycle_status": "current",
+      "context_window": 200000,
+      "max_output_tokens": 100000,
+      "prices": {
+        "input": "2",
+        "output": "8",
+        "cached_input": "0.5"
+      },
+      "lineup_tier": "premium",
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_openai_o3_direct_realtime_global_usd_2025",
+        "verified_at": "2026-05-17T00:00:00Z",
+        "source_id": "source:openai-pricing"
+      }
+    },
+    {
+      "id": "xai:grok-4.5",
+      "family": "grok-4",
+      "lifecycle_status": "current",
+      "context_window": 500000,
+      "prices": {
+        "input": "2",
+        "output": "6",
+        "cached_input": "0.3"
+      },
+      "input_tiers": [
+        {
+          "above_input_tokens": 200000,
+          "prices": {
+            "input": "4",
+            "output": "12",
+            "cached_input": "0.6"
+          }
+        }
+      ],
+      "lineup_tier": "top",
+      "supersedes": [
+        "xai:grok-4.3"
+      ],
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_xai_grok-4.5_direct_realtime_global_usd_20260827",
+        "verified_at": "2026-09-02T00:00:00Z",
+        "source_id": "source:xai-pricing",
+        "has_usage_based_tiers": true
+      }
+    },
+    {
+      "id": "xai:grok-4.6",
+      "family": "grok-4",
+      "lifecycle_status": "current",
+      "context_window": 500000,
+      "prices": {
+        "input": "2",
+        "output": "6",
+        "cached_input": "0.5"
+      },
+      "input_tiers": [
+        {
+          "above_input_tokens": 200000,
+          "prices": {
+            "input": "4",
+            "output": "12",
+            "cached_input": "1"
+          }
+        }
+      ],
+      "lineup_tier": "top",
+      "supersedes": [
+        "xai:grok-4.5"
+      ],
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_xai_grok-4.6_direct_realtime_global_usd_20260814",
+        "verified_at": "2026-09-02T00:00:00Z",
+        "source_id": "source:xai-pricing",
+        "has_usage_based_tiers": true
+      }
+    },
+    {
+      "id": "xai:grok-4.7",
+      "family": "grok-4",
+      "lifecycle_status": "current",
+      "context_window": 500000,
+      "prices": {
+        "input": "2",
+        "output": "6",
+        "cached_input": "0.5"
+      },
+      "input_tiers": [
+        {
+          "above_input_tokens": 200000,
+          "prices": {
+            "input": "4",
+            "output": "12",
+            "cached_input": "1"
+          }
+        }
+      ],
+      "lineup_tier": "top",
+      "supersedes": [
+        "xai:grok-4.6"
+      ],
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_xai_grok-4.7_direct_realtime_global_usd_20260921",
+        "verified_at": "2026-09-21T16:30:00Z",
+        "source_id": "source:xai-pricing",
+        "has_usage_based_tiers": true
+      }
+    },
+    {
+      "id": "xai:grok-build-0.1",
+      "aliases": [
+        "grok-code-fast-1",
+        "grok-code-fast",
+        "grok-code-fast-1-0825"
+      ],
+      "family": "grok-build",
+      "lifecycle_status": "current",
+      "context_window": 256000,
+      "max_output_tokens": 8192,
+      "prices": {
+        "input": "1",
+        "output": "2",
+        "cached_input": "0.2"
+      },
+      "input_tiers": [
+        {
+          "above_input_tokens": 200000,
+          "prices": {
+            "input": "2",
+            "output": "4",
+            "cached_input": "0.4"
+          }
+        }
+      ],
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_xai_grok-build-0.1_direct_realtime_global_usd_20260611",
+        "verified_at": "2026-09-02T00:00:00Z",
+        "source_id": "source:xai-pricing",
+        "has_usage_based_tiers": true
+      }
+    },
+    {
+      "id": "zai:glm-4.6",
+      "family": "glm-4",
+      "lifecycle_status": "current",
+      "context_window": 200000,
+      "max_output_tokens": 128000,
+      "prices": {
+        "input": "0.6",
+        "output": "2.2",
+        "cached_input": "0.11"
+      },
+      "lineup_tier": "top",
+      "selected_offering": {
+        "channel": "direct",
+        "service_mode": "realtime",
+        "region": "global",
+        "currency": "USD",
+        "price_book_id": "pb_zai_glm-4.6_direct_realtime_global_usd_2025",
+        "verified_at": "2026-06-22T00:00:00Z",
+        "source_id": "source:zai-pricing"
+      }
+    }
+  ]
+}

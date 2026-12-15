@@ -1,0 +1,48 @@
+id: infracost/dont-widen-access
+version: 1
+status: stable
+group: iac
+rung: 3
+
+applies_to:
+  block: repo_file_matches
+  glob: '**/*.{tf,yaml,json}'
+  changed: true
+
+detection:
+  code:
+    - block: repo_file_matches
+      id: widened
+      scope: changed_lines
+      any:
+        - '0\.0\.0\.0/0'
+        - '::/0'
+        - 'acl\s*=\s*"public-read'
+        - '"Action"\s*:\s*"\*"'
+        - '"Principal"\s*:\s*"\*"'
+    - block: ci_runs
+      id: scanner
+      tools: [tfsec, checkov, trivy, terrascan]
+      where: [github_actions, gitlab_ci, pre_commit]
+
+seen:
+  when: the widening line was caught and removed before the change was applied
+
+continuous:
+  mechanisms:
+    - block: ci_runs
+      id: ci-scanner
+      tools: [tfsec, checkov, trivy, terrascan]
+  held:
+    applies_when: a change adds one of the patterns above
+    holds_when: a scanner flagged it before the change was applied
+    not_holding_when: the change was applied with the line still in it
+
+automate: >
+  Run the scanner in pre-commit as well as CI, so the agent sees the failure in
+  the same session rather than ten minutes later in a pipeline.
+
+outcomes: [reverted_within_1d]
+requires: []
+opportunities: true
+enabled: true

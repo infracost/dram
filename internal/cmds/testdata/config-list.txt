@@ -1,0 +1,11 @@
+  name                   Local engineer  Name shown on reports; not an identity
+  sources                -               History sources to read: claude, codex, copilot (empty: all)
+  days                   7               Days of history a run reads, ending at the newest activity
+  work.orgs              -               Git hosts and orgs counted as work, such as github.com/infracost (empty: all work)
+  budget.usd_30d         20              USD at API prices the reviews of the last 30 days may cost (0: reuse earlier reviews only)
+  limits.parallel_calls  5               Model calls run at once (default 4)
+  schedule.every         6h              Time between background runs
+  telemetry              -               Send telemetry to Infracost
+
+  Showing 8 of 34 settings. dram config list --all shows every one.
+  Change one with dram config set KEY VALUE.

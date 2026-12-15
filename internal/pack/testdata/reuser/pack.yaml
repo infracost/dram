@@ -1,0 +1,4 @@
+# A second pack, to exercise reuse across packs. Not shipped.
+id: example/reuser
+name: Reuser
+version: 0.1.0

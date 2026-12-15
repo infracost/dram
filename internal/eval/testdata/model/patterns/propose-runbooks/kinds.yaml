@@ -1,0 +1,9 @@
+# This pack's own vocabulary. It shares nothing with the built-in pack's
+# kinds, so a case passing here is judged by what this pack declared.
+kinds:
+  - id: runbook
+    tag: runbook
+    help: a written runbook for a sequence they repeat by hand
+  - id: alias
+    tag: shell
+    help: a shell alias for a command they type again and again

@@ -1,0 +1,27 @@
+name: Don't drift
+summary: Change it in the code, not in the account.
+
+report:
+  seen: >
+    {cases} of {applicable} changes went through the code rather than the cloud
+    CLI.
+  not_seen: >
+    {count} changes were made directly against the account in a repository that
+    manages it as code.
+  continuous: >
+    Mutating cloud CLI calls are refused in repositories that hold Terraform.
+
+next_step: >
+  Deny the mutating cloud CLI verbs here, and leave the read-only ones alone.
+
+advice: >
+  An agent that cannot get Terraform to work will often reach for the cloud CLI
+  and make the change directly. It works, and the next plan shows a diff nobody
+  asked for.
+
+interrupt: >
+  This changes the account directly. The code will not match it.
+
+fix_prompt: >
+  Add permission deny rules for the mutating aws, gcloud and az verbs in this
+  repository, keeping describe, list and get allowed.

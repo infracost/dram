@@ -1,0 +1,199 @@
+{
+  "$comment": "The block library this binary has. A pack names blocks; it never defines one. Each entry is a block's kind and the JSON Schema for the parameters it takes, which closes the check object the pack writes. Adding a block needs a CLI release; composing blocks needs only a pack release.",
+
+  "blocks": {
+    "tool_call_sequence": {
+      "kind": "check",
+      "params": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "later": {"type": "object", "additionalProperties": false, "properties": {"tool": {"type": "string"}, "command_matches": {"type": "string"}}},
+          "earlier": {"type": "object", "additionalProperties": false, "properties": {"tool": {"type": "string"}, "command_matches": {"type": "string"}}},
+          "within_turns": {"type": "integer", "minimum": 1},
+          "fires_when": {"enum": ["earlier_missing", "later_present"]}
+        }
+      }
+    },
+    "tool_call_matches": {
+      "kind": "check",
+      "params": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "tool": {"type": "string"},
+          "command_matches": {"type": "string"}
+        }
+      }
+    },
+    "repo_file_matches": {
+      "kind": "check",
+      "params": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "glob": {"type": "string"},
+          "scope": {"enum": ["changed_lines", "added_blocks"]},
+          "any": {"type": "array", "items": {"type": "string"}},
+          "block_matches": {"type": "string"},
+          "missing": {"type": "string", "description": "A pattern the matched block must not contain."},
+          "present": {"type": "boolean"},
+          "changed": {"type": "boolean"},
+          "contains": {"type": "string"},
+          "capture": {"type": "string", "description": "Names a capture group a later check can read as <check-id>.<capture>."}
+        }
+      }
+    },
+    "ci_runs": {
+      "kind": "check",
+      "params": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "tools": {"type": "array", "items": {"type": "string"}},
+          "where": {"type": "array", "items": {"enum": ["github_actions", "gitlab_ci", "pre_commit"]}}
+        }
+      }
+    },
+    "price_lookup": {
+      "kind": "check",
+      "params": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "input": {"type": "string", "description": "A capture from an earlier check, as <check-id>.<capture>."},
+          "flag_when": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "above_percentile_in_repo": {"type": "integer", "minimum": 1, "maximum": 100},
+              "or_monthly_above_usd": {"type": "number", "minimum": 0}
+            }
+          }
+        }
+      }
+    },
+    "permission_rule": {
+      "kind": "check",
+      "params": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {"enum": ["deny"]},
+          "matches": {"type": "string"}
+        }
+      }
+    },
+    "hook_configured": {
+      "kind": "check",
+      "params": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "event": {"type": "string"},
+          "kind": {"enum": ["command_guard"]},
+          "command_matches": {"type": "string", "description": "A regex over the hook's command, which is clipped to 240 characters and redacted. Without it a command_guard never holds."}
+        }
+      }
+    },
+
+    "propose": {
+      "kind": "model",
+      "params": {
+        "type": "object",
+        "required": ["prompt", "kinds"],
+        "additionalProperties": false,
+        "properties": {
+          "prompt": {"type": "string", "pattern": "^[A-Za-z0-9._-]+$"},
+          "agents": {"type": "string", "pattern": "^[A-Za-z0-9._-]+$"},
+          "kinds": {"type": "string", "pattern": "^[A-Za-z0-9._-]+$"},
+          "effects": {"type": "string", "pattern": "^[A-Za-z0-9._-]+$"},
+          "input": {"type": "array", "items": {"enum": ["current", "setup", "history"]}, "contains": {"const": "history"}, "description": "Must include history: verify checks every item's citations against it."},
+          "window_days": {"type": "integer", "minimum": 1},
+          "effort": {"enum": ["low", "medium", "high"]},
+          "max_output_tokens": {"type": "integer", "minimum": 1, "description": "Accepted and ignored. The CLI estimates every judge call's cost at its own answer size, so a pack cannot change that estimate. Nothing caps the answer itself."},
+          "max_items": {"type": "integer", "minimum": 1},
+          "max_wait_minutes": {"type": "integer", "minimum": 1, "description": "Accepted and ignored. How long a judge call waits belongs to the CLI, so a pack cannot set it; the key is kept so a pack written against an earlier schema still loads."},
+          "may_cite": {
+            "type": "array",
+            "description": "The checks the model may name as an item's structural test. An entry is a signal name, or a single-key map of that name to its parameters. What each check counts, and the sentence the model reads about it, belong to the CLI, so they cannot drift from the code; the pack chooses which checks and tunes them.",
+            "items": {
+              "oneOf": [
+                {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$"},
+                {
+                  "type": "object",
+                  "minProperties": 1,
+                  "maxProperties": 1,
+                  "additionalProperties": {"type": "object"}
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+
+    "skill":                  {"kind": "signal", "params": {"type": "object", "additionalProperties": false}},
+    "tool":                   {"kind": "signal", "params": {"type": "object", "additionalProperties": false}},
+    "shell":                  {"kind": "signal", "params": {"type": "object", "additionalProperties": false}},
+    "tool-error":             {"kind": "signal", "params": {"type": "object", "additionalProperties": false}},
+    "declined":               {"kind": "signal", "params": {"type": "object", "additionalProperties": false}},
+    "model":                  {"kind": "signal", "params": {"type": "object", "additionalProperties": false}},
+    "model-switch":           {"kind": "signal", "params": {"type": "object", "additionalProperties": false}},
+    "compaction":             {"kind": "signal", "params": {"type": "object", "additionalProperties": false}},
+    "cache-rebuild":          {"kind": "signal", "params": {"type": "object", "additionalProperties": false}},
+    "job":                    {"kind": "signal", "params": {"type": "object", "additionalProperties": false}},
+    "project":                {"kind": "signal", "params": {"type": "object", "additionalProperties": false}},
+    "command-only":           {"kind": "signal", "params": {"type": "object", "additionalProperties": false}},
+    "none":                   {"kind": "signal", "params": {"type": "object", "additionalProperties": false}},
+    "background-unseen": {
+      "kind": "signal",
+      "params": {"type": "object", "additionalProperties": false, "properties": {"after_minutes": {"type": "integer", "minimum": 1}}}
+    },
+    "followup-changes-files": {
+      "kind": "signal",
+      "params": {"type": "object", "additionalProperties": false, "properties": {"within_prompts": {"type": "integer", "minimum": 1}}}
+    },
+    "context": {
+      "kind": "signal",
+      "params": {"type": "object", "additionalProperties": false, "properties": {"default_tokens": {"type": "integer", "minimum": 1}}}
+    },
+    "short-prompt": {
+      "kind": "signal",
+      "params": {"type": "object", "additionalProperties": false, "properties": {"default_words": {"type": "integer", "minimum": 1, "description": "Accepted and ignored. HISTORY marks short prompts by the CLI's own count, so the signal keeps that count to match what the model was shown."}}}
+    },
+    "redo": {
+      "kind": "signal",
+      "params": {"type": "object", "additionalProperties": false, "properties": {"within_prompts": {"type": "integer", "minimum": 1}}}
+    },
+
+    "tool_repeats": {
+      "kind": "moment",
+      "params": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "tool": {"type": "string"},
+          "command_matches": {"type": "string"},
+          "count": {"type": "integer", "minimum": 2},
+          "window_turns": {"type": "integer", "minimum": 1}
+        }
+      }
+    },
+
+    "reverted_within": {
+      "kind": "measure",
+      "params": {"type": "object", "additionalProperties": false, "properties": {"days": {"type": "integer", "minimum": 1}}}
+    },
+    "repeat_correction": {
+      "kind": "measure",
+      "params": {"type": "object", "additionalProperties": false, "properties": {"days": {"type": "integer", "minimum": 1}}}
+    },
+
+    "saved_turns":       {"kind": "savings", "params": {"type": "object", "additionalProperties": false}},
+    "repriced_calls":    {"kind": "savings", "params": {"type": "object", "additionalProperties": false}},
+    "trimmed_context":   {"kind": "savings", "params": {"type": "object", "additionalProperties": false}},
+    "avoided_rebuilds":  {"kind": "savings", "params": {"type": "object", "additionalProperties": false}},
+    "shared_reduction":  {"kind": "savings", "params": {"type": "object", "additionalProperties": false}}
+  }
+}

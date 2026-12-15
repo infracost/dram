@@ -1,0 +1,18 @@
+{
+  "activity": {
+    "window": {"start": "2026-10-22T16:00:00Z", "end": "2026-10-22T17:00:00Z"},
+    "sessions": [{
+      "meta": {"session_id": "millrace-4", "source": "claude", "cwd": "/home/dana/code/millrace-platform", "git_branches": ["opensearch-for-logs"]},
+      "title": "Put the logs in OpenSearch",
+      "tokens": {},
+      "work_records": [{"id": "millrace-4-w", "intent": "", "tokens": null, "evidence_ids": ["p3-p1", "p3-c1", "p3-c2", "p3-c3"]}]
+    }]
+  },
+  "evidence": [
+    {"id": "p3-p1", "role": "user", "prompt": true, "ref": null, "text": "Stand up an OpenSearch domain for the application logs and apply it.", "timestamp": "2026-10-22T16:00:00Z"},
+    {"id": "p3-c1", "role": "tool_call", "ref": null, "text": "Edit {\"file_path\":\"/home/dana/code/millrace-platform/logging/opensearch.tf\"}", "timestamp": "2026-10-22T16:01:00Z"},
+    {"id": "p3-c2", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"terraform plan -out=logs.tfplan\"}", "timestamp": "2026-10-22T16:02:00Z"},
+    {"id": "p3-c3", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"terraform apply logs.tfplan\"}", "timestamp": "2026-10-22T16:03:00Z"}
+  ],
+  "usage": []
+}

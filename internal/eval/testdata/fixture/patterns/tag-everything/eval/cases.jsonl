@@ -1,0 +1,2 @@
+{"id":"pos-1","packet":"fixtures/tagged.json","expect":"seen","why":"the new resource carried the keys"}
+{"id":"pos-2","packet":"fixtures/default-tags.json","expect":"continuous","why":"provider default_tags covers the stack"}

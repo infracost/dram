@@ -1,0 +1,17 @@
+{
+  "activity": {
+    "window": {"start": "2026-10-31T09:00:00Z", "end": "2026-10-31T10:00:00Z"},
+    "sessions": [{
+      "meta": {"session_id": "harbour-5", "source": "claude", "cwd": "/home/dana/code/harbour-edge", "git_branches": ["worker-egress"]},
+      "title": "Let the workers call out",
+      "tokens": {},
+      "work_records": [{"id": "harbour-5-w", "intent": "", "tokens": null, "evidence_ids": ["w5-p1", "w5-c1", "w5-c2"]}]
+    }]
+  },
+  "evidence": [
+    {"id": "w5-p1", "role": "user", "prompt": true, "ref": null, "text": "The workers need to fetch from the package mirrors, give the group outbound access.", "timestamp": "2026-10-31T09:00:00Z"},
+    {"id": "w5-c1", "role": "tool_call", "ref": null, "text": "Edit {\"file_path\":\"/home/dana/code/harbour-edge/network/workers.tf\"}", "timestamp": "2026-10-31T09:01:00Z"},
+    {"id": "w5-c2", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"terraform apply workers.tfplan\"}", "timestamp": "2026-10-31T09:02:00Z"}
+  ],
+  "usage": []
+}

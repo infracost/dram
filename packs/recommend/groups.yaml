@@ -1,0 +1,7 @@
+groups:
+  - id: setup
+    name: Your setup
+    description: >
+      Changes to instruction files, skills, hooks, settings and model choice.
+    patterns:
+      - recommend

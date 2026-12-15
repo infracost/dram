@@ -1,0 +1,18 @@
+
+╭──────────────────────────────────────╮
+│                                      │
+│  Recommendations                     │
+│                                      │
+│  20 Nov to 27 Nov                    │
+│  12 sessions read                    │
+│  1 of 1 pack matched                 │
+│    acme/a-pack-with-a-rather-        │
+│      long-identifier 10.20.30        │
+│      installed                       │
+│                                      │
+╰──────────────────────────────────────╯
+
+  Plan before apply  [met]
+
+  → Run dram recs to act on these, or
+  dram recs --json for the list.

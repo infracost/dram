@@ -1,0 +1,54 @@
+id: infracost/price-before-apply
+version: 1
+status: stable
+group: iac
+rung: 2
+
+applies_to:
+  block: repo_file_matches
+  glob: '**/*.{tf,tfvars}'
+  changed: true
+
+detection:
+  code:
+    # Either a cost estimate ran in the session,
+    - block: tool_call_sequence
+      id: priced-in-session
+      later:
+        command_matches: '^(terraform|tofu)\s+apply'
+      earlier:
+        command_matches: '(infracost|terracost|cost-estimat)'
+      within_turns: 40
+      fires_when: earlier_missing
+    # or a cost estimate runs on every change without anyone remembering.
+    - block: ci_runs
+      id: priced-in-ci
+      tools: [infracost, terracost]
+      where: [github_actions, gitlab_ci, pre_commit]
+
+seen:
+  when: a cost estimate for this change was produced before it was applied
+
+continuous:
+  mechanisms:
+    - block: ci_runs
+      id: ci-estimate
+      tools: [infracost, terracost]
+    - block: hook_configured
+      id: price-guard-hook
+      event: PreToolUse
+      kind: command_guard
+      command_matches: '(?i)(infracost|terracost)'
+  held:
+    applies_when: a change to .tf files is applied
+    holds_when: an estimate for that change exists
+    not_holding_when: the change was applied with no estimate anywhere
+
+automate: >
+  Put the estimate in CI. Then it happens on every change, including the ones
+  made when you are not watching.
+
+outcomes: [reverted_within_1d]
+requires: [infracost/plan-before-apply]
+opportunities: true
+enabled: true

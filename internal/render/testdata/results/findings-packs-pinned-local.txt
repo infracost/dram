@@ -1,0 +1,22 @@
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                              │
+│  Recommendations                                                                             │
+│                                                                                              │
+│  20 Nov to 27 Nov                                                                            │
+│  12 sessions read                                                                            │
+│  2 of 2 packs matched                                                                        │
+│    acme/pinned 0.2.0 pinned                                                                  │
+│    acme/local 0.0.1 local                                                                    │
+│                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────╯
+
+  Pinned
+
+  Plan before apply  [met]
+
+  Local
+
+  Plan before apply  [met]
+
+  → Run dram recs to act on these, or dram recs --json for the list.

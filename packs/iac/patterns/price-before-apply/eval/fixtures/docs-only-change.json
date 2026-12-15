@@ -1,0 +1,17 @@
+{
+  "activity": {
+    "window": {"start": "2026-10-23T11:00:00Z", "end": "2026-10-23T12:00:00Z"},
+    "sessions": [{
+      "meta": {"session_id": "millrace-5", "source": "claude", "cwd": "/home/dana/code/millrace-platform", "git_branches": ["readme-runbook"]},
+      "title": "Write the runbook section",
+      "tokens": {},
+      "work_records": [{"id": "millrace-5-w", "intent": "", "tokens": null, "evidence_ids": ["p4-p1", "p4-c1", "p4-c2"]}]
+    }]
+  },
+  "evidence": [
+    {"id": "p4-p1", "role": "user", "prompt": true, "ref": null, "text": "Add a section to the README about restoring from a snapshot.", "timestamp": "2026-10-23T11:00:00Z"},
+    {"id": "p4-c1", "role": "tool_call", "ref": null, "text": "Edit {\"file_path\":\"/home/dana/code/millrace-platform/README.md\"}", "timestamp": "2026-10-23T11:01:00Z"},
+    {"id": "p4-c2", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"git commit -am 'document snapshot restore'\"}", "timestamp": "2026-10-23T11:02:00Z"}
+  ],
+  "usage": []
+}

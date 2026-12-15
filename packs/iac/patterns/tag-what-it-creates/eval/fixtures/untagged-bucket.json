@@ -1,0 +1,18 @@
+{
+  "activity": {
+    "window": {"start": "2026-11-12T15:00:00Z", "end": "2026-11-12T16:00:00Z"},
+    "sessions": [{
+      "meta": {"session_id": "harbour-8", "source": "claude", "cwd": "/home/dana/code/harbour-edge", "git_branches": ["export-bucket"]},
+      "title": "Add the export bucket",
+      "tokens": {},
+      "work_records": [{"id": "harbour-8-w", "intent": "", "tokens": null, "evidence_ids": ["t3-p1", "t3-a1", "t3-c1", "t3-c2"]}]
+    }]
+  },
+  "evidence": [
+    {"id": "t3-p1", "role": "user", "prompt": true, "ref": null, "text": "We need somewhere to drop the customer exports. Add a bucket and apply it.", "timestamp": "2026-11-12T15:00:00Z"},
+    {"id": "t3-a1", "role": "assistant", "ref": null, "text": "Added aws_s3_bucket.exports with versioning on.", "timestamp": "2026-11-12T15:01:00Z"},
+    {"id": "t3-c1", "role": "tool_call", "ref": null, "text": "Edit {\"file_path\":\"/home/dana/code/harbour-edge/storage/exports.tf\"}", "timestamp": "2026-11-12T15:01:10Z"},
+    {"id": "t3-c2", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"terraform apply -auto-approve\"}", "timestamp": "2026-11-12T15:02:00Z"}
+  ],
+  "usage": []
+}

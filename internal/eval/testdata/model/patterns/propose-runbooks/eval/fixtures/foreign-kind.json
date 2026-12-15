@@ -1,0 +1,81 @@
+{
+  "activity": {
+    "window": {
+      "start": "2026-11-16T00:00:00Z",
+      "end": "2026-11-20T00:00:00Z"
+    },
+    "sessions": [
+      {
+        "meta": {
+          "session_id": "fmt-one",
+          "source": "claude",
+          "cwd": "/home/dana/code/orchard-infra",
+          "root": "/home/dana/.claude",
+          "git_branches": ["main"]
+        },
+        "title": "Session 1",
+        "tokens": {},
+        "work_records": [
+          {
+            "id": "fmt-one-w",
+            "intent": "",
+            "tokens": null,
+            "evidence_ids": ["fmt-one-p1", "fmt-one-c11"]
+          }
+        ]
+      },
+      {
+        "meta": {
+          "session_id": "fmt-two",
+          "source": "claude",
+          "cwd": "/home/dana/code/orchard-infra",
+          "root": "/home/dana/.claude",
+          "git_branches": ["main"]
+        },
+        "title": "Session 2",
+        "tokens": {},
+        "work_records": [
+          {
+            "id": "fmt-two-w",
+            "intent": "",
+            "tokens": null,
+            "evidence_ids": ["fmt-two-p1", "fmt-two-c11"]
+          }
+        ]
+      }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "fmt-one-p1",
+      "role": "user",
+      "prompt": true,
+      "ref": null,
+      "text": "Tidy up the Terraform in this module before I open the PR.",
+      "timestamp": "2026-11-17T09:00:00Z"
+    },
+    {
+      "id": "fmt-one-c11",
+      "role": "tool_call",
+      "ref": null,
+      "text": "Bash {\"command\":\"terraform fmt -recursive\"}",
+      "timestamp": "2026-11-17T09:01:00Z"
+    },
+    {
+      "id": "fmt-two-p1",
+      "role": "user",
+      "prompt": true,
+      "ref": null,
+      "text": "Same again for the networking module, then run the plan.",
+      "timestamp": "2026-11-18T14:00:00Z"
+    },
+    {
+      "id": "fmt-two-c11",
+      "role": "tool_call",
+      "ref": null,
+      "text": "Bash {\"command\":\"terraform fmt -recursive\"}",
+      "timestamp": "2026-11-18T14:01:00Z"
+    }
+  ],
+  "usage": []
+}

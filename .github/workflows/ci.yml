@@ -1,0 +1,141 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Build and test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
+        with:
+          cache: false
+          go-version-file: go.mod
+
+      - name: Build
+        run: go build ./...
+
+      - name: Test
+        run: go test -race ./...
+
+      - name: gofmt changed files
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          changed="$(git diff --name-only --diff-filter=ACMR "$BASE_SHA"...HEAD -- '*.go')"
+          [ -z "$changed" ] && exit 0
+          unformatted="$(echo "$changed" | xargs gofmt -l)"
+          if [ -n "$unformatted" ]; then
+            echo "These files need gofmt:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+  plugin:
+    name: Plugin tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code@2.1.314
+
+      # Validation passes with warnings, but a hook the engine would skip,
+      # such as one registering a command name Claude Code ships, must fail.
+      - name: Validate
+        run: |
+          set -o pipefail
+          claude plugin validate plugin | tee validate.txt
+          if grep -q "is skipped" validate.txt; then
+            exit 1
+          fi
+
+      - name: Test
+        run: claude plugin test plugin
+
+      # Claude Code installs a copy of the plugin folder alone, so the copy must carry its own CLI.
+      - name: Install from a staged release
+        run: |
+          printf '#!/bin/sh\necho bundled\n' > "$RUNNER_TEMP/dram"
+          chmod +x "$RUNNER_TEMP/dram"
+          sh scripts/stage_release.sh "$RUNNER_TEMP/dram" "$RUNNER_TEMP/release" 0.0.0-ci
+          export CLAUDE_CONFIG_DIR="$RUNNER_TEMP/config"
+          claude plugin marketplace add "$RUNNER_TEMP/release"
+          claude plugin install dram@dram
+          installed=$(jq -r '.plugins["dram@dram"][0].installPath' "$CLAUDE_CONFIG_DIR/plugins/installed_plugins.json")
+          test "$(env -i PATH=/usr/bin:/bin "$installed/bin/dram")" = bundled
+
+  lint:
+    name: Lint
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
+        with:
+          cache: false
+          go-version-file: go.mod
+
+      - uses: golangci/golangci-lint-action@0a35821d5c230e903fcfe077583637dea1b27b47 # v9.0.0
+        with:
+          version: v2.12.2
+
+  macos:
+    name: Build dram on macOS
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
+        with:
+          cache: false
+          go-version-file: go.mod
+
+      - name: Build with cgo
+        env:
+          CGO_ENABLED: "1"
+        run: go build -o /dev/null ./cmd/dram
+
+      # Symlinked temp paths, launchd and the first-run executable scan only
+      # exist here, so the Linux job cannot catch them.
+      - name: Test
+        run: go test ./...
+
+  windows:
+    name: Build on Windows
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
+        with:
+          cache: false
+          go-version-file: go.mod
+
+      # Build only: the tests build paths, file modes and goldens the POSIX
+      # way, so running them here needs a port of its own.
+      - name: Build
+        run: go build ./...
+
+      - name: Vet
+        run: go vet ./...

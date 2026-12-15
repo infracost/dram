@@ -1,0 +1,16 @@
+# The fixed words around generated items. The items' own words come from the
+# model, under writes.yaml.
+name: Recommendations
+summary: Changes to your setup, proposed from your own history.
+
+report:
+  none_yet: >
+    No recommendations yet. {command} refresh reads your last two weeks and
+    finds some.
+  empty: >
+    Nothing to change from your history to {refreshed_at}.
+  stale: >
+    The last refresh was on {refreshed_on}. {command} refresh finds what
+    applies now.
+  cited: >
+    Cited {count} in {sessions}.

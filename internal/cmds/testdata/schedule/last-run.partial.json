@@ -1,0 +1,17 @@
+{
+  "agent_pauses": [
+    {
+      "agent": "codex",
+      "basis": "reported",
+      "detail": "plan limit",
+      "resets_at": "<TIME>"
+    }
+  ],
+  "calls": 3,
+  "completed_chunks": 2,
+  "finished_at": "<TIME>",
+  "planned_chunks": 5,
+  "started_at": "<TIME>",
+  "status": "partial",
+  "stop_reason": "agent_limit"
+}

@@ -1,0 +1,14 @@
+id: infracost/recommend
+name: Recommendations
+version: 0.1.0
+channel: dev
+
+description: >
+  Changes to a person's agent setup that would make their AI use faster or
+  cheaper, proposed from their own history. Each one cites the sessions behind
+  it, and code checks it against the history and works out every figure.
+
+maintainers:
+  - infracost/engineering
+
+section: Recommendations

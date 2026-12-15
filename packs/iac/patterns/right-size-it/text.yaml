@@ -1,0 +1,29 @@
+name: Right-size it
+summary: The default size is a guess. Check it against what you already run.
+
+preview_note: >
+  This pattern is in preview. It can be wrong, and its results stay on this
+  machine.
+
+report:
+  seen: >
+    The size was looked at before applying in {cases} of {applicable} cases.
+  not_seen: >
+    {count} resources were added at a size well above the rest of the stack.
+  continuous: >
+    A check flags a size that sits outside the range this stack uses.
+
+next_step: >
+  Ask what size the rest of the stack uses before accepting the one it picked.
+
+advice: >
+  An agent picks a size that will definitely work, which usually means larger
+  than the work needs. A repository full of small instances and one new large
+  one is worth a question, not an assumption.
+
+interrupt: >
+  This is larger than anything else in the stack.
+
+fix_prompt: >
+  Compare the instance size in this change with the sizes used elsewhere in
+  this stack, and tell me what the difference costs per month.

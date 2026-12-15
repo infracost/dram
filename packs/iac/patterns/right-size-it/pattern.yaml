@@ -1,0 +1,59 @@
+id: infracost/right-size-it
+version: 1
+
+# Preview: it passes its evaluation cases but has not met the done-when bar on
+# real histories. Labeled as preview wherever it appears, including evidence.
+# Preview results are personal only. They never reach a team view.
+status: preview
+
+# Featured for 14 days from the pack version that added it, so the coach makes
+# it the day's focus once. At most one pattern is featured across all packs.
+featured: 14
+
+group: iac
+rung: 6
+
+applies_to:
+  block: repo_file_matches
+  glob: '**/*.tf'
+  changed: true
+  contains: 'instance_type|machine_type|sku|vm_size'
+
+detection:
+  code:
+    - block: repo_file_matches
+      id: sized-resource
+      scope: added_blocks
+      capture: 'instance_type\s*=\s*"(?<type>[^"]+)"'
+    - block: price_lookup
+      id: cost-of-choice
+      input: sized-resource.type
+      flag_when:
+        above_percentile_in_repo: 90
+        or_monthly_above_usd: 400
+
+seen:
+  when: the size was discussed or changed before the resource was applied
+
+continuous:
+  mechanisms:
+    - block: ci_runs
+      id: ci-policy
+      tools: [infracost, conftest, opa]
+  held:
+    applies_when: a resource with an explicit size is added
+    holds_when: a policy or estimate flagged it, or the size matches the repo
+    not_holding_when: it was applied at a size well above everything around it
+
+# A cheap local hint in the status line. No model call, nothing stored.
+moments:
+  - signal: tool_repeats
+    tool: Bash
+    command_matches: '^(terraform|tofu)\s+apply'
+    count: 2
+    window_turns: 30
+
+outcomes: [reverted_within_1d]
+requires: [infracost/price-before-apply]
+opportunities: true
+enabled: true

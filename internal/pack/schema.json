@@ -1,0 +1,494 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://infracost.io/schemas/pack/v1.json",
+  "title": "Dram pack",
+  "description": "A pack is data. It holds no executable code: it names library blocks that live in the CLI and supplies their parameters and text. A pack uses the subset of fields it needs; a field another pack uses and this one does not is absent, not empty, and absence is never a validation error. The instance this schema validates is a whole pack directory, assembled by the loader: each key is a file, with its extension dropped, and \"patterns\" holds one key per pattern directory. Markdown files are prose and are not validated here; pattern.yaml names them.",
+  "type": "object",
+  "required": ["pack"],
+  "additionalProperties": false,
+  "properties": {
+    "pack": {"$ref": "#/$defs/packFile"},
+    "groups": {"$ref": "#/$defs/groupsFile"},
+    "outcomes": {"$ref": "#/$defs/outcomesFile"},
+    "progress": {"$ref": "#/$defs/progressFile"},
+    "patterns": {
+      "type": "object",
+      "description": "One key per directory under patterns/.",
+      "propertyNames": {"$ref": "#/$defs/localName"},
+      "additionalProperties": {"$ref": "#/$defs/patternDir"}
+    }
+  },
+
+  "$defs": {
+    "scopedId": {
+      "type": "string",
+      "description": "Namespaced id, org/name. No namespace is special-cased, Infracost's included.",
+      "pattern": "^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*$"
+    },
+    "localName": {
+      "type": "string",
+      "description": "A name used inside one pack, or a block name, scoped by the pack id.",
+      "pattern": "^[a-z0-9][a-z0-9_-]*$"
+    },
+    "version": {
+      "type": "string",
+      "description": "Major.minor.patch.",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "file": {
+      "type": "string",
+      "description": "Name of a file inside the pattern directory.",
+      "pattern": "^[A-Za-z0-9._-]+$"
+    },
+    "check": {
+      "type": "object",
+      "description": "One check, naming a library block and supplying its parameters inline. The block registry holds each block's parameter schema and closes this object, so a parameter the block does not take is refused there.",
+      "required": ["block"],
+      "properties": {
+        "id": {"$ref": "#/$defs/localName"},
+        "block": {"$ref": "#/$defs/localName"}
+      },
+      "additionalProperties": true
+    },
+
+    "patternDir": {
+      "type": "object",
+      "required": ["pattern"],
+      "additionalProperties": false,
+      "properties": {
+        "pattern": {"$ref": "#/$defs/patternFile"},
+        "text": {"$ref": "#/$defs/textFile"},
+        "kinds": {"$ref": "#/$defs/kindsFile"},
+        "effects": {"$ref": "#/$defs/effectsFile"},
+        "writes": {"$ref": "#/$defs/writesFile"},
+        "cases": {
+          "type": "array",
+          "description": "eval/cases.jsonl, one object per line.",
+          "items": {"$ref": "#/$defs/caseLine"}
+        }
+      }
+    },
+
+    "projectFile": {
+      "$comment": ".dram/packs.yaml",
+      "type": "object",
+      "required": ["packs"],
+      "additionalProperties": false,
+      "properties": {
+        "packs": {
+          "type": "array",
+          "description": "The packs this project uses, whatever is installed globally.",
+          "items": {
+            "type": "object",
+            "required": ["id", "repo"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {"$ref": "#/$defs/scopedId"},
+              "repo": {
+                "type": "string",
+                "description": "Repository offering the pack, host/owner/name.",
+                "pattern": "^[a-z0-9.-]+\\.[a-z]{2,}/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$"
+              },
+              "ref": {
+                "type": "string",
+                "description": "Branch, tag or commit to take. Left out, the default branch.",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]*$"
+              }
+            }
+          }
+        }
+      }
+    },
+
+    "registryIndex": {
+      "$comment": "dram.yaml at a repository root",
+      "type": "object",
+      "required": ["index", "packs"],
+      "additionalProperties": false,
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Format version of this file, read before the entries, so a CLI that does not know the version says so instead of failing on a field."
+        },
+        "name": {"type": "string", "description": "Display name for the registry."},
+        "description": {"type": "string", "description": "What this registry collects and who it is for."},
+        "packs": {
+          "type": "array",
+          "description": "The packs on offer. An entry is a claim, not proof: install reads the pack itself and refuses one that disagrees.",
+          "items": {
+            "type": "object",
+            "required": ["id", "path"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/scopedId",
+                "description": "The pack's own id. Install refuses a pack whose pack.yaml says otherwise."
+              },
+              "path": {
+                "type": "string",
+                "description": "Directory holding the pack, relative to the repository root.",
+                "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$"
+              },
+              "repo": {
+                "type": "string",
+                "description": "Repository the pack is in, host/owner/name. Left out, it is the repository this index was read from, which is how a pack's own repository and a registry that aggregates others share one format.",
+                "pattern": "^[a-z0-9.-]+\\.[a-z]{2,}/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$"
+              },
+              "description": {"type": "string", "description": "One line, shown by pack search."}
+            }
+          }
+        }
+      }
+    },
+
+    "packFile": {
+      "$comment": "pack.yaml",
+      "type": "object",
+      "required": ["id", "name", "version"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/scopedId", "description": "Scopes every pattern id in the pack, so two packs cannot collide."},
+        "name": {"type": "string", "description": "Display name."},
+        "version": {"$ref": "#/$defs/version", "description": "Stamped on every result, so a finding can be traced to the pack that produced it."},
+        "min_cli": {"$ref": "#/$defs/version", "description": "Lowest CLI version that has every block this pack names. A pack asking for more is refused before its block names are read."},
+        "channel": {"enum": ["stable", "staff", "dev"], "description": "Release channel this version is intended for."},
+        "description": {"type": "string", "description": "What the pack is for and who it is for."},
+        "maintainers": {
+          "type": "array",
+          "description": "Contact information, never proof of origin: anyone can write any string here. Origin comes only from the release signature.",
+          "items": {"$ref": "#/$defs/scopedId"}
+        },
+        "reuses": {
+          "type": "array",
+          "description": "Patterns taken from another pack by id.",
+          "items": {
+            "type": "object",
+            "required": ["id"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {"$ref": "#/$defs/scopedId"},
+              "text": {"type": "string", "description": "Replacement text file for the reused pattern, as a path inside the pack.", "pattern": "^[A-Za-z0-9._/-]+$"}
+            }
+          }
+        },
+        "accent": {"type": "string", "description": "Hex color for this pack's surfaces. A hint; a host that cannot color may ignore it.", "pattern": "^#[0-9a-fA-F]{6}$"},
+        "announcement": {"$ref": "#/$defs/file", "description": "Markdown file shown once when the pack is first enabled."},
+        "section": {"type": "string", "description": "Heading this pack's findings are grouped under, where a host groups them."}
+      }
+    },
+
+    "patternFile": {
+      "$comment": "patterns/<name>/pattern.yaml",
+      "type": "object",
+      "required": ["id"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/scopedId"},
+        "version": {"type": "integer", "minimum": 1, "description": "Bumped when detection or its bar changes."},
+        "status": {"enum": ["stable", "preview"], "description": "A preview pattern is labeled everywhere it appears, and its results stay on the machine."},
+        "group": {"$ref": "#/$defs/localName", "description": "Which group in groups.yaml it belongs to."},
+        "rung": {"type": "integer", "minimum": 0, "description": "Ordering within the group, foundational first."},
+        "enabled": {"type": "boolean"},
+        "featured": {"type": "integer", "minimum": 0, "description": "Days this pattern is the coach's focus. At most one pattern is featured across all loaded packs."},
+        "requires": {"type": "array", "items": {"$ref": "#/$defs/scopedId"}, "description": "Pattern ids that should be met before this one is raised."},
+        "opportunities": {"type": "boolean", "description": "Whether a missed case is offered as something to act on, or only counted."},
+        "reuses": {"$ref": "#/$defs/scopedId", "description": "Reuse a pattern from another pack by id, in place of defining detection here. A reusing pattern may add text and parameters; it cannot weaken the definition or drop an invariant."},
+        "parameters": {
+          "type": "object",
+          "description": "Extensions to a reused pattern's parameters. Only additions are expressible, so a reusing pack cannot narrow what the original matched.",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["add"],
+            "additionalProperties": false,
+            "properties": {"add": {"type": "array", "items": true}}
+          }
+        },
+        "applies_to": {"$ref": "#/$defs/check", "description": "Narrows what the pattern is counted against, so \"0 of 0\" never reads as a failure."},
+        "detection": {
+          "type": "object",
+          "description": "Both children are optional. A pack uses either or both, and absence is never a validation error.",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "code": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/check"}},
+            "model": {"$ref": "#/$defs/check", "description": "For a pattern whose findings are generated per person rather than named ahead of time."}
+          }
+        },
+        "seen": {
+          "type": "object",
+          "description": "Stages are seen, forming, established, continuous. A pack does not redefine them, and cannot add a grade, a score or a ranking.",
+          "additionalProperties": false,
+          "properties": {"when": {"type": "string", "description": "What counts as the person having done the right thing in a single case."}}
+        },
+        "continuous": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mechanisms": {"type": "array", "items": {"$ref": "#/$defs/check"}},
+            "held": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "applies_when": {"type": "string"},
+                "holds_when": {"type": "string"},
+                "not_holding_when": {"type": "string"}
+              }
+            }
+          }
+        },
+        "automate": {"type": "string", "description": "Why the mechanism beats doing it by hand."},
+        "moments": {
+          "type": "array",
+          "description": "Cheap local matchers for the live path in a host that has one. No model call, nothing stored.",
+          "items": {
+            "type": "object",
+            "required": ["signal"],
+            "properties": {"id": {"$ref": "#/$defs/localName"}, "signal": {"$ref": "#/$defs/localName"}},
+            "additionalProperties": true
+          }
+        },
+        "outcomes": {"type": "array", "items": {"$ref": "#/$defs/localName"}, "description": "Ids defined in outcomes.yaml."},
+
+        "verify": {
+          "type": "object",
+          "description": "EXPERIMENTAL. The bar a generated item's cited evidence must clear. These field names were invented while drafting the first pack and may change before the pack repository is public.",
+          "additionalProperties": false,
+          "properties": {
+            "min_occurrences": {"type": "integer", "minimum": 1},
+            "min_sessions": {"type": "integer", "minimum": 1}
+          }
+        },
+        "confirm": {
+          "type": "object",
+          "description": "EXPERIMENTAL. When a fix in progress is judged. May change before the pack repository is public.",
+          "additionalProperties": false,
+          "properties": {
+            "after_sessions": {"type": "integer", "minimum": 1},
+            "fixed_when_rate_falls_by_percent": {"type": "integer", "minimum": 1, "maximum": 100},
+            "reopen_when": {"enum": ["rate_not_falling"]}
+          }
+        }
+      }
+    },
+
+    "textFile": {
+      "$comment": "patterns/<name>/text.yaml. Everything a person reads. Code fills the placeholders; the pack writes no figures itself. Each field is a purpose, not a surface: a host with no surface for a field leaves it out, and never draws it somewhere else instead.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string"},
+        "summary": {"type": "string"},
+        "preview_note": {"type": "string", "description": "Shown in place of a claim when status is preview."},
+        "report": {
+          "type": "object",
+          "description": "A code pattern uses seen, not_seen, continuous and slipped. A generated pattern uses none_yet, empty, stale and cited. All eight are optional; a pack uses the subset it needs.",
+          "additionalProperties": false,
+          "properties": {
+            "seen": {"type": "string"},
+            "not_seen": {"type": "string"},
+            "continuous": {"type": "string"},
+            "slipped": {"type": "string"},
+            "none_yet": {"type": "string"},
+            "empty": {"type": "string"},
+            "stale": {"type": "string"},
+            "cited": {"type": "string"}
+          }
+        },
+        "next_step": {"type": "string"},
+        "advice": {"type": "string"},
+        "interrupt": {"type": "string", "description": "One line, shown at the moment the behavior happens, where a host can interrupt."},
+        "fix_prompt": {"type": "string", "description": "The body of the prompt that fixes it. The safety wrapper around it is code and is not pack content."}
+      }
+    },
+
+    "groupsFile": {
+      "$comment": "groups.yaml",
+      "type": "object",
+      "required": ["groups"],
+      "additionalProperties": false,
+      "properties": {
+        "groups": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {"$ref": "#/$defs/localName"},
+              "name": {"type": "string"},
+              "description": {"type": "string"},
+              "patterns": {"type": "array", "items": {"$ref": "#/$defs/localName"}, "description": "Pattern names in display order, foundational first."}
+            }
+          }
+        }
+      }
+    },
+
+    "outcomesFile": {
+      "$comment": "outcomes.yaml",
+      "type": "object",
+      "required": ["outcomes"],
+      "additionalProperties": false,
+      "properties": {
+        "outcomes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "measure"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {"$ref": "#/$defs/localName"},
+              "measure": {"$ref": "#/$defs/localName", "description": "The measurement block in the CLI."},
+              "params": {"type": "object", "additionalProperties": true},
+              "groups": {"type": "array", "items": {"$ref": "#/$defs/localName"}}
+            }
+          }
+        }
+      }
+    },
+
+    "progressFile": {
+      "$comment": "progress.yaml. A pack adds milestones; it cannot redefine the stages.",
+      "type": "object",
+      "required": ["milestones"],
+      "additionalProperties": false,
+      "properties": {
+        "milestones": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "block"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {"$ref": "#/$defs/localName"},
+              "name": {"type": "string"},
+              "block": {"enum": ["first_seen", "seen_again", "step_up", "since_enabled"]},
+              "pattern": {"$ref": "#/$defs/localName"},
+              "scope": {"type": "string"},
+              "from": {"$ref": "#/$defs/localName"},
+              "to_stage": {"enum": ["seen", "forming", "established", "continuous"]},
+              "counting_from": {"type": "string"}
+            }
+          }
+        }
+      }
+    },
+
+    "kindsFile": {
+      "$comment": "patterns/<name>/kinds.yaml. EXPERIMENTAL, part of the generated-pattern format.",
+      "type": "object",
+      "required": ["kinds"],
+      "additionalProperties": false,
+      "properties": {
+        "kinds": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {"$ref": "#/$defs/localName"},
+              "tag": {"$ref": "#/$defs/localName"},
+              "help": {"type": "string", "description": "Listed in the prompt, in file order."}
+            }
+          }
+        }
+      }
+    },
+
+    "effectsFile": {
+      "$comment": "patterns/<name>/effects.yaml. EXPERIMENTAL. How code works out what an item saves; each names a savings block in the CLI.",
+      "type": "object",
+      "required": ["effects"],
+      "additionalProperties": false,
+      "properties": {
+        "effects": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "block"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {"$ref": "#/$defs/localName"},
+              "block": {"$ref": "#/$defs/localName"},
+              "requires": {"type": "array", "items": {"$ref": "#/$defs/localName"}, "description": "Fields the item must carry for this effect to be worked out."},
+              "signal": {"$ref": "#/$defs/localName"}
+            }
+          }
+        }
+      }
+    },
+
+    "writesFile": {
+      "$comment": "patterns/<name>/writes.yaml. EXPERIMENTAL. The fields the model writes for each item and their limits; code drops an item that breaks them. The constraint vocabulary here was invented while drafting the first pack.",
+      "type": "object",
+      "required": ["items"],
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "object",
+          "required": ["max", "fields"],
+          "additionalProperties": false,
+          "properties": {
+            "max": {"type": "integer", "minimum": 1},
+            "fields": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "max_length": {"type": "integer", "minimum": 1},
+                  "one_of": {"enum": ["kinds", "effects", "may_cite"], "description": "The list in this pattern the value must come from."},
+                  "with": {"type": "array", "items": {"$ref": "#/$defs/localName"}, "description": "Extra fields allowed alongside the chosen value."},
+                  "list": {"type": "boolean"},
+                  "integer": {"type": "boolean"},
+                  "min": {"type": "integer"},
+                  "max": {"type": "integer"}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+
+    "caseLine": {
+      "$comment": "One line of patterns/<name>/eval/cases.jsonl. EXPERIMENTAL: a code pattern expects seen or opportunity, a generated one expects an item of a kind citing a signal, or nothing.",
+      "type": "object",
+      "required": ["id", "packet", "expect"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "pattern": "^(pos|neg)-[0-9]+$"},
+        "packet": {"type": "string", "description": "Path to the fixture the case is judged against, relative to the pattern's eval directory."},
+        "why": {"type": "string", "description": "Prose for whoever reads a failure."},
+        "unevaluable": {"type": "string", "description": "The author saying this case cannot be judged from a fixture, and why. It is reported, never run, and never a pass."},
+        "expect": {
+          "oneOf": [
+            {"enum": ["seen", "continuous", "opportunity", "none"]},
+            {
+              "type": "object",
+              "required": ["proposes"],
+              "additionalProperties": false,
+              "properties": {
+                "proposes": {
+                  "oneOf": [
+                    {"const": "nothing"},
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "kind": {"$ref": "#/$defs/localName"},
+                        "signal": {"$ref": "#/$defs/localName"}
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

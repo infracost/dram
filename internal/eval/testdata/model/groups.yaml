@@ -1,0 +1,6 @@
+groups:
+  - id: toil
+    name: Repeated work
+    description: Work the person does by hand again and again.
+    patterns:
+      - propose-runbooks

@@ -1,0 +1,20 @@
+name: Branch before you edit
+summary: Make the branch before the first commit, not after.
+
+report:
+  seen: >
+    A branch was made first in {cases} of {applicable} commits.
+  not_seen: >
+    {count} commits landed on whatever branch was checked out.
+
+next_step: >
+  Make the branch as soon as the work has a name.
+
+advice: >
+  A commit on the wrong branch is cheap to make and tedious to move.
+
+interrupt: >
+  This commit has no branch of its own.
+
+fix_prompt: >
+  Add a hook that refuses a commit on the default branch.

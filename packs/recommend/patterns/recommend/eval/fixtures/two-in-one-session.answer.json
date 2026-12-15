@@ -1,0 +1,20 @@
+{
+  "items": [
+    {
+      "same_as": "",
+      "kind": "script",
+      "title": "A script that writes the PR description",
+      "unit": "rewrites of a pull request description",
+      "problem": "The pull request description was rewritten twice in one sitting.",
+      "change": "Write a small script that builds the description from the branch's commits and call it when the pull request is opened.",
+      "existing": "",
+      "effect": "removes-turns",
+      "from_model": "",
+      "to_model": "",
+      "citations": ["S1:p2", "S1:p3"],
+      "signal": {"type": "redo", "value": "gh pr edit", "project": ""},
+      "share": 0,
+      "forks": ""
+    }
+  ]
+}

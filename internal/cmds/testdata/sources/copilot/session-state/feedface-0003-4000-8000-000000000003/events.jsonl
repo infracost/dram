@@ -1,0 +1,5 @@
+{"id":"0003-start","type":"session.start","timestamp":"2026-09-12T15:00:00Z","data":{"sessionId":"feedface-0003-4000-8000-000000000003","copilotVersion":"1.0.11","context":{"cwd":"{{REPO_A}}"}}}
+not json at all
+{"id":"0003-e0","type":"user.message","timestamp":"2026-09-12T15:00:02Z","data":{"content":"Tidy the imports."}}
+{"id":"x","type":
+{"id":"0003-e1","type":"assistant.message","timestamp":"2026-09-12T15:00:30Z","data":{"content":"Imports tidied."}}

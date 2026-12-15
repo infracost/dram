@@ -1,0 +1,32 @@
+id: fixture/tag-everything
+version: 1
+status: stable
+group: git
+rung: 2
+
+applies_to:
+  block: repo_file_matches
+  glob: '**/*.tf'
+  changed: true
+
+detection:
+  code:
+    - block: repo_file_matches
+      id: untagged
+      scope: added_blocks
+      block_matches: '^resource\s'
+      missing: 'tags\s*='
+
+seen:
+  when: a new resource carried the required tags when it was added
+
+continuous:
+  mechanisms:
+    - block: ci_runs
+      tools: [conftest]
+  held:
+    applies_when: a new taggable resource is added
+    holds_when: it carries the required keys
+    not_holding_when: it was applied untagged
+
+enabled: true

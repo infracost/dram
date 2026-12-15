@@ -1,0 +1,29 @@
+name: Plan before apply
+summary: Read the plan before the change reaches the account.
+
+report:
+  seen: >
+    You read a plan before applying in {cases} of {applicable} changes.
+  not_seen: >
+    {count} applies ran with no plan read first.
+  continuous: >
+    A guard refuses an apply that has no plan behind it.
+  slipped: >
+    An apply ran without a plan again, in {session}.
+
+next_step: >
+  Add a deny rule for -auto-approve, so an apply cannot skip the plan by
+  accident.
+
+advice: >
+  A plan is the only place the change is still reversible. Reading it costs
+  seconds; an apply you did not expect costs a rollback and whatever ran in
+  between.
+
+interrupt: >
+  This apply has no plan behind it.
+
+fix_prompt: >
+  Add a permission deny rule for terraform and tofu apply with -auto-approve,
+  and a PreToolUse hook that refuses apply unless a plan file produced in this
+  session exists. Show me the rules before you write them.

@@ -1,0 +1,27 @@
+name: Tag what it creates
+summary: A resource nobody can attribute is a resource nobody turns off.
+
+report:
+  seen: >
+    {cases} of {applicable} new resources carried the required tags.
+  not_seen: >
+    {count} new resources were created with no tags.
+  continuous: >
+    A policy check fails any change that adds an untagged resource.
+
+next_step: >
+  Set the required keys once in a provider default_tags block.
+
+advice: >
+  An agent writes the resource, not the ownership. Six months later the bill has
+  a line nobody recognizes and nobody will delete. Conftest, OPA and Checkov can
+  all enforce a tagging policy, and a provider default_tags block removes the
+  decision entirely.
+
+interrupt: >
+  This resource has no tags.
+
+fix_prompt: >
+  Add a default_tags block to the provider configuration with our required tag
+  keys, and a policy check in CI that fails a change adding an untagged
+  resource.

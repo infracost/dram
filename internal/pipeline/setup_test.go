@@ -1,0 +1,64 @@
+package pipeline
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/infracost/dram/internal/collected"
+	"github.com/infracost/dram/internal/fsutil"
+	"github.com/infracost/dram/internal/inventory"
+	"github.com/infracost/dram/internal/pack"
+	"github.com/infracost/dram/packs"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestReadSetupReadsTheRepositoryASessionWorkedIn(t *testing.T) {
+	set, err := pack.LoadSet(packs.FS(), packs.Roots)
+	require.NoError(t, err)
+
+	repo := fsutil.Absolute(t.TempDir())
+	require.NoError(t, os.Mkdir(filepath.Join(repo, ".git"), 0o700))
+	sub := filepath.Join(repo, "modules", "lambda")
+	require.NoError(t, os.MkdirAll(sub, 0o700))
+	require.NoError(t, os.MkdirAll(filepath.Join(repo, ".claude"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(repo, ".claude", "settings.json"), []byte(`{"permissions":{"deny":["Bash(terraform apply -auto-approve:*)"]}}`), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(repo, ".gitlab-ci.yml"), []byte("script: infracost diff\n"), 0o600))
+
+	r := &collected.Report{Activity: &collected.Activity{Sessions: []collected.Session{{Meta: collected.SessionMeta{SessionID: "s1", Source: "claude", Cwd: sub}}}}}
+	ReadSetup(r, set)
+	require.NotNil(t, r.Setup)
+	assert.False(t, r.Setup.ReadAt.IsZero())
+	assert.Equal(t, collected.Config{
+		CI:   []collected.CIHit{{Tool: "infracost", Where: collected.CIGitLab}},
+		Deny: []string{"Bash(terraform apply -auto-approve:*)"},
+	}, r.Setup.Projects[repo])
+}
+
+func TestReadSetupReadsNothingWithoutAMechanism(t *testing.T) {
+	empty, err := pack.LoadSetDir(map[string]string{})
+	require.NoError(t, err)
+	r := &collected.Report{Activity: &collected.Activity{Sessions: []collected.Session{{Meta: collected.SessionMeta{SessionID: "s1", Cwd: t.TempDir()}}}}}
+	ReadSetup(r, empty)
+	assert.Nil(t, r.Setup)
+}
+
+func TestMechanismsInCollectsEveryCIRunsTool(t *testing.T) {
+	set, err := pack.LoadSet(packs.FS(), packs.Roots)
+	require.NoError(t, err)
+	needed, tools := mechanismsIn([]*pack.Set{set})
+	assert.True(t, needed)
+	assert.Equal(t, []string{"checkov", "conftest", "infracost", "opa", "terracost", "terrascan", "tfsec", "trivy"}, tools)
+}
+
+func TestManagedPolicyAppliesToClaudeAccountsOnly(t *testing.T) {
+	s := inventory.Setup{Accounts: map[string]inventory.Inventory{
+		"/home/dana/.claude": {Permissions: inventory.Permissions{Deny: []string{"Bash(git push:*)"}}},
+		"/home/dana/.codex":  {},
+	}}
+	managed := inventory.Inventory{Permissions: inventory.Permissions{Deny: []string{"Bash(terraform apply -auto-approve:*)"}}}
+	withManaged(s, map[string]bool{"/home/dana/.claude": true}, managed)
+	assert.Equal(t, []string{"Bash(git push:*)", "Bash(terraform apply -auto-approve:*)"}, s.Accounts["/home/dana/.claude"].Permissions.Deny)
+	assert.Empty(t, s.Accounts["/home/dana/.codex"].Permissions.Deny)
+}

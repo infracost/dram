@@ -1,0 +1,20 @@
+{
+  "items": [
+    {
+      "same_as": "",
+      "kind": "hook",
+      "title": "Format Terraform on a PostToolUse hook",
+      "unit": "repeat formatting runs",
+      "problem": "terraform fmt is run by hand after an edit, and then run again when the next edit undoes the spacing.",
+      "change": "Add a PostToolUse hook that runs terraform fmt on the file that was just edited.",
+      "existing": "hooks/terraform-fmt",
+      "effect": "removes-turns",
+      "from_model": "",
+      "to_model": "",
+      "citations": ["S1:p2", "S2:p2"],
+      "signal": {"type": "redo", "value": "terraform fmt", "project": ""},
+      "share": 0,
+      "forks": ""
+    }
+  ]
+}

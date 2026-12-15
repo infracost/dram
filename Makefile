@@ -1,0 +1,59 @@
+default: help
+
+.PHONY: help
+help: ## Show this help.
+	@fgrep -h "##" $(MAKEFILE_LIST)  | fgrep -v fgrep | sed -e 's/:.*##/:##/' | awk -F':##' '{printf "%-12s %s\n",$$1, $$2}'
+
+.PHONY: build
+build: ## Build the dram executable, its version the commit it was built from
+	go build -ldflags "-X github.com/infracost/dram/version.Version=$$(git describe --tags --always --dirty 2>/dev/null || echo dev)" -o bin/dram ./cmd/dram
+
+.PHONY: dram
+dram: build ## Alias for build
+
+.PHONY: test
+test: ## Run tests
+	go test ./...
+
+.PHONY: plugin-test
+plugin-test: ## Run the Claude Code plugin's tests (needs the claude CLI)
+	claude plugin test plugin
+
+.PHONY: stage
+stage: build ## Lay out dist/dram as an organization installs it: the plugin with its executable, and the marketplace
+	rm -rf dist/dram
+	sh scripts/stage_release.sh bin/dram dist/dram
+
+.PHONY: lint-install
+lint-install: ## Install golangci-lint
+	go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
+
+.PHONY: lint
+lint: lint-install ## Run linting operations
+	golangci-lint run ./...
+
+.PHONY: fmt
+fmt: ## Format the code
+	@gofmt -l . | while read -r f; do \
+	echo "The following files are not formatted correctly:"; \
+	gofmt -l .; \
+	exit 1; \
+	done
+
+.PHONY: benchmark
+benchmark: ## Run the benchmarks.
+	go test -run=^$$ -bench=. -benchmem ./...
+
+.PHONY: spelling
+spelling: ## Run spelling checks
+	codespell . --quiet-level=2 --skip="vendor,.codespell,.git,*.json,go.sum,go.mod" -L cancelled --check-hidden --builtin en-GB_to_en-US
+
+.PHONY: install
+install: build ## Install the binary to $GOPATH/bin
+	@if [ -z "$$GOPATH" ]; then \
+	echo "Error: GOPATH is not set. Please set GOPATH to the Go workspace directory."; \
+	exit 1; \
+	fi
+	rm ${GOPATH}/bin/dram || true
+	cp bin/dram ${GOPATH}/bin/dram
+

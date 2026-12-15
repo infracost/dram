@@ -1,0 +1,7 @@
+{"timestamp":"2026-09-12T12:00:00Z","type":"session_meta","payload":{"id":"cccccccc-3333-4333-8333-000000000003","timestamp":"2026-09-12T12:00:00Z","cwd":"{{REPO_B}}","originator":"codex_cli_rs","cli_version":"0.99.0","source":"cli","model_provider":"openai"}}
+{"timestamp": broken
+{"timestamp":"2026-09-12T12:00:01Z","type":"turn_context","payload":{"turn_id":"t1","cwd":"{{REPO_B}}","model":"gpt-5.6-sol"}}
+
+{"timestamp":"2026-09-12T12:00:02Z","type":"response_item","payload":{"type":"message","id":"m2026-09-12T12:00:02Z","role":"user","content":[{"type":"input_text","text":"Explain what the uploader does."}]}}
+{"timestamp":"2026-09-12T12:00:20Z","type":"response_item","payload":{"type":"message","id":"m2026-09-12T12:00:20Z","role":"assistant","content":[{"type":"output_text","text":"It streams files to storage in chunks."}]}}
+{"timestamp":"2026-09-12T12:00:25Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":700,"cached_input_tokens":0,"output_tokens":60,"reasoning_output_tokens":0,"total_tokens":760},"last_token_usage":{"input_tokens":700,"cached_input_tokens":0,"output_tokens":60,"reasoning_output_tokens":0,"total_tokens":760},"model_context_window":400000}}}

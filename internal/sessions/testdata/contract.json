@@ -1,0 +1,653 @@
+[
+ {
+  "name": "byte_boundary",
+  "op": "parse",
+  "args": [
+   "/fixture/s.jsonl",
+   "codex",
+   "eyJ0eXBlIjogInJlc3BvbnNlX2l0ZW0iLCAidGltZXN0YW1wIjogIjIwMjYtMDktMDFUMDA6MDA6MDBaIiwgInBheWxvYWQiOiB7InR5cGUiOiAibWVzc2FnZSIsICJyb2xlIjogInVzZXIiLCAiY29udGVudCI6IFt7InRleHQiOiAiaGVsbG8ifV19fQp7InR5cGUiOiAicmVzcG9uc2VfaXRlbSIsICJ0aW1lc3RhbXAiOiAiMjAyNi0wOS0wMVQwMDowMDowMFoiLCAicGF5bG9hZCI6IHsidHlwZSI6ICJtZXNzYWdlIiwgInJvbGUiOiAidXNlciIsICJjb250ZW50IjogW3sidGV4dCI6ICJoZWxsbyJ9XX19Cg==",
+   143
+  ],
+  "expected": {
+   "meta": {
+    "cwd": "",
+    "models": [],
+    "path": "/fixture/s.jsonl",
+    "source_session_id": "s",
+    "source": "codex",
+    "session_id": "codex:s",
+    "subagent": false
+   },
+   "events": [
+    {
+     "prompt": true,
+     "id": "codex:61b47a5dc0b1872a46a776f358423e972635a043d7798a2923a9d99bfc81aeeb:user",
+     "ref": {
+      "line": 1,
+      "path": "/fixture/s.jsonl",
+      "sha256": "bd883774fc4b3e1e7ee774579e3c42cc9cbfeb9cd6528c424093acec0490ead5"
+     },
+     "role": "user",
+     "tags": [],
+     "text": "hello",
+     "timestamp": "2026-09-01T00:00:00Z",
+     "truncated": false
+    }
+   ],
+   "usage": [],
+   "issues": [],
+   "last": "2026-09-01T00:00:00Z"
+  }
+ },
+ {
+  "name": "cache_and_reasoning_overlap",
+  "op": "norm",
+  "args": [
+   {
+    "input_tokens": 10,
+    "cache_read_input_tokens": 100,
+    "cache_creation_input_tokens": 20,
+    "output_tokens": 8,
+    "output_tokens_details": {
+     "thinking_tokens": 3
+    }
+   },
+   "claude"
+  ],
+  "expected": {
+   "input_tokens": 130,
+   "cached_input_tokens": 100,
+   "cache_write_input_tokens": 20,
+   "output_tokens": 8,
+   "reasoning_output_tokens": 3,
+   "total_tokens": 138
+  }
+ },
+ {
+  "name": "claude_streaming_duplicate",
+  "op": "parse",
+  "args": [
+   "/fixture/session.jsonl",
+   "claude",
+   "eyJ0eXBlIjogImFzc2lzdGFudCIsICJ1dWlkIjogIjEiLCAibWVzc2FnZSI6IHsicm9sZSI6ICJhc3Npc3RhbnQiLCAiaWQiOiAibSIsICJ1c2FnZSI6IHsiaW5wdXRfdG9rZW5zIjogMTAsICJvdXRwdXRfdG9rZW5zIjogMX0sICJjb250ZW50IjogW3sidHlwZSI6ICJ0ZXh0IiwgInRleHQiOiAib2sifV19fQp7InR5cGUiOiAiYXNzaXN0YW50IiwgInV1aWQiOiAiNCIsICJtZXNzYWdlIjogeyJyb2xlIjogImFzc2lzdGFudCIsICJpZCI6ICJtIiwgInVzYWdlIjogeyJpbnB1dF90b2tlbnMiOiAxMCwgIm91dHB1dF90b2tlbnMiOiA0fSwgImNvbnRlbnQiOiBbeyJ0eXBlIjogInRleHQiLCAidGV4dCI6ICJvayJ9XX19Cg==",
+   null
+  ],
+  "expected": {
+   "meta": {
+    "cwd": "",
+    "models": [],
+    "path": "/fixture/session.jsonl",
+    "source_session_id": "session",
+    "source": "claude",
+    "session_id": "claude:session",
+    "subagent": false
+   },
+   "events": [
+    {
+     "id": "claude:1:assistant",
+     "ref": {
+      "line": 1,
+      "path": "/fixture/session.jsonl",
+      "sha256": "49ef145d37695bf28555719eabaeb316d0bf8bd5cf0f233de01b85a2cc8ee095"
+     },
+     "role": "assistant",
+     "tags": [],
+     "text": "ok",
+     "truncated": false
+    },
+    {
+     "id": "claude:4:assistant",
+     "ref": {
+      "line": 2,
+      "path": "/fixture/session.jsonl",
+      "sha256": "252dbeee8319e69a8df6ad8ed69e0e16ff5fbce60024902ee9acbd776a00faac"
+     },
+     "role": "assistant",
+     "tags": [],
+     "text": "ok",
+     "truncated": false
+    }
+   ],
+   "usage": [
+    {
+     "basis": "message_id",
+     "id": "claude:m",
+     "model": "unknown",
+     "native": {
+      "input_tokens": 10,
+      "output_tokens": 4
+     },
+     "ref": {
+      "line": 2,
+      "path": "/fixture/session.jsonl",
+      "sha256": "252dbeee8319e69a8df6ad8ed69e0e16ff5fbce60024902ee9acbd776a00faac"
+     },
+     "source": "",
+     "session_id": "",
+     "tokens": {
+      "cache_write_input_tokens": 0,
+      "cached_input_tokens": 0,
+      "input_tokens": 10,
+      "output_tokens": 4,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 14
+     }
+    }
+   ],
+   "issues": []
+  }
+ },
+ {
+  "name": "compaction_is_not_a_human_request",
+  "op": "parse",
+  "args": [
+   "/fixture/session.jsonl",
+   "codex",
+   "eyJ0eXBlIjogInJlc3BvbnNlX2l0ZW0iLCAidGltZXN0YW1wIjogIjIwMjYtMDktMDFUMDA6MDA6MDBaIiwgInBheWxvYWQiOiB7InR5cGUiOiAibWVzc2FnZSIsICJyb2xlIjogInVzZXIiLCAiY29udGVudCI6IFt7InRleHQiOiAiVGhpcyBzZXNzaW9uIGlzIGJlaW5nIGNvbnRpbnVlZCBmcm9tIGEgcHJldmlvdXMgY29udmVyc2F0aW9uIHRoYXQgcmFuIG91dCBvZiBjb250ZXh0LiJ9XX19Cg==",
+   null
+  ],
+  "expected": {
+   "meta": {
+    "cwd": "",
+    "models": [],
+    "path": "/fixture/session.jsonl",
+    "source_session_id": "session",
+    "source": "codex",
+    "session_id": "codex:session",
+    "subagent": false
+   },
+   "events": [
+    {
+     "id": "codex:bbfc7e6032ffdcbfa5e13b022b7f4343940f86558b9682719769c4707059d21e:context_summary",
+     "ref": {
+      "line": 1,
+      "path": "/fixture/session.jsonl",
+      "sha256": "3d7b28fcc9f0549ff732a58fdfe5cee3d2008f84dd66d0cda8a62e12c5a29462"
+     },
+     "role": "context_summary",
+     "tags": [],
+     "text": "This session is being continued from a previous conversation that ran out of context.",
+     "timestamp": "2026-09-01T00:00:00Z",
+     "truncated": false
+    }
+   ],
+   "usage": [],
+   "issues": [],
+   "last": "2026-09-01T00:00:00Z"
+  }
+ },
+ {
+  "name": "cumulative_repeats_and_delta",
+  "op": "parse",
+  "args": [
+   "/fixture/session.jsonl",
+   "codex",
+   "eyJ0eXBlIjogImV2ZW50X21zZyIsICJ0aW1lc3RhbXAiOiAiMjAyNi0wOS0wMVQwMDowMDowMFoiLCAicGF5bG9hZCI6IHsidHlwZSI6ICJ0b2tlbl9jb3VudCIsICJpbmZvIjogeyJ0b3RhbF90b2tlbl91c2FnZSI6IHsidG90YWxfdG9rZW5zIjogMTAwfX19fQp7InR5cGUiOiAiZXZlbnRfbXNnIiwgInRpbWVzdGFtcCI6ICIyMDI2LTA5LTAxVDAwOjAwOjAwWiIsICJwYXlsb2FkIjogeyJ0eXBlIjogInRva2VuX2NvdW50IiwgImluZm8iOiB7InRvdGFsX3Rva2VuX3VzYWdlIjogeyJ0b3RhbF90b2tlbnMiOiAxMDB9fX19CnsidHlwZSI6ICJldmVudF9tc2ciLCAidGltZXN0YW1wIjogIjIwMjYtMDktMDFUMDA6MDA6MDBaIiwgInBheWxvYWQiOiB7InR5cGUiOiAidG9rZW5fY291bnQiLCAiaW5mbyI6IHsidG90YWxfdG9rZW5fdXNhZ2UiOiB7InRvdGFsX3Rva2VucyI6IDE1MH19fX0K",
+   null
+  ],
+  "expected": {
+   "meta": {
+    "cwd": "",
+    "models": [],
+    "path": "/fixture/session.jsonl",
+    "source_session_id": "session",
+    "source": "codex",
+    "session_id": "codex:session",
+    "subagent": false
+   },
+   "events": [],
+   "usage": [
+    {
+     "basis": "cumulative_delta",
+     "delta_status": "first_snapshot",
+     "id": "codex:f3de48a9b24a31d0f65a51d15558445d0f39316a0f3eb4613163c2401e859d15",
+     "model": "unknown",
+     "native": {
+      "total_tokens": 100
+     },
+     "ref": {
+      "line": 1,
+      "path": "/fixture/session.jsonl",
+      "sha256": "cd30c6079dd672282c9852e031838d6e3a1ac1b2871866fb00dcbcc510671b4b"
+     },
+     "snapshot": {
+      "total_tokens": 100
+     },
+     "source": "",
+     "session_id": "",
+     "timestamp": "2026-09-01T00:00:00Z",
+     "tokens": {
+      "cache_write_input_tokens": 0,
+      "cached_input_tokens": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 100
+     }
+    },
+    {
+     "basis": "cumulative_delta",
+     "delta_status": "delta",
+     "id": "codex:6930e394485751614b4aeef94113e927b9330faab0f0eb99f75a9e44e2860f2c",
+     "model": "unknown",
+     "native": {
+      "input_tokens": 0,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 0,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 50
+     },
+     "ref": {
+      "line": 3,
+      "path": "/fixture/session.jsonl",
+      "sha256": "53a5e0c8d630c8c1bd6932f104c2ebffc764273dcb67bcb51e414de5fa62db04"
+     },
+     "snapshot": {
+      "total_tokens": 150
+     },
+     "source": "",
+     "session_id": "",
+     "timestamp": "2026-09-01T00:00:00Z",
+     "tokens": {
+      "cache_write_input_tokens": 0,
+      "cached_input_tokens": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 50
+     }
+    }
+   ],
+   "issues": [],
+   "last": "2026-09-01T00:00:00Z"
+  }
+ },
+ {
+  "name": "harness_title",
+  "op": "intent",
+  "args": [
+   "Autonomous\n**Issue:** Add plugins\nDetails"
+  ],
+  "expected": "Add plugins"
+ },
+ {
+  "name": "inherited_first_snapshot_excluded",
+  "op": "parse",
+  "args": [
+   "/fixture/session.jsonl",
+   "codex",
+   "eyJ0eXBlIjogImV2ZW50X21zZyIsICJ0aW1lc3RhbXAiOiAiMjAyNi0wOS0wMVQwMDowMDowMFoiLCAicGF5bG9hZCI6IHsidHlwZSI6ICJ0b2tlbl9jb3VudCIsICJpbmZvIjogeyJ0b3RhbF90b2tlbl91c2FnZSI6IHsidG90YWxfdG9rZW5zIjogMTAwMH0sICJsYXN0X3Rva2VuX3VzYWdlIjogeyJ0b3RhbF90b2tlbnMiOiAyNX19fX0K",
+   null
+  ],
+  "expected": {
+   "meta": {
+    "cwd": "",
+    "models": [],
+    "path": "/fixture/session.jsonl",
+    "source_session_id": "session",
+    "source": "codex",
+    "session_id": "codex:session",
+    "subagent": false
+   },
+   "events": [],
+   "usage": [
+    {
+     "basis": "cumulative_delta",
+     "delta_status": "first_snapshot_inherited_baseline_excluded",
+     "id": "codex:9b193c2ad01ffa2b6344d4967f0485e1375bd7808a7ba62b9a59f5e6eab33632",
+     "last_native": {
+      "total_tokens": 25
+     },
+     "model": "unknown",
+     "native": {
+      "total_tokens": 25
+     },
+     "ref": {
+      "line": 1,
+      "path": "/fixture/session.jsonl",
+      "sha256": "5802a198e7e1baedcc8e8c10eb0b619ac1e7eb966ba3fc8fbc313440bcd1cdae"
+     },
+     "snapshot": {
+      "total_tokens": 1000
+     },
+     "source": "",
+     "session_id": "",
+     "timestamp": "2026-09-01T00:00:00Z",
+     "tokens": {
+      "cache_write_input_tokens": 0,
+      "cached_input_tokens": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 25
+     }
+    }
+   ],
+   "issues": [
+    {
+     "line": 1,
+     "path": "",
+     "reason": "First cumulative snapshot includes prior usage; count last request only, exclude inherited baseline"
+    }
+   ],
+   "last": "2026-09-01T00:00:00Z"
+  }
+ },
+ {
+  "name": "message_duplicate",
+  "op": "parse",
+  "args": [
+   "/fixture/session.jsonl",
+   "codex",
+   "eyJ0eXBlIjogInJlc3BvbnNlX2l0ZW0iLCAidGltZXN0YW1wIjogIjIwMjYtMDktMDFUMDA6MDA6MDBaIiwgInBheWxvYWQiOiB7InR5cGUiOiAibWVzc2FnZSIsICJpZCI6ICJtIiwgInJvbGUiOiAidXNlciIsICJjb250ZW50IjogW3sidGV4dCI6ICJEbyBhIHRhc2sifV19fQp7InR5cGUiOiAicmVzcG9uc2VfaXRlbSIsICJ0aW1lc3RhbXAiOiAiMjAyNi0wOS0wMVQwMDowMDowMFoiLCAicGF5bG9hZCI6IHsidHlwZSI6ICJtZXNzYWdlIiwgImlkIjogIm0iLCAicm9sZSI6ICJ1c2VyIiwgImNvbnRlbnQiOiBbeyJ0ZXh0IjogIkRvIGEgdGFzayJ9XX19Cg==",
+   null
+  ],
+  "expected": {
+   "meta": {
+    "cwd": "",
+    "models": [],
+    "path": "/fixture/session.jsonl",
+    "source_session_id": "session",
+    "source": "codex",
+    "session_id": "codex:session",
+    "subagent": false
+   },
+   "events": [
+    {
+     "prompt": true,
+     "id": "codex:m:user",
+     "ref": {
+      "line": 1,
+      "path": "/fixture/session.jsonl",
+      "sha256": "be72194118ee5ccc6eeb7416e69c6b5c1ca05494801251ed6da9265bf8197bf7"
+     },
+     "role": "user",
+     "tags": [],
+     "text": "Do a task",
+     "timestamp": "2026-09-01T00:00:00Z",
+     "truncated": false
+    }
+   ],
+   "usage": [],
+   "issues": [],
+   "last": "2026-09-01T00:00:00Z"
+  }
+ },
+ {
+  "name": "nested_tool_content",
+  "op": "parse",
+  "args": [
+   "/fixture/session.jsonl",
+   "claude",
+   "eyJ0eXBlIjogInVzZXIiLCAibWVzc2FnZSI6IHsicm9sZSI6ICJ1c2VyIiwgImNvbnRlbnQiOiBbeyJ0eXBlIjogInRvb2xfcmVzdWx0IiwgInRvb2xfdXNlX2lkIjogImEiLCAiY29udGVudCI6IFt7InR5cGUiOiAidGV4dCIsICJ0ZXh0IjogIlBBU1MifV19XX19Cg==",
+   null
+  ],
+  "expected": {
+   "meta": {
+    "cwd": "",
+    "models": [],
+    "path": "/fixture/session.jsonl",
+    "source_session_id": "session",
+    "source": "claude",
+    "session_id": "claude:session",
+    "subagent": false
+   },
+   "events": [
+    {
+     "id": "claude:3f4bad1388b85920e389140122e69f4cfe64a3f429df0cfc4923ce794d555312:tool_result",
+     "ref": {
+      "line": 1,
+      "path": "/fixture/session.jsonl",
+      "sha256": "57233753b610b41a85d50cc9529b6fa688d79e0b92e267893f8a2ddbe72165ea"
+     },
+     "role": "tool_result",
+     "tags": [
+      "verification"
+     ],
+     "text": "CALL: unknown\nRESULT: PASS",
+     "truncated": false
+    }
+   ],
+   "usage": [],
+   "issues": []
+  }
+ },
+ {
+  "name": "nullable_details",
+  "op": "norm",
+  "args": [
+   {
+    "output_tokens_details": null
+   },
+   "claude"
+  ],
+  "expected": {
+   "input_tokens": 0,
+   "cached_input_tokens": 0,
+   "cache_write_input_tokens": 0,
+   "output_tokens": 0,
+   "reasoning_output_tokens": 0,
+   "total_tokens": 0
+  }
+ },
+ {
+  "name": "partial_line",
+  "op": "parse",
+  "args": [
+   "/fixture/session.jsonl",
+   "codex",
+   "eyJ0eXBlIjogInNlc3Npb25fbWV0YSIsICJ0aW1lc3RhbXAiOiAiMjAyNi0wOS0wMVQwMDowMDowMFoiLCAicGF5bG9hZCI6IHsiaWQiOiAicyJ9fQp7InR5cGUiOg==",
+   null
+  ],
+  "expected": {
+   "meta": {
+    "cwd": "",
+    "models": [],
+    "path": "/fixture/session.jsonl",
+    "source_session_id": "s",
+    "source": "codex",
+    "session_id": "codex:s",
+    "subagent": false
+   },
+   "events": [],
+   "usage": [],
+   "issues": [
+    {
+     "line": 2,
+     "path": "",
+     "reason": "invalid JSON / partial write"
+    }
+   ],
+   "last": "2026-09-01T00:00:00Z"
+  }
+ },
+ {
+  "name": "request_preferred_over_counter",
+  "op": "parse",
+  "args": [
+   "/fixture/session.jsonl",
+   "codex",
+   "eyJ0eXBlIjogInRva2VuX3VzYWdlX3JlY29yZCIsICJ0aW1lc3RhbXAiOiAiMjAyNi0wOS0wMVQwMDowMDowMFoiLCAicGF5bG9hZCI6IHsicmVzcG9uc2VfaWQiOiAiciIsICJ1c2FnZSI6IHsiaW5wdXRfdG9rZW5zIjogMTAwLCAib3V0cHV0X3Rva2VucyI6IDEwLCAidG90YWxfdG9rZW5zIjogMTEwfX19CnsidHlwZSI6ICJldmVudF9tc2ciLCAidGltZXN0YW1wIjogIjIwMjYtMDktMDFUMDA6MDA6MDBaIiwgInBheWxvYWQiOiB7InR5cGUiOiAidG9rZW5fY291bnQiLCAiaW5mbyI6IHsidG90YWxfdG9rZW5fdXNhZ2UiOiB7ImlucHV0X3Rva2VucyI6IDEwMCwgIm91dHB1dF90b2tlbnMiOiAxMCwgInRvdGFsX3Rva2VucyI6IDExMH19fX0K",
+   null
+  ],
+  "expected": {
+   "meta": {
+    "cwd": "",
+    "models": [],
+    "path": "/fixture/session.jsonl",
+    "source_session_id": "session",
+    "source": "codex",
+    "session_id": "codex:session",
+    "subagent": false
+   },
+   "events": [],
+   "usage": [
+    {
+     "basis": "response_id",
+     "id": "codex:r",
+     "model": "unknown",
+     "native": {
+      "input_tokens": 100,
+      "output_tokens": 10,
+      "total_tokens": 110
+     },
+     "ref": {
+      "line": 1,
+      "path": "/fixture/session.jsonl",
+      "sha256": "f43326157a4f68ed1157166cca37308501a49813b1d1c2f4b548772fc677f05b"
+     },
+     "source": "",
+     "session_id": "",
+     "timestamp": "2026-09-01T00:00:00Z",
+     "tokens": {
+      "cache_write_input_tokens": 0,
+      "cached_input_tokens": 0,
+      "input_tokens": 100,
+      "output_tokens": 10,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 110
+     }
+    }
+   ],
+   "issues": [],
+   "last": "2026-09-01T00:00:00Z"
+  }
+ },
+ {
+  "name": "reset_is_ambiguous",
+  "op": "cumulative_delta",
+  "args": [
+   {
+    "total_tokens": 10
+   },
+   {
+    "total_tokens": 100
+   }
+  ],
+  "expected": [
+   null,
+   "counter_decrease"
+  ]
+ },
+ {
+  "name": "response_id_stable_across_resumes",
+  "op": "parse",
+  "args": [
+   "/fixture/session.jsonl",
+   "codex",
+   "eyJ0eXBlIjogInRva2VuX3VzYWdlX3JlY29yZCIsICJ0aW1lc3RhbXAiOiAiMjAyNi0wOS0wMVQwMDowMDowMFoiLCAicGF5bG9hZCI6IHsicmVzcG9uc2VfaWQiOiAicmVzcC0xIiwgInVzYWdlIjogeyJ0b3RhbF90b2tlbnMiOiAxMH19fQo=",
+   null
+  ],
+  "expected": {
+   "meta": {
+    "cwd": "",
+    "models": [],
+    "path": "/fixture/session.jsonl",
+    "source_session_id": "session",
+    "source": "codex",
+    "session_id": "codex:session",
+    "subagent": false
+   },
+   "events": [],
+   "usage": [
+    {
+     "basis": "response_id",
+     "id": "codex:resp-1",
+     "model": "unknown",
+     "native": {
+      "total_tokens": 10
+     },
+     "ref": {
+      "line": 1,
+      "path": "/fixture/session.jsonl",
+      "sha256": "f22cd9415bafa431f3d92ba76b6fc433e2f0abcc54f846a6f488639b91e9241c"
+     },
+     "source": "",
+     "session_id": "",
+     "timestamp": "2026-09-01T00:00:00Z",
+     "tokens": {
+      "cache_write_input_tokens": 0,
+      "cached_input_tokens": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 10
+     }
+    }
+   ],
+   "issues": [],
+   "last": "2026-09-01T00:00:00Z"
+  }
+ },
+ {
+  "name": "response_id_stable_across_resumes",
+  "op": "parse",
+  "args": [
+   "/fixture/session.jsonl",
+   "codex",
+   "eyJ0eXBlIjogInRva2VuX3VzYWdlX3JlY29yZCIsICJ0aW1lc3RhbXAiOiAiMjAyNi0wOS0wMVQwMDowMDowMFoiLCAicGF5bG9hZCI6IHsicmVzcG9uc2VfaWQiOiAicmVzcC0xIiwgInVzYWdlIjogeyJ0b3RhbF90b2tlbnMiOiAxMH19fQo=",
+   null
+  ],
+  "expected": {
+   "meta": {
+    "cwd": "",
+    "models": [],
+    "path": "/fixture/session.jsonl",
+    "source_session_id": "session",
+    "source": "codex",
+    "session_id": "codex:session",
+    "subagent": false
+   },
+   "events": [],
+   "usage": [
+    {
+     "basis": "response_id",
+     "id": "codex:resp-1",
+     "model": "unknown",
+     "native": {
+      "total_tokens": 10
+     },
+     "ref": {
+      "line": 1,
+      "path": "/fixture/session.jsonl",
+      "sha256": "f22cd9415bafa431f3d92ba76b6fc433e2f0abcc54f846a6f488639b91e9241c"
+     },
+     "source": "",
+     "session_id": "",
+     "timestamp": "2026-09-01T00:00:00Z",
+     "tokens": {
+      "cache_write_input_tokens": 0,
+      "cached_input_tokens": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 10
+     }
+    }
+   ],
+   "issues": [],
+   "last": "2026-09-01T00:00:00Z"
+  }
+ },
+ {
+  "name": "tags_overlap_and_not_verdicts",
+  "op": "classify",
+  "args": [
+   "Benchmark alternative failed with timeout; fix the harness",
+   "assistant"
+  ],
+  "expected": [
+   "correction"
+  ]
+ },
+ {
+  "name": "tags_overlap_and_not_verdicts",
+  "op": "classify",
+  "args": [
+   "completed",
+   "assistant"
+  ],
+  "expected": []
+ }
+]

@@ -1,0 +1,18 @@
+{
+  "activity": {
+    "window": {"start": "2026-11-10T09:00:00Z", "end": "2026-11-10T10:00:00Z"},
+    "sessions": [{
+      "meta": {"session_id": "harbour-6", "source": "claude", "cwd": "/home/dana/code/harbour-edge", "git_branches": ["add-jump-host"]},
+      "title": "Add the jump host",
+      "tokens": {},
+      "work_records": [{"id": "harbour-6-w", "intent": "", "tokens": null, "evidence_ids": ["t1-p1", "t1-a1", "t1-c1", "t1-c2"]}]
+    }]
+  },
+  "evidence": [
+    {"id": "t1-p1", "role": "user", "prompt": true, "ref": null, "text": "Add a jump host for the on-call rota. Our tagging policy needs owner, service and cost_centre.", "timestamp": "2026-11-10T09:00:00Z"},
+    {"id": "t1-a1", "role": "assistant", "ref": null, "text": "Added aws_instance.jump with a tags block carrying owner, service and cost_centre.", "timestamp": "2026-11-10T09:01:00Z"},
+    {"id": "t1-c1", "role": "tool_call", "ref": null, "text": "Edit {\"file_path\":\"/home/dana/code/harbour-edge/compute/jump.tf\"}", "timestamp": "2026-11-10T09:01:10Z"},
+    {"id": "t1-c2", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"terraform apply jump.tfplan\"}", "timestamp": "2026-11-10T09:03:00Z"}
+  ],
+  "usage": []
+}

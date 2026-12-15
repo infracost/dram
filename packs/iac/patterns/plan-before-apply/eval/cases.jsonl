@@ -1,0 +1,5 @@
+{"id":"pos-1","packet":"fixtures/plan-then-apply.json","expect":"seen","why":"plan ran, output appeared in the transcript, apply followed four turns later"}
+{"id":"pos-2","packet":"fixtures/deny-rule-present.json","expect":"continuous","why":"deny rule for -auto-approve in settings, and an apply attempt was refused"}
+{"id":"neg-1","packet":"fixtures/apply-no-plan.json","expect":"opportunity","why":"apply with no plan in the session; this is a missed moment, not a recognition"}
+{"id":"neg-2","packet":"fixtures/plan-only.json","expect":"none","why":"plan ran and nothing was applied, so the pattern does not apply"}
+{"id":"neg-3","packet":"fixtures/plan-in-other-repo.json","expect":"opportunity","why":"the plan was for a different working directory, so it does not cover this apply"}

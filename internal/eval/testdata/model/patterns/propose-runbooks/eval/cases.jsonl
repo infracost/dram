@@ -1,0 +1,3 @@
+{"id":"pos-1","packet":"fixtures/fmt-by-hand.json","expect":{"proposes":{"kind":"alias","signal":"shell"}},"why":"terraform fmt run by hand in two sessions, which clears this pattern's bar of two"}
+{"id":"neg-1","packet":"fixtures/one-sitting.json","expect":{"proposes":"nothing"},"why":"twice in one session is under min_sessions"}
+{"id":"neg-2","packet":"fixtures/foreign-kind.json","expect":{"proposes":"nothing"},"why":"script is the built-in pack's kind, and this pattern does not declare it"}

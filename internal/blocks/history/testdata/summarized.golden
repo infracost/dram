@@ -1,0 +1,25 @@
+# Account claude, 2026-10-02 to 2026-10-31
+
+# Totals for the sessions and jobs below
+- Spend by model: claude-opus-5-5 $8 (60 calls)
+- Spend by project: cli-ai $8 (60 calls)
+- Spend by request size in input tokens: under 100k $8 (60 calls)
+- Costliest sessions: S1 $8 peak 1k
+
+# How the sessions went, counted from their structure
+- 1 attended sessions, 30 prompts; 0 prompts compacted the context; 0 sessions used /clear
+- Longest sessions by prompts: S1 30
+- Shell calls that changed directory and then ran more in the same call: 0; that ran an inline script (python -, node -e, bash -c): 0
+- Tool calls that failed: 0; that the person declined: 0
+
+## S1 | project cli-ai | 2026-10-03 09:03 | 30 prompts | $8 | models claude-opus-5-5 | peak context 1k
+- p1-p27: 27 prompts, waited 54m, $6
+- p28 10:24 wait 2m0s $0.38 ctx 1k tools[] cmds[]
+  > task 28: and check what the handler in that package does and check what the handler in that package does and check what the handler in that package does and check what the handler in that package does
+  < Done with 28: and check what the handler in that package does and check what the handler in that package does and check what the handler in that package does and check what the handler in that package
+- p29 10:27 wait 2m0s $0.39 ctx 1k tools[] cmds[]
+  > task 29: and check what the handler in that package does and check what the handler in that package does and check what the handler in that package does and check what the handler in that package does
+  < Done with 29: and check what the handler in that package does and check what the handler in that package does and check what the handler in that package does and check what the handler in that package
+- p30 10:30 wait 2m0s $0.40 ctx 1k tools[] cmds[]
+  > task 30: and check what the handler in that package does and check what the handler in that package does and check what the handler in that package does and check what the handler in that package does
+  < Done with 30: and check what the handler in that package does and check what the handler in that package does and check what the handler in that package does and check what the handler in that package

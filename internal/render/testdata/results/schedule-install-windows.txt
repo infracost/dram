@@ -1,0 +1,18 @@
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                              │
+│  Background run on                                                                           │
+│                                                                                              │
+│  task_scheduler, every 1d                                                                    │
+│                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────╯
+  Executable  C:\x.exe
+  ! . is not on PATH; add it to run dram by name.
+  File  C:\state\service\task.xml
+  Task  \Infracost\Dram background run
+  Log  C:\state\service\service.log
+  Runs only while you are logged on, with your own agent logins.
+  Each run uses your saved settings and agent logins, keeps to the per-run limits, and pauses
+  an agent at its plan limit.
+  → Check it with dram schedule; remove it with dram schedule off.
+

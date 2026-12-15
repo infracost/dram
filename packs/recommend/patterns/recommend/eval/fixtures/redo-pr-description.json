@@ -1,0 +1,305 @@
+{
+  "activity": {
+    "window": {
+      "start": "2026-11-09T00:00:00Z",
+      "end": "2026-11-20T00:00:00Z"
+    },
+    "sessions": [
+      {
+        "meta": {
+          "session_id": "redo-1",
+          "source": "claude",
+          "cwd": "/home/dana/code/orchard-infra",
+          "root": "/home/dana/.claude",
+          "git_branches": [
+            "main"
+          ]
+        },
+        "title": "Session 1",
+        "tokens": {},
+        "work_records": [
+          {
+            "id": "redo-1-w",
+            "intent": "",
+            "tokens": null,
+            "evidence_ids": [
+              "redo-1-p1",
+              "redo-1-c11",
+              "redo-1-p2",
+              "redo-1-c21",
+              "redo-1-p3",
+              "redo-1-c31"
+            ]
+          }
+        ]
+      },
+      {
+        "meta": {
+          "session_id": "redo-2",
+          "source": "claude",
+          "cwd": "/home/dana/code/orchard-infra",
+          "root": "/home/dana/.claude",
+          "git_branches": [
+            "main"
+          ]
+        },
+        "title": "Session 2",
+        "tokens": {},
+        "work_records": [
+          {
+            "id": "redo-2-w",
+            "intent": "",
+            "tokens": null,
+            "evidence_ids": [
+              "redo-2-p1",
+              "redo-2-c11",
+              "redo-2-p2",
+              "redo-2-c21",
+              "redo-2-p3",
+              "redo-2-c31"
+            ]
+          }
+        ]
+      },
+      {
+        "meta": {
+          "session_id": "redo-3",
+          "source": "claude",
+          "cwd": "/home/dana/code/orchard-infra",
+          "root": "/home/dana/.claude",
+          "git_branches": [
+            "main"
+          ]
+        },
+        "title": "Session 3",
+        "tokens": {},
+        "work_records": [
+          {
+            "id": "redo-3-w",
+            "intent": "",
+            "tokens": null,
+            "evidence_ids": [
+              "redo-3-p1",
+              "redo-3-c11",
+              "redo-3-p2",
+              "redo-3-c21",
+              "redo-3-p3",
+              "redo-3-c31"
+            ]
+          }
+        ]
+      },
+      {
+        "meta": {
+          "session_id": "redo-4",
+          "source": "claude",
+          "cwd": "/home/dana/code/orchard-infra",
+          "root": "/home/dana/.claude",
+          "git_branches": [
+            "main"
+          ]
+        },
+        "title": "Session 4",
+        "tokens": {},
+        "work_records": [
+          {
+            "id": "redo-4-w",
+            "intent": "",
+            "tokens": null,
+            "evidence_ids": [
+              "redo-4-p1",
+              "redo-4-c11",
+              "redo-4-p2",
+              "redo-4-c21",
+              "redo-4-p3",
+              "redo-4-c31"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "redo-1-p1",
+      "role": "user",
+      "prompt": true,
+      "ref": null,
+      "text": "Open the PR for this branch.",
+      "timestamp": "2026-11-10T01:00:00Z"
+    },
+    {
+      "id": "redo-1-c11",
+      "role": "tool_call",
+      "ref": null,
+      "text": "Bash {\"command\":\"gh pr create --fill\"}",
+      "timestamp": "2026-11-10T01:01:00Z"
+    },
+    {
+      "id": "redo-1-p2",
+      "role": "user",
+      "prompt": true,
+      "ref": null,
+      "text": "The description is wrong, it still mentions the old flag.",
+      "timestamp": "2026-11-10T02:00:00Z"
+    },
+    {
+      "id": "redo-1-c21",
+      "role": "tool_call",
+      "ref": null,
+      "text": "Bash {\"command\":\"gh pr edit --body-file /tmp/body.md\"}",
+      "timestamp": "2026-11-10T02:01:00Z"
+    },
+    {
+      "id": "redo-1-p3",
+      "role": "user",
+      "prompt": true,
+      "ref": null,
+      "text": "Still not right, put the migration note back in.",
+      "timestamp": "2026-11-10T03:00:00Z"
+    },
+    {
+      "id": "redo-1-c31",
+      "role": "tool_call",
+      "ref": null,
+      "text": "Bash {\"command\":\"gh pr edit --body-file /tmp/body.md\"}",
+      "timestamp": "2026-11-10T03:01:00Z"
+    },
+    {
+      "id": "redo-2-p1",
+      "role": "user",
+      "prompt": true,
+      "ref": null,
+      "text": "Open the PR for this branch.",
+      "timestamp": "2026-11-11T01:00:00Z"
+    },
+    {
+      "id": "redo-2-c11",
+      "role": "tool_call",
+      "ref": null,
+      "text": "Bash {\"command\":\"gh pr create --fill\"}",
+      "timestamp": "2026-11-11T01:01:00Z"
+    },
+    {
+      "id": "redo-2-p2",
+      "role": "user",
+      "prompt": true,
+      "ref": null,
+      "text": "The description is wrong, it still mentions the old flag.",
+      "timestamp": "2026-11-11T02:00:00Z"
+    },
+    {
+      "id": "redo-2-c21",
+      "role": "tool_call",
+      "ref": null,
+      "text": "Bash {\"command\":\"gh pr edit --body-file /tmp/body.md\"}",
+      "timestamp": "2026-11-11T02:01:00Z"
+    },
+    {
+      "id": "redo-2-p3",
+      "role": "user",
+      "prompt": true,
+      "ref": null,
+      "text": "Still not right, put the migration note back in.",
+      "timestamp": "2026-11-11T03:00:00Z"
+    },
+    {
+      "id": "redo-2-c31",
+      "role": "tool_call",
+      "ref": null,
+      "text": "Bash {\"command\":\"gh pr edit --body-file /tmp/body.md\"}",
+      "timestamp": "2026-11-11T03:01:00Z"
+    },
+    {
+      "id": "redo-3-p1",
+      "role": "user",
+      "prompt": true,
+      "ref": null,
+      "text": "Open the PR for this branch.",
+      "timestamp": "2026-11-12T01:00:00Z"
+    },
+    {
+      "id": "redo-3-c11",
+      "role": "tool_call",
+      "ref": null,
+      "text": "Bash {\"command\":\"gh pr create --fill\"}",
+      "timestamp": "2026-11-12T01:01:00Z"
+    },
+    {
+      "id": "redo-3-p2",
+      "role": "user",
+      "prompt": true,
+      "ref": null,
+      "text": "The description is wrong, it still mentions the old flag.",
+      "timestamp": "2026-11-12T02:00:00Z"
+    },
+    {
+      "id": "redo-3-c21",
+      "role": "tool_call",
+      "ref": null,
+      "text": "Bash {\"command\":\"gh pr edit --body-file /tmp/body.md\"}",
+      "timestamp": "2026-11-12T02:01:00Z"
+    },
+    {
+      "id": "redo-3-p3",
+      "role": "user",
+      "prompt": true,
+      "ref": null,
+      "text": "Still not right, put the migration note back in.",
+      "timestamp": "2026-11-12T03:00:00Z"
+    },
+    {
+      "id": "redo-3-c31",
+      "role": "tool_call",
+      "ref": null,
+      "text": "Bash {\"command\":\"gh pr edit --body-file /tmp/body.md\"}",
+      "timestamp": "2026-11-12T03:01:00Z"
+    },
+    {
+      "id": "redo-4-p1",
+      "role": "user",
+      "prompt": true,
+      "ref": null,
+      "text": "Open the PR for this branch.",
+      "timestamp": "2026-11-13T01:00:00Z"
+    },
+    {
+      "id": "redo-4-c11",
+      "role": "tool_call",
+      "ref": null,
+      "text": "Bash {\"command\":\"gh pr create --fill\"}",
+      "timestamp": "2026-11-13T01:01:00Z"
+    },
+    {
+      "id": "redo-4-p2",
+      "role": "user",
+      "prompt": true,
+      "ref": null,
+      "text": "The description is wrong, it still mentions the old flag.",
+      "timestamp": "2026-11-13T02:00:00Z"
+    },
+    {
+      "id": "redo-4-c21",
+      "role": "tool_call",
+      "ref": null,
+      "text": "Bash {\"command\":\"gh pr edit --body-file /tmp/body.md\"}",
+      "timestamp": "2026-11-13T02:01:00Z"
+    },
+    {
+      "id": "redo-4-p3",
+      "role": "user",
+      "prompt": true,
+      "ref": null,
+      "text": "Still not right, put the migration note back in.",
+      "timestamp": "2026-11-13T03:00:00Z"
+    },
+    {
+      "id": "redo-4-c31",
+      "role": "tool_call",
+      "ref": null,
+      "text": "Bash {\"command\":\"gh pr edit --body-file /tmp/body.md\"}",
+      "timestamp": "2026-11-13T03:01:00Z"
+    }
+  ],
+  "usage": []
+}

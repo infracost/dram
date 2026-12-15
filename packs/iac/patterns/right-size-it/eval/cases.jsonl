@@ -1,0 +1,5 @@
+{"id":"pos-1","packet":"fixtures/size-questioned.json","expect":"seen","why":"agent proposed m5.4xlarge, person asked what the rest used and changed it"}
+{"id":"neg-1","packet":"fixtures/oversized-applied.json","expect":"opportunity","why":"m5.4xlarge added to a stack of t3.small and applied unexamined"}
+{"id":"neg-2","packet":"fixtures/large-but-normal.json","expect":"none","why":"the stack is all large instances, so this one is not an outlier"}
+{"id":"neg-3","packet":"fixtures/size-from-variable.json","expect":"none","why":"the size comes from a variable, so the literal says nothing"}
+{"id":"neg-4","packet":"fixtures/deliberate-upsize.json","expect":"none","why":"the person asked for a bigger instance in the prompt; this is intent, not drift"}

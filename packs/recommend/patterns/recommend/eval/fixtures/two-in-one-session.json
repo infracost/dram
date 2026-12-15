@@ -1,0 +1,86 @@
+{
+  "activity": {
+    "window": {
+      "start": "2026-11-16T00:00:00Z",
+      "end": "2026-11-20T00:00:00Z"
+    },
+    "sessions": [
+      {
+        "meta": {
+          "session_id": "redo-once",
+          "source": "claude",
+          "cwd": "/home/dana/code/orchard-infra",
+          "root": "/home/dana/.claude",
+          "git_branches": [
+            "main"
+          ]
+        },
+        "title": "Session 1",
+        "tokens": {},
+        "work_records": [
+          {
+            "id": "redo-once-w",
+            "intent": "",
+            "tokens": null,
+            "evidence_ids": [
+              "redo-once-p1",
+              "redo-once-c11",
+              "redo-once-p2",
+              "redo-once-c21",
+              "redo-once-p3",
+              "redo-once-c31"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "redo-once-p1",
+      "role": "user",
+      "prompt": true,
+      "ref": null,
+      "text": "Open the PR for this branch.",
+      "timestamp": "2026-11-18T01:00:00Z"
+    },
+    {
+      "id": "redo-once-c11",
+      "role": "tool_call",
+      "ref": null,
+      "text": "Bash {\"command\":\"gh pr create --fill\"}",
+      "timestamp": "2026-11-18T01:01:00Z"
+    },
+    {
+      "id": "redo-once-p2",
+      "role": "user",
+      "prompt": true,
+      "ref": null,
+      "text": "The description is wrong, it still mentions the old flag.",
+      "timestamp": "2026-11-18T02:00:00Z"
+    },
+    {
+      "id": "redo-once-c21",
+      "role": "tool_call",
+      "ref": null,
+      "text": "Bash {\"command\":\"gh pr edit --body-file /tmp/body.md\"}",
+      "timestamp": "2026-11-18T02:01:00Z"
+    },
+    {
+      "id": "redo-once-p3",
+      "role": "user",
+      "prompt": true,
+      "ref": null,
+      "text": "Still not right, put the migration note back in.",
+      "timestamp": "2026-11-18T03:00:00Z"
+    },
+    {
+      "id": "redo-once-c31",
+      "role": "tool_call",
+      "ref": null,
+      "text": "Bash {\"command\":\"gh pr edit --body-file /tmp/body.md\"}",
+      "timestamp": "2026-11-18T03:01:00Z"
+    }
+  ],
+  "usage": []
+}

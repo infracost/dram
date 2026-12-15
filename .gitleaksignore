@@ -1,0 +1,8 @@
+# Synthetic tokens that the redaction tests feed in.
+internal/sessions/redact_test.go:aws-access-token:30
+internal/sessions/redact_test.go:gcp-api-key:38
+internal/sessions/redact_test.go:gitlab-pat:39
+internal/sessions/redact_test.go:jwt:32
+internal/sessions/redact_test.go:npm-access-token:40
+internal/sessions/redact_test.go:private-key:33
+internal/sessions/redact_test.go:stripe-access-token:36

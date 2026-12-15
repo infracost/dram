@@ -1,0 +1,214 @@
+# Account claude, 2026-10-02 to 2026-10-31
+
+# Totals for the sessions and jobs below
+- Spend by model: claude-opus-5-5 $6 (62 calls)
+- Spend by project: cli-ai $6 (62 calls)
+- Spend by request size in input tokens: under 100k $6 (62 calls)
+- Skills by spend of the prompts that ran them (their own calls and subagents'):
+  - clear: 1 runs, 0 changed files, $0.10 claude-opus-5-5
+- Costliest sessions: S1 $6 peak 1k, S2 $0.20 peak 1k
+
+# How the sessions went, counted from their structure
+- 2 attended sessions, 62 prompts; 1 prompts compacted the context; 0 sessions used /clear
+- Longest sessions by prompts: S1 60, S2 2
+- Shell calls that changed directory and then ran more in the same call: 0; that ran an inline script (python -, node -e, bash -c): 0
+- Tool calls that failed: 0; that the person declined: 0
+- Prompts of 2 words or fewer: 59; most often: prompt 1 ×1, prompt 10 ×1, prompt 11 ×1, prompt 12 ×1, prompt 13 ×1, prompt 14 ×1, prompt 15 ×1, prompt 16 ×1
+
+## S1 | project cli-ai | 2026-10-03 09:00 | 60 prompts | $6 | models claude-opus-5-5 | 1 compactions | peak context 1k
+
+### S1 episode 1 | 09:00-09:39 | 20 prompts | $2 | peak context 1k
+- p1 09:00 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 1
+  < ok
+- p2 09:02 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 2
+  < ok
+- p3 09:04 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 3
+  < ok
+- p4 09:06 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 4
+  < ok
+- p5 09:08 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 5
+  < ok
+- p6 09:10 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 6
+  < ok
+- p7 09:12 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 7
+  < ok
+- p8 09:14 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 8
+  < ok
+- p9 09:16 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 9
+  < ok
+- p10 09:18 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 10
+  < ok
+- p11 09:20 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 11
+  < ok
+- p12 09:22 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 12
+  < ok
+- p13 09:24 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 13
+  < ok
+- p14 09:26 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 14
+  < ok
+- p15 09:28 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 15
+  < ok
+- p16 09:30 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 16
+  < ok
+- p17 09:32 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 17
+  < ok
+- p18 09:34 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 18
+  < ok
+- p19 09:36 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 19
+  < ok
+- p20 09:38 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 20
+  < ok
+
+### S1 episode 2 | 11:40-12:19 | 20 prompts | $2 | peak context 1k
+- p21 11:40 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 21
+  < ok
+- p22 11:42 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 22
+  < ok
+- p23 11:44 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 23
+  < ok
+- p24 11:46 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 24
+  < ok
+- p25 11:48 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 25
+  < ok
+- p26 11:50 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 26
+  < ok
+- p27 11:52 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 27
+  < ok
+- p28 11:54 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 28
+  < ok
+- p29 11:56 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 29
+  < ok
+- p30 11:58 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 30
+  < ok
+- p31 12:00 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 31
+  < ok
+- p32 12:02 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 32
+  < ok
+- p33 12:04 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 33
+  < ok
+- p34 12:06 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 34
+  < ok
+- p35 12:08 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 35
+  < ok
+- p36 12:10 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 36
+  < ok
+- p37 12:12 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 37
+  < ok
+- p38 12:14 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 38
+  < ok
+- p39 12:16 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 39
+  < ok
+- p40 12:18 wait 1m30s $0.10 ctx 1k [compaction] tools[] cmds[]
+  > prompt 40
+  < ok
+
+### S1 episode 3 | 12:20-12:37 | 9 prompts | $0.90 | peak context 1k
+- p41 12:20 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 41
+  < ok
+- p42 12:22 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 42
+  < ok
+- p43 12:24 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 43
+  < ok
+- p44 12:26 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 44
+  < ok
+- p45 12:28 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 45
+  < ok
+- p46 12:30 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 46
+  < ok
+- p47 12:32 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 47
+  < ok
+- p48 12:34 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 48
+  < ok
+- p49 12:36 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 49
+  < ok
+
+### S1 episode 4 | 12:38-12:59 | 11 prompts | $1 | peak context 1k
+- p50 12:38 wait 1m0s $0.10 ctx 1k [invokes clear] tools[] cmds[]
+  > <command-message>clear</command-message>
+  < ok
+- p51 12:40 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 51
+  < ok
+- p52 12:42 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 52
+  < ok
+- p53 12:44 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 53
+  < ok
+- p54 12:46 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 54
+  < ok
+- p55 12:48 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 55
+  < ok
+- p56 12:50 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 56
+  < ok
+- p57 12:52 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 57
+  < ok
+- p58 12:54 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 58
+  < ok
+- p59 12:56 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 59
+  < ok
+- p60 12:58 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > prompt 60
+  < ok
+
+## S2 | project cli-ai | 2026-10-04 09:00 | 2 prompts | $0.20 | models claude-opus-5-5 | peak context 1k
+- p1 09:00 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > before the break
+  < ok
+- p2 12:00 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > after the break
+  < ok

@@ -1,0 +1,23 @@
+# This pack does not redefine the core stages (seen, forming, established,
+# continuous). It adds milestones of its own, composed from the fixed building
+# blocks: first_seen, seen_again, step_up, since_enabled.
+#
+# No totals, no streaks, no ranking. A pack cannot add a grade or a score.
+milestones:
+  - id: first-gated-apply
+    name: First gated apply
+    block: first_seen
+    pattern: plan-before-apply
+
+  - id: priced-again
+    name: Priced a second change
+    block: seen_again
+    scope: different_day
+    pattern: price-before-apply
+
+  - id: check-runs-without-you
+    name: A check that runs without you
+    block: step_up
+    from: price-before-apply
+    to_stage: continuous
+    counting_from: since_enabled

@@ -1,0 +1,358 @@
+name: release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release (e.g. 0.1.0 or v0.1.0-preview.1)"
+        type: string
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.VERSION }}
+    steps:
+      - id: version
+        env:
+          RAW_VERSION: ${{ inputs.version }}
+        run: |
+          # The prod environment would refuse the publish jobs anyway, but only
+          # after the tag job had tagged a commit that isn't on main.
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Releases run on main, not $GITHUB_REF" >&2; exit 1
+          fi
+          VERSION="${RAW_VERSION#v}"
+          case "$VERSION" in
+            [0-9]*.[0-9]*.[0-9]*) ;;
+            *)
+              echo "version '$RAW_VERSION' must look like 1.2.3 or v1.2.3-preview.1" >&2
+              exit 1
+              ;;
+          esac
+          # As stage_release.sh checks: the version reaches -ldflags unquoted.
+          case "$VERSION" in
+            *[!0-9A-Za-z.+-]*)
+              echo "version '$RAW_VERSION' has characters a version can't have" >&2
+              exit 1
+              ;;
+          esac
+          echo "VERSION=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Check the Dram docs are live
+        run: |
+          docs_url=https://www.infracost.io/docs/dram/
+          if ! status="$(curl -fsS --max-time 30 -o /dev/null -w '%{http_code}' "$docs_url")" || [ "$status" != 200 ]; then
+            echo "::error::Dram docs must return HTTP 200 before release ($docs_url returned ${status:-no status})." >&2
+            exit 1
+          fi
+
+  tag:
+    runs-on: ubuntu-24.04
+    needs: version
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Create tag
+        env:
+          TAG: v${{ needs.version.outputs.version }}
+        run: |
+          EXISTING="$(git ls-remote --tags origin "refs/tags/${TAG}" "refs/tags/${TAG}^{}" | tail -n1 | cut -f1)"
+          if [ -n "$EXISTING" ]; then
+            if [ "$EXISTING" != "$GITHUB_SHA" ]; then
+              echo "tag $TAG already exists on $EXISTING, not $GITHUB_SHA" >&2
+              exit 1
+            fi
+            echo "tag $TAG already points at $GITHUB_SHA"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "$TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+
+  # The jobs that publish to the releases bucket run in the prod environment,
+  # which only allows main: the role they assume can overwrite every CLI and
+  # plugin release, not just dram's.
+  build-and-release:
+    runs-on: ${{ matrix.runner }}
+    needs: [version, tag]
+    environment: prod
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      matrix:
+        # Keep targets in step with scripts/build_downloads.py and promote-latest.
+        include:
+          - { goos: linux, goarch: amd64, runner: ubuntu-24.04 }
+          - { goos: linux, goarch: arm64, runner: ubuntu-24.04 }
+          - { goos: darwin, goarch: amd64, runner: macos-latest }
+          - { goos: darwin, goarch: arm64, runner: macos-latest }
+          - { goos: windows, goarch: amd64, runner: ubuntu-24.04 }
+          - { goos: windows, goarch: arm64, runner: ubuntu-24.04 }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Build
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          # macOS notifications need cgo; every other target is pure Go.
+          CGO_ENABLED: ${{ matrix.goos == 'darwin' && 1 || 0 }}
+          VERSION: v${{ needs.version.outputs.version }}
+        run: |
+          SUFFIX=""
+          if [ "$GOOS" = "windows" ]; then
+            SUFFIX=".exe"
+          fi
+          go build -trimpath \
+            -ldflags "-s -w -X github.com/infracost/dram/version.Version=${VERSION}" \
+            -o "bin/dram${SUFFIX}" ./cmd/dram
+
+      - name: Ad-hoc sign
+        if: matrix.goos == 'darwin'
+        run: |
+          codesign --force --sign - bin/dram
+          codesign --verify --verbose=2 bin/dram
+
+      - name: Package
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          VERSION: ${{ needs.version.outputs.version }}
+          COPYFILE_DISABLE: 1
+        run: |
+          ARCHIVE="dram-${GOOS}-${GOARCH}"
+          SUFFIX=""
+          if [ "$GOOS" = "windows" ]; then
+            SUFFIX=".exe"
+          fi
+          mkdir -p dist
+          sh scripts/stage_release.sh "bin/dram${SUFFIX}" stage "$VERSION"
+          if [ "$GOOS" = "darwin" ]; then
+            cp scripts/release/README.txt stage/README.txt
+          fi
+          if [ "$GOOS" = "windows" ]; then
+            (cd stage && zip -r "../dist/${ARCHIVE}.zip" .)
+            (cd dist && shasum -a 256 "${ARCHIVE}.zip" > "${ARCHIVE}.zip.sha256")
+          else
+            tar -czf "dist/${ARCHIVE}.tar.gz" -C stage .
+            (cd dist && shasum -a 256 "${ARCHIVE}.tar.gz" > "${ARCHIVE}.tar.gz.sha256")
+          fi
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ secrets.AWS_ASSET_PUBLICATION_ROLE }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Upload to S3
+        env:
+          BUCKET: ${{ secrets.AWS_ASSET_BUCKET }}
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          VERSION: v${{ needs.version.outputs.version }}
+        run: |
+          # A completed release is immutable: an all-jobs rerun must not change
+          # the archives referenced by an already-published inventory.
+          if aws s3api head-object --bucket "$BUCKET" --key "dram/${VERSION}/downloads.json" \
+            >/dev/null 2>"${RUNNER_TEMP}/published-release-error"; then
+            echo "${VERSION} is complete. Rerun only the publish-downloads job, or use a new version." >&2
+            exit 1
+          elif ! grep -q '(404)' "${RUNNER_TEMP}/published-release-error"; then
+            cat "${RUNNER_TEMP}/published-release-error" >&2
+            exit 1
+          fi
+          if [ "$GOOS" = "windows" ]; then
+            EXT="zip"
+          else
+            EXT="tar.gz"
+          fi
+          NAME="dram-${GOOS}-${GOARCH}.${EXT}"
+          DEST="s3://${BUCKET}/dram/${GOOS}/${GOARCH}/${VERSION}"
+          aws s3 cp "dist/${NAME}" "${DEST}/${NAME}"
+          aws s3 cp "dist/${NAME}.sha256" "${DEST}/${NAME}.sha256"
+
+  # latest/ moves only once every platform's build is verified, so a failed
+  # build leaves every platform on the previous release rather than some on
+  # each. Each platform's version file is written last.
+  promote-latest:
+    runs-on: ubuntu-24.04
+    needs: [version, publish-downloads]
+    if: needs.publish-downloads.outputs.promote == 'true'
+    environment: prod
+    permissions:
+      id-token: write
+    steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ secrets.AWS_ASSET_PUBLICATION_ROLE }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Copy each platform's build to latest
+        env:
+          BUCKET: ${{ secrets.AWS_ASSET_BUCKET }}
+          VERSION: v${{ needs.version.outputs.version }}
+          VERSION_NO_V: ${{ needs.version.outputs.version }}
+        run: |
+          printf "%s\n" "$VERSION_NO_V" > version.txt
+          # The build-and-release matrix's targets; keep the two in step.
+          for T in darwin/arm64 darwin/amd64 linux/amd64 linux/arm64 windows/amd64 windows/arm64; do
+            GOOS="${T%/*}"
+            EXT="tar.gz"; [ "$GOOS" = "windows" ] && EXT="zip"
+            NAME="dram-${GOOS}-${T#*/}.${EXT}"
+            BASE="s3://${BUCKET}/dram/${T}"
+            aws s3 cp "${BASE}/${VERSION}/${NAME}" "${BASE}/latest/${NAME}"
+            aws s3 cp "${BASE}/${VERSION}/${NAME}.sha256" "${BASE}/latest/${NAME}.sha256"
+            aws s3 cp version.txt "${BASE}/latest/version"
+          done
+
+  publish-downloads:
+    runs-on: ubuntu-24.04
+    needs: [version, build-and-release]
+    outputs:
+      promote: ${{ steps.inventory.outputs.promote }}
+    environment: prod
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ secrets.AWS_ASSET_PUBLICATION_ROLE }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Verify and publish download inventory
+        id: inventory
+        env:
+          BUCKET: ${{ secrets.AWS_ASSET_BUCKET }}
+          VERSION: v${{ needs.version.outputs.version }}
+        run: |
+          ASSETS="${RUNNER_TEMP}/release-assets"
+          aws s3 cp "s3://${BUCKET}/dram/" "$ASSETS/" \
+            --recursive --exclude '*' --include "*/${VERSION}/*"
+          if ! aws s3api get-object --bucket "$BUCKET" --key dram/downloads.json current-downloads.json \
+            >/dev/null 2>"${RUNNER_TEMP}/current-inventory-error"; then
+            if ! grep -Eq '\(NoSuchKey\)|\(404\)' "${RUNNER_TEMP}/current-inventory-error"; then
+              cat "${RUNNER_TEMP}/current-inventory-error" >&2
+              exit 1
+            fi
+            rm -f current-downloads.json
+          fi
+          python3 scripts/build_downloads.py "$VERSION" "$ASSETS" \
+            --current-inventory current-downloads.json --promotion-output "$GITHUB_OUTPUT" > downloads.json
+          # Keep a versioned snapshot; advertise it only once every archive is verified.
+          aws s3 cp scripts/install.sh "s3://${BUCKET}/dram/${VERSION}/install.sh" \
+            --content-type 'text/x-shellscript; charset=utf-8'
+          aws s3 cp downloads.json "s3://${BUCKET}/dram/${VERSION}/downloads.json" \
+            --content-type application/json
+
+      - name: Update public download inventory
+        if: steps.inventory.outputs.promote == 'true'
+        env:
+          BUCKET: ${{ secrets.AWS_ASSET_BUCKET }}
+        run: |
+          aws s3 cp scripts/install.sh "s3://${BUCKET}/dram/install.sh" \
+            --content-type 'text/x-shellscript; charset=utf-8' --cache-control 'max-age=300'
+          aws s3 cp downloads.json "s3://${BUCKET}/dram/downloads.json" \
+            --content-type application/json --cache-control 'max-age=300'
+
+      - name: Download links
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          from pathlib import Path
+          release = json.loads(Path('downloads.json').read_text())
+          print(f"## dram {release['version']}\n")
+          print("[Setup instructions](https://www.infracost.io/docs/dram/) · "
+                "[Download inventory](https://releases.infracost.io/dram/downloads.json)\n")
+          print('| Platform | Download | Checksum |')
+          print('|---|---|---|')
+          for item in release['downloads']:
+              print(f"| {item['os']}/{item['arch']} | {item['url']} | {item['checksum_url']} |")
+          PY
+
+  # infracost/dram-packs CI downloads the CLI from the latest GitHub release, so
+  # the verified archives are attached there too.
+  github-release:
+    runs-on: ubuntu-24.04
+    needs: [version, publish-downloads, promote-latest]
+    # Run when promote-latest is skipped, but not when it fails.
+    if: always() && !failure() && !cancelled()
+    environment: prod
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ secrets.AWS_ASSET_PUBLICATION_ROLE }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Create GitHub release
+        env:
+          BUCKET: ${{ secrets.AWS_ASSET_BUCKET }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PROMOTE: ${{ needs.publish-downloads.outputs.promote }}
+          VERSION: v${{ needs.version.outputs.version }}
+        run: |
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            echo "GitHub release $VERSION already exists"
+            exit 0
+          fi
+          ASSETS="${RUNNER_TEMP}/release-assets"
+          aws s3 cp "s3://${BUCKET}/dram/" "$ASSETS/" \
+            --recursive --exclude '*' --include "*/${VERSION}/dram-*"
+          set -- $(find "$ASSETS" -type f -name 'dram-*')
+          # The build-and-release matrix's 6 targets, each with a checksum.
+          if [ "$#" -ne 12 ]; then
+            echo "expected 12 release files, found $#" >&2; exit 1
+          fi
+          # Each .sha256 names its archive without a path, so check it from its own directory.
+          find "$ASSETS" -type f -name '*.sha256' -execdir shasum -a 256 -c {} +
+          FLAGS="--latest=${PROMOTE:-false}"
+          case "$VERSION" in *-*) FLAGS="--prerelease --latest=false" ;; esac
+          # FLAGS is word-split on purpose.
+          # shellcheck disable=SC2086
+          gh release create "$VERSION" --verify-tag --generate-notes $FLAGS "$@"
+
+  invalidate-cloudfront:
+    runs-on: ubuntu-24.04
+    needs: promote-latest
+    environment: prod
+    permissions:
+      id-token: write
+    steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ secrets.AWS_ASSET_PUBLICATION_ROLE }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Invalidate CloudFront cache
+        env:
+          DISTRIBUTION_ID: ${{ secrets.AWS_ASSET_CLOUDFRONT_DISTRIBUTION_ID }}
+        run: |
+          aws cloudfront create-invalidation \
+            --distribution-id "$DISTRIBUTION_ID" \
+            --paths "/dram/*"

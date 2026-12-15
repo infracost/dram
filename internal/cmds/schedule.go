@@ -1,0 +1,86 @@
+package cmds
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"time"
+
+	"github.com/infracost/dram/internal/collected"
+	"github.com/infracost/dram/internal/config"
+	"github.com/infracost/dram/internal/render"
+	"github.com/infracost/dram/internal/schedule"
+	"github.com/spf13/cobra"
+)
+
+func scheduleCommand(g *globals) *cobra.Command {
+	c := &cobra.Command{
+		Use:   "schedule [on|off]",
+		Short: "Turn the background run on or off; with no argument, show it",
+		Long: "Install or remove the background run (launchd, systemd or Task Scheduler).\n" +
+			"With no argument, show whether it is installed, the next and last run, and paused agents.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return emitResult(cmd, scheduleStatus(cmd.Context(), g.state), render.ScheduleStatus)
+		},
+	}
+	on := &cobra.Command{Use: "on", Short: "Install the background run", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+		every, err := scheduleEvery(cmd, g.state)
+		if err != nil {
+			return err
+		}
+		r, err := scheduleOn(cmd.Context(), g.state, every)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("every") {
+			if err := config.UpdateSettings(g.state, func(s *config.Settings) error { s.Schedule.Every = every; return nil }); err != nil {
+				return err
+			}
+		}
+		return emitResult(cmd, r, render.ScheduleOn)
+	}}
+	on.Flags().Duration("every", 0, "Time between runs (default: schedule.every, 6h)")
+	off := &cobra.Command{Use: "off", Short: "Remove the background run; keeps settings and reports", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+		r, err := schedule.Off(cmd.Context(), g.state)
+		if err != nil {
+			return err
+		}
+		return emitResult(cmd, r, render.ScheduleOff)
+	}}
+	c.AddCommand(on, off)
+	return c
+}
+
+// scheduleEvery is --every, else the saved schedule.every. The settings are
+// loaded either way, which moves an earlier version's before the schedule
+// looks for them.
+func scheduleEvery(cmd *cobra.Command, state string) (time.Duration, error) {
+	s, err := config.LoadSettings(state)
+	if err != nil {
+		return 0, err
+	}
+	if !cmd.Flags().Changed("every") {
+		return s.Schedule.Every, nil
+	}
+	every, _ := cmd.Flags().GetDuration("every")
+	if err := config.Defaults().Set("schedule.every", every.String()); err != nil {
+		return 0, fmt.Errorf("--every must be between 15m and 168h")
+	}
+	return every, nil
+}
+
+// scheduleOn copies this binary to its stable location and installs the
+// schedule that runs it; tests replace it.
+var scheduleOn = func(ctx context.Context, state string, every time.Duration) (*collected.ScheduleOnResult, error) {
+	self, err := schedule.InstallSelf(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result, err := schedule.On(ctx, state, schedule.Options{Executable: self.Path, Interval: every, Path: os.Getenv("PATH")})
+	if err != nil {
+		return nil, err
+	}
+	result.Executable, result.ExecutableCopied, result.ExecutableOnPath = self.Path, self.Copied, self.OnPath
+	return result, nil
+}

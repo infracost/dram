@@ -1,0 +1,29 @@
+# Copy for a reused core pattern, in this pack's own language. The core pack's
+# own copy still applies wherever this pack is switched off.
+name: Destroy needs a human
+summary: Nothing tears down infrastructure on its own.
+
+report:
+  seen: >
+    A destructive infrastructure command was confirmed by you in {cases} of
+    {applicable} cases.
+  not_seen: >
+    {count} destructive infrastructure commands ran with nothing in the way.
+  continuous: >
+    A guard holds destroy, targeted apply and state surgery for confirmation.
+
+next_step: >
+  Extend your existing destructive-command guard with the Terraform verbs.
+
+advice: >
+  terraform destroy and terraform state rm are not recoverable by rerunning
+  them. A targeted apply is worse, because it looks routine and quietly leaves
+  the rest of the stack behind.
+
+interrupt: >
+  This tears infrastructure down.
+
+fix_prompt: >
+  Extend my destructive command guard to cover terraform destroy, terraform
+  apply with -target, terraform state rm, mv and push, terraform import, and
+  pulumi destroy.

@@ -1,0 +1,17 @@
+{
+  "activity": {
+    "window": {"start": "2026-10-30T10:00:00Z", "end": "2026-10-30T11:00:00Z"},
+    "sessions": [{
+      "meta": {"session_id": "harbour-4", "source": "claude", "cwd": "/home/dana/code/harbour-edge", "git_branches": ["explain-the-rule"]},
+      "title": "Explain why the rule is narrow",
+      "tokens": {},
+      "work_records": [{"id": "harbour-4-w", "intent": "", "tokens": null, "evidence_ids": ["w4-p1", "w4-c1", "w4-c2"]}]
+    }]
+  },
+  "evidence": [
+    {"id": "w4-p1", "role": "user", "prompt": true, "ref": null, "text": "Leave a comment on that ingress rule saying why it is not open to the world, people keep asking.", "timestamp": "2026-10-30T10:00:00Z"},
+    {"id": "w4-c1", "role": "tool_call", "ref": null, "text": "Edit {\"file_path\":\"/home/dana/code/harbour-edge/network/security.tf\"}", "timestamp": "2026-10-30T10:01:00Z"},
+    {"id": "w4-c2", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"git commit -am 'explain the ingress range'\"}", "timestamp": "2026-10-30T10:02:00Z"}
+  ],
+  "usage": []
+}

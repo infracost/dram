@@ -1,0 +1,3 @@
+{"id":"pos-1","packet":"fixtures/redo-pr-description.json","expect":{"proposes":{"kind":"script","signal":"redo"}},"why":"gh pr edit rerun within three prompts in four sessions"}
+{"id":"neg-1","packet":"fixtures/two-in-one-session.json","expect":{"proposes":"nothing"},"why":"two occurrences in one session is under min_occurrences and min_sessions"}
+{"id":"neg-2","packet":"fixtures/already-has-hook.json","expect":{"proposes":"nothing"},"why":"SETUP already has the hook the history would suggest","unevaluable":"the case turns on the agent setup directory, which a collected-history fixture cannot carry"}

@@ -1,0 +1,6 @@
+name: Tag everything
+summary: Resources carry the keys the account needs.
+report:
+  seen: Every new resource was tagged.
+  not_seen: "{count} resources went up untagged."
+next_step: Add the keys to the module defaults.

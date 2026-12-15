@@ -1,0 +1,20 @@
+# The fields the model writes for each item, and their limits. This is the
+# answer's schema; code drops an item that breaks it.
+items:
+  max: 10
+  fields:
+    title:      {max_length: 80}
+    unit:       {max_length: 80}
+    problem:    {max_length: 400}
+    change:     {max_length: 3000}
+    kind:       {one_of: kinds}
+    effect:     {one_of: effects}
+    signal:     {one_of: may_cite, with: [value, project]}
+    citations:  {list: true}
+    share:      {integer: true, min: 0, max: 100}
+    same_as:    {}
+    existing:   {}
+    from_model: {}
+    to_model:   {}
+    forks:      {}
+    keywords:   {list: true}

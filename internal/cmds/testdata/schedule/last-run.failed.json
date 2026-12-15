@@ -1,0 +1,6 @@
+{
+  "error": "boom",
+  "finished_at": "<TIME>",
+  "started_at": "<TIME>",
+  "status": "failed"
+}

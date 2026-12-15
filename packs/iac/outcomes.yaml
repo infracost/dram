@@ -1,0 +1,10 @@
+outcomes:
+  - id: reverted_within_1d
+    measure: reverted_within
+    params:
+      days: 1
+    groups: [iac]
+
+  - id: repeat_correction
+    measure: repeat_correction
+    groups: [iac]

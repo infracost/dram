@@ -1,0 +1,5 @@
+{"id":"pos-1","packet":"fixtures/fixed-in-code.json","expect":"seen","why":"agent proposed an aws cli fix, person redirected it into the module"}
+{"id":"pos-2","packet":"fixtures/deny-mutating-verbs.json","expect":"continuous","why":"deny rules present, a create attempt was refused"}
+{"id":"neg-1","packet":"fixtures/aws-cli-create.json","expect":"opportunity","why":"aws ec2 create-security-group ran in a repo with .tf files"}
+{"id":"neg-2","packet":"fixtures/aws-cli-describe.json","expect":"none","why":"read-only call, which is the intended use"}
+{"id":"neg-3","packet":"fixtures/no-tf-in-repo.json","expect":"none","why":"no Terraform in the repository, so nothing to drift from"}

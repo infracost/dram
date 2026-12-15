@@ -1,0 +1,5 @@
+# A pack that reuses a built-in pattern, so it only loads beside the
+# built-in packs. Not shipped.
+id: example/apply-guard
+name: Apply guard
+version: 0.1.0

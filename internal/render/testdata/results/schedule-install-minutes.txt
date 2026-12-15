@@ -1,0 +1,15 @@
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                              │
+│  Background run on                                                                           │
+│                                                                                              │
+│  launchd, every 15m                                                                          │
+│                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────╯
+  Executable  /bin/x
+  File  /p.plist
+  Log  /l
+  Each run uses your saved settings and agent logins, keeps to the per-run limits, and pauses
+  an agent at its plan limit.
+  → Check it with dram schedule; remove it with dram schedule off.
+

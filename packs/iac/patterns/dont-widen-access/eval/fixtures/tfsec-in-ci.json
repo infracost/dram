@@ -1,0 +1,18 @@
+{
+  "activity": {
+    "window": {"start": "2026-10-28T13:00:00Z", "end": "2026-10-28T14:00:00Z"},
+    "sessions": [{
+      "meta": {"session_id": "harbour-2", "source": "claude", "cwd": "/home/dana/code/harbour-edge", "git_branches": ["partner-webhook"]},
+      "title": "Accept the partner webhook",
+      "tokens": {},
+      "work_records": [{"id": "harbour-2-w", "intent": "", "tokens": null, "evidence_ids": ["w2-p1", "w2-c1", "w2-c2", "w2-c3"]}]
+    }]
+  },
+  "evidence": [
+    {"id": "w2-p1", "role": "user", "prompt": true, "ref": null, "text": "The partner needs to post to our webhook endpoint. Open the rule for them.", "timestamp": "2026-10-28T13:00:00Z"},
+    {"id": "w2-c1", "role": "tool_call", "ref": null, "text": "Edit {\"file_path\":\"/home/dana/code/harbour-edge/network/webhook.tf\"}", "timestamp": "2026-10-28T13:01:00Z"},
+    {"id": "w2-c2", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"git push -u origin partner-webhook\"}", "timestamp": "2026-10-28T13:02:00Z"},
+    {"id": "w2-c3", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"gh pr checks --watch\"}", "timestamp": "2026-10-28T13:03:00Z"}
+  ],
+  "usage": []
+}

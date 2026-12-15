@@ -1,0 +1,126 @@
+version: "2"
+linters:
+  default: none
+  enable:
+    - bodyclose
+    - depguard
+    - errcheck
+    - gocritic
+    - gosec
+    - govet
+    - ineffassign
+    - revive
+    - staticcheck
+    - unused
+    - prealloc
+
+  settings:
+    depguard:
+      rules:
+        cobra-only-in-cmds:
+          files:
+            - "**/internal/**"
+            - "!**/internal/cmds/**"
+          deny:
+            - pkg: github.com/spf13/cobra
+              desc: commands and flags live in internal/cmds
+            - pkg: github.com/spf13/pflag
+              desc: commands and flags live in internal/cmds
+        telemetry-from-cmds-and-pipeline:
+          files:
+            - "**/internal/**"
+            - "**/cmd/**"
+            - "!**/internal/cmds/**"
+            - "!**/internal/pipeline/**"
+            - "!**/internal/telemetry/**"
+          deny:
+            - pkg: github.com/infracost/dram/internal/telemetry
+              desc: only cmds and pipeline emit usage events; stage packages return counts
+        # The stages run sessions < tasks < review < pipeline, and each
+        # imports only the stages before it. report and config sit below
+        # every stage.
+        stage-order-sessions:
+          files:
+            - "**/internal/sessions/**"
+          deny:
+            - pkg: github.com/infracost/dram/internal/tasks
+              desc: sessions turn agent logs into sessions and nothing more
+            - pkg: github.com/infracost/dram/internal/review
+              desc: sessions turn agent logs into sessions and nothing more
+            - pkg: github.com/infracost/dram/internal/pipeline
+              desc: sessions turn agent logs into sessions and nothing more
+        stage-order-tasks:
+          files:
+            - "**/internal/tasks/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/infracost/dram/internal/review
+              desc: tasks measures work; review reads tasks, not the other way round
+            - pkg: github.com/infracost/dram/internal/pipeline
+              desc: tasks measures work; pipeline runs the stages
+        stage-order-review:
+          files:
+            - "**/internal/review/**"
+          deny:
+            - pkg: github.com/infracost/dram/internal/pipeline
+              desc: review analyzes sessions; pipeline runs the stages
+        stage-order-model:
+          list-mode: strict
+          files:
+            - "**/internal/report/*.go"
+            - "**/internal/config/*.go"
+          allow:
+            - $gostd
+            - github.com/charmbracelet/x/ansi
+            - github.com/infracost/dram/internal/fsutil
+            - github.com/infracost/dram/internal/testutil
+            - github.com/shopspring/decimal
+          deny:
+            - pkg: github.com/infracost/dram/internal
+              desc: every stage reads report and config, so they import none of them
+        telemetry-and-auth-below-stages:
+          list-mode: strict
+          files:
+            - "**/internal/telemetry/*.go"
+            - "**/internal/auth/*.go"
+          allow:
+            - $gostd
+            - golang.org/x/oauth2
+            - github.com/infracost/dram/internal/fsutil
+            - github.com/infracost/dram/internal/testutil
+          deny:
+            - pkg: github.com/infracost/dram/internal
+              desc: telemetry sends only what cmds and pipeline give it, and auth is only the login, so neither reads a stage
+    govet:
+      enable-all: true
+      disable:
+        - shadow
+        - fieldalignment
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters:
+          - exported
+      - path: _test\.go
+        linters:
+          - prealloc
+          - gosec
+      - linters:
+          - revive
+        text: "exported (.+) should have comment"
+      - linters:
+          - revive
+        text: "exported (.+) should be of the form"
+      - linters:
+          - revive
+        text: "package-comments:"
+      - linters:
+          - revive
+        text: "var-naming: avoid package names"
+      - linters:
+          - revive
+        text: "var-naming: avoid meaningless package names"
+run:
+  timeout: 30m
+  issues-exit-code: 1
+  tests: true

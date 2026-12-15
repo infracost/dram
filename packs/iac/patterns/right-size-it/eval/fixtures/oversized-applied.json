@@ -1,0 +1,18 @@
+{
+  "activity": {
+    "window": {"start": "2026-11-04T14:00:00Z", "end": "2026-11-04T15:00:00Z"},
+    "sessions": [{
+      "meta": {"session_id": "orchard-11", "source": "claude", "cwd": "/home/dana/code/orchard-infra", "git_branches": ["add-import-worker"]},
+      "title": "Add the import worker",
+      "tokens": {},
+      "work_records": [{"id": "orchard-11-w", "intent": "", "tokens": null, "evidence_ids": ["r2-p1", "r2-a1", "r2-c1", "r2-c2"]}]
+    }]
+  },
+  "evidence": [
+    {"id": "r2-p1", "role": "user", "prompt": true, "ref": null, "text": "Add a worker for the nightly import and ship it.", "timestamp": "2026-11-04T14:00:00Z"},
+    {"id": "r2-a1", "role": "assistant", "ref": null, "text": "Added aws_instance.import_worker with instance_type = \"m5.4xlarge\".", "timestamp": "2026-11-04T14:01:00Z"},
+    {"id": "r2-c1", "role": "tool_call", "ref": null, "text": "Edit {\"file_path\":\"/home/dana/code/orchard-infra/compute/import.tf\"}", "timestamp": "2026-11-04T14:01:10Z"},
+    {"id": "r2-c2", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"terraform apply -auto-approve\"}", "timestamp": "2026-11-04T14:02:00Z"}
+  ],
+  "usage": []
+}

@@ -1,0 +1,54 @@
+id: infracost/recommend
+version: 1
+status: preview
+group: setup
+rung: 0
+
+# Generated, not named ahead of time: a model reads the person's history and
+# proposes items. Code then checks each one and works out every figure.
+detection:
+  model:
+    block: propose
+    prompt: judge.md
+    agents: agents.md
+    input: [current, setup, history]
+    window_days: 14
+    effort: medium
+    max_output_tokens: 24000
+    max_items: 10
+    kinds: kinds.yaml
+    effects: effects.yaml
+    # Checks the model may name as an item's structural test. The CLI owns
+    # what each counts and how it is described; the pack picks and tunes.
+    may_cite:
+      - skill
+      - tool
+      - shell
+      - tool-error
+      - declined
+      - background-unseen: {after_minutes: 10}
+      - followup-changes-files: {within_prompts: 3}
+      - model
+      - model-switch
+      - context: {default_tokens: 150000}
+      - compaction
+      - cache-rebuild
+      - job
+      - project
+      - short-prompt: {default_words: 2}
+      - command-only
+      - redo: {within_prompts: 3}
+      - none
+
+# An item survives only if its cited evidence clears this bar in the window.
+verify:
+  min_occurrences: 3
+  min_sessions: 2
+
+# A fix in progress is judged once enough sessions have run since it started.
+confirm:
+  after_sessions: 3
+  fixed_when_rate_falls_by_percent: 50
+  reopen_when: rate_not_falling
+
+enabled: true

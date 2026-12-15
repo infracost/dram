@@ -1,0 +1,20 @@
+{
+  "items": [
+    {
+      "same_as": "",
+      "kind": "script",
+      "title": "A script that writes the PR description",
+      "unit": "rewrites of a pull request description",
+      "problem": "Every pull request takes two or three passes at the description, because the first one is written before the migration notes and the flag changes are known.",
+      "change": "Write a small script that builds the description from the branch's commits and the migration directory, and call it once when the pull request is opened.",
+      "existing": "",
+      "effect": "removes-turns",
+      "from_model": "",
+      "to_model": "",
+      "citations": ["S1:p3", "S2:p3", "S3:p3", "S4:p3"],
+      "signal": {"type": "redo", "value": "gh pr edit", "project": ""},
+      "share": 0,
+      "forks": ""
+    }
+  ]
+}

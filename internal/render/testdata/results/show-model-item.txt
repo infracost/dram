@@ -1,0 +1,29 @@
+
+A prs script                                                                                  
+
+    problem
+    You ask for PR status by hand.
+
+    change
+    Write ~/bin/prs.
+
+    estimated savings
+    time -
+    cost -
+
+    rec-1
+
+    evidence
+    Cited 2 times in 2 sessions. No signal: mark it done by hand once it is fixed.
+
+    sessions
+
+    · 20 Nov, 11:00 · session s1
+      Asked   “which of my PRs are approved?”
+
+    · 20 Nov, 09:00 · session job1
+      Ran     unattended run in costdev
+
+    prompt
+
+

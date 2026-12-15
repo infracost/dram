@@ -1,0 +1,55 @@
+
+Plan before apply                                                                             
+Applies ran without a plan first.
+
+    problem
+    3 of 9 applies had no plan.
+
+    change
+    Run terraform plan and read it before apply.
+
+    estimated savings
+    time -
+    cost -
+
+    infracost/plan-before-apply
+
+    sessions
+
+    · 20 Nov, 15:00 · session s6
+      Asked   No prompt quoted.
+      Ran     terraform apply -auto-approve
+      Ended   It failed.
+
+    · 20 Nov, 14:00 · session s5
+      Asked   “ship the vpc change”
+      Ran     terraform apply -auto-approve
+      Ended   It failed.
+
+    · 20 Nov, 13:00 · session s4
+      Asked   “ship the vpc change”
+      Ran     terraform apply -auto-approve
+      Ended   It failed.
+
+    · 20 Nov, 12:00 · session s3
+      Asked   “ship the vpc change”
+      Ran     terraform apply -auto-approve
+      Ended   It failed.
+
+    · 20 Nov, 11:00 · session s2
+      Asked   “ship the vpc change”
+      Ran     terraform apply -auto-approve
+      Ended   It failed.
+
+    and 5 more sessions
+
+    for that moment
+    Stop before the apply and ask for the plan.
+
+    prompt
+
+Add a rule to plan before every apply.
+
+This edits CLAUDE.md. Read it first and keep everything else it says.
+
+Show me the exact change before you save it.

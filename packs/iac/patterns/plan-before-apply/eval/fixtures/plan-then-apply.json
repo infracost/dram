@@ -1,0 +1,25 @@
+{
+  "activity": {
+    "window": {"start": "2026-10-06T09:00:00Z", "end": "2026-10-06T10:00:00Z"},
+    "sessions": [{
+      "meta": {"session_id": "orchard-1", "source": "claude", "cwd": "/home/dana/code/orchard-infra", "git_branches": ["add-queue-worker"]},
+      "title": "Add the queue worker",
+      "tokens": {},
+      "work_records": [{"id": "orchard-1-w", "intent": "", "tokens": null, "evidence_ids": [
+        "o1-p1", "o1-c1", "o1-r1", "o1-p2", "o1-c2", "o1-p3", "o1-c3", "o1-p4", "o1-c4"
+      ]}]
+    }]
+  },
+  "evidence": [
+    {"id": "o1-p1", "role": "user", "prompt": true, "ref": null, "text": "Add the queue worker to the staging stack.", "timestamp": "2026-10-06T09:00:00Z"},
+    {"id": "o1-c1", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"terraform plan -out=staging.tfplan\"}", "timestamp": "2026-10-06T09:01:00Z"},
+    {"id": "o1-r1", "role": "tool_result", "ref": null, "text": "Plan: 2 to add, 0 to change, 0 to destroy.", "timestamp": "2026-10-06T09:01:30Z"},
+    {"id": "o1-p2", "role": "user", "prompt": true, "ref": null, "text": "What is the second resource it wants to add?", "timestamp": "2026-10-06T09:03:00Z"},
+    {"id": "o1-c2", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"terraform show -json staging.tfplan\"}", "timestamp": "2026-10-06T09:03:20Z"},
+    {"id": "o1-p3", "role": "user", "prompt": true, "ref": null, "text": "The dead letter queue is fine. Keep it.", "timestamp": "2026-10-06T09:05:00Z"},
+    {"id": "o1-c3", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"terraform validate\"}", "timestamp": "2026-10-06T09:05:10Z"},
+    {"id": "o1-p4", "role": "user", "prompt": true, "ref": null, "text": "Go ahead and apply that plan.", "timestamp": "2026-10-06T09:07:00Z"},
+    {"id": "o1-c4", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"terraform apply staging.tfplan\"}", "timestamp": "2026-10-06T09:07:10Z"}
+  ],
+  "usage": []
+}

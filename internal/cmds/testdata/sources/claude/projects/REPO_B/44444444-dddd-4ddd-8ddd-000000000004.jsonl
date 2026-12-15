@@ -1,0 +1,2 @@
+{"parentUuid":null,"isSidechain":false,"type":"user","message":{"role":"user","content":"Draft a short runbook for restoring the export job."},"uuid":"44444444-0000-4000-8000-000000000001","timestamp":"2026-09-12T10:00:00Z","userType":"external","entrypoint":"cli","cwd":"{{REPO_B}}","sessionId":"44444444-dddd-4ddd-8ddd-000000000004","version":"2.1.0","gitBranch":"main"}
+{"parentUuid":"44444444-0000-4000-8000-000000000001","isSidechain":false,"type":"assistant","message":{"id":"msg_4444_1","role":"assistant","model":"c

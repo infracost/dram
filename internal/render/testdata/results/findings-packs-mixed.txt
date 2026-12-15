@@ -1,0 +1,18 @@
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                              │
+│  Recommendations                                                                             │
+│                                                                                              │
+│  20 Nov to 27 Nov                                                                            │
+│  12 sessions read                                                                            │
+│  1 of 2 packs matched                                                                        │
+│    infracost/iac 1.4.0 built in                                                              │
+│                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────╯
+
+  Infrastructure
+
+  Plan before apply  [met]
+
+  1 recommendation came from packs that did not load this run.
+  → Run dram recs to act on these, or dram recs --json for the list.

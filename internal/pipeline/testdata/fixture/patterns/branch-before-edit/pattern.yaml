@@ -1,0 +1,23 @@
+id: fixture/branch-before-edit
+version: 7
+status: stable
+group: git
+rung: 1
+
+applies_to:
+  block: tool_call_matches
+  tool: Bash
+  command_matches: '^git\s'
+
+detection:
+  code:
+    - block: tool_call_sequence
+      id: commit-without-branch
+      later:
+        command_matches: '^git\s+commit'
+      earlier:
+        command_matches: '^git\s+(switch|checkout)\s+-'
+      within_turns: 5
+      fires_when: earlier_missing
+
+enabled: true

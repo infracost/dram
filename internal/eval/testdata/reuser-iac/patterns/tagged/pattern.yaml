@@ -1,0 +1,2 @@
+id: example/tagged
+reuses: infracost/tag-what-it-creates

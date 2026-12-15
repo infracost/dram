@@ -1,0 +1,61 @@
+# Releasing
+
+This page is for maintainers.
+
+## Run a release
+
+Run the `release` workflow from the Actions tab with a version such as
+`0.1.0` or `v0.1.0-preview.1`. It tags the chosen commit, builds
+`dram` for linux, macOS and Windows (amd64 and arm64), ad-hoc signs
+the macOS binaries, and uploads each archive plus its SHA-256 to
+`dram/<os>/<arch>/<version>/` and `dram/<os>/<arch>/latest/` in the
+asset bucket. The job summary lists the `releases.infracost.io` download
+links. Each archive holds the Claude Code plugin with the executable in its
+`bin` folder, the marketplace that lists it and an example managed settings
+file, laid out by `scripts/stage_release.sh`.
+
+The publish jobs run in the `prod` environment and need these repository
+secrets: `AWS_ASSET_PUBLICATION_ROLE`, `AWS_REGION`, `AWS_ASSET_BUCKET` and
+`AWS_ASSET_CLOUDFRONT_DISTRIBUTION_ID`. The role's trust policy must allow
+`repo:infracost/dram:*`.
+
+## What a release publishes
+
+When all six platform uploads succeed, `publish-downloads` downloads and
+verifies the versioned archives, then publishes `dram/downloads.json` and
+`dram/install.sh`. The manifest contains versioned URLs and SHA-256 hashes
+for the docs page and coding agents. A versioned copy of each stays at
+`dram/<version>/`. An incomplete or corrupt release does not replace the
+published manifest. The per-platform `latest/` paths stay available; the
+installer resolves the complete release from the manifest instead.
+`promote-latest` updates the legacy paths only after verification succeeds.
+
+`github-release` attaches the same verified archives and checksums to a GitHub
+release for the tag. A preview is a prerelease and is never marked latest.
+`infracost/dram-packs` CI downloads the CLI from the latest GitHub release.
+
+Older versions cannot replace the public manifest, installer or legacy paths.
+Release versions take precedence over previews of the same version.
+When the versioned manifest exists, build jobs refuse to overwrite that
+release. To retry a failed publication, rerun only `publish-downloads`, then
+`promote-latest` and `invalidate-cloudfront`. To build new archives, use a new
+version.
+
+## The installer
+
+The installer needs only a POSIX shell, curl, tar and shasum or sha256sum.
+`DRAM_VERSION` selects a version. It installs the complete bundle and a
+separate CLI executable at the scheduler's stable path. It does not run setup
+or change preferences. Claude Code's cached plugin copy needs an explicit
+marketplace and plugin update after a reinstall.
+
+## Test distribution locally
+
+Run the distribution checks with synthetic archives and a local HTTP server:
+
+```sh
+python3 -m unittest discover -s scripts -p test_distribution.py -v
+```
+
+`DRAM_RELEASES_URL` overrides the download base URL for these tests. The
+`distribution` workflow runs them on macOS and Linux without model calls.

@@ -1,0 +1,13 @@
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                              │
+│  Recommendations                                                                             │
+│                                                                                              │
+│  20 Nov to 27 Nov                                                                            │
+│  12 sessions read                                                                            │
+│  1 pack ran, none matched                                                                    │
+│    acme/y local                                                                              │
+│                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────╯
+  ! Local pack: acme/y (/work/packs/y)
+  No pattern matched these sessions.

@@ -1,0 +1,17 @@
+# How code works out what an item saves. Each names a savings block in the
+# CLI, which also writes what the prompt's {{effects}} says about it.
+effects:
+  - id: removes-turns
+    block: saved_turns
+  - id: reprices
+    block: repriced_calls
+    requires: [from_model, to_model]
+  - id: shrinks-context
+    block: trimmed_context
+    signal: context
+  - id: avoids-rebuilds
+    block: avoided_rebuilds
+    signal: cache-rebuild
+  - id: reduces-work
+    block: shared_reduction
+    requires: [share]

@@ -1,0 +1,3 @@
+{"id":"d200-start","type":"session.start","timestamp":"2026-09-10T08:30:00Z","data":{"sessionId":"d2000000-0000-4000-8000-000000000002","copilotVersion":"1.0.11","context":{"cwd":"{{REPO_A}}","branch":"main"}}}
+{"id":"d200-e0","type":"user.message","timestamp":"2026-09-10T08:30:00Z","data":{"content":"DRAM_ANALYSIS_00000000000000000000000000000001\nThis is a connectivity check. Reply with exactly OK."}}
+{"id":"d200-e1","type":"assistant.message","timestamp":"2026-09-10T08:30:05Z","data":{"content":"OK"}}

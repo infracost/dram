@@ -1,0 +1,12 @@
+{
+  "command": [
+    "$EXE",
+    "run",
+    "--scheduled",
+    "--state-dir",
+    "$STATE"
+  ],
+  "installed_at": "<TIME>",
+  "interval_seconds": 21600,
+  "mechanism": "task_scheduler"
+}

@@ -1,0 +1,1 @@
+{"command":["$EXE","run","--scheduled","--state-dir","$STATE"],"domain":"user/UID","executable":"$EXE","executable_copied":false,"executable_on_path":true,"files":["$HOME/Library/LaunchAgents/io.infracost.dram.background-run.plist"],"installed":true,"interval_seconds":21600,"log":"$STATE/service/service.log","mechanism":"launchd","platform":"darwin"}

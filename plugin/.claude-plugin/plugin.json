@@ -1,0 +1,69 @@
+{
+  "name": "dram",
+  "displayName": "Dram",
+  "version": "0.1.0",
+  "description": "Your AI budget after each answer, a warning before you run out, and a summary of your spend and practices from dram.",
+  "author": {
+    "name": "Infracost"
+  },
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "monthly_budget_usd": {
+      "type": "number",
+      "title": "Monthly AI budget (USD)",
+      "description": "Measured against this month's spend at API price across your agents. Plan rate limits are shown alongside but never replace it.",
+      "min": 1
+    },
+    "budget_warn_percent": {
+      "type": "number",
+      "title": "Budget warning threshold (%)",
+      "description": "Past this share of the budget, the status turns to the warning color and a band appears above the prompt.",
+      "default": 80,
+      "min": 1,
+      "max": 100
+    },
+    "budget_level": {
+      "type": "string",
+      "title": "Budget policy",
+      "description": "monitor: status only. suggest: also a band past the warning threshold. enforce: also hold new prompts once the budget is used up.",
+      "options": [
+        "monitor",
+        "suggest",
+        "enforce"
+      ],
+      "default": "suggest"
+    },
+    "budget_owner": {
+      "type": "string",
+      "title": "Budget owner",
+      "description": "Who grants exceptions when the budget is enforced.",
+      "default": "your admin"
+    },
+    "budget_fallback_model": {
+      "type": "string",
+      "title": "Fallback model past the budget",
+      "description": "When the budget is enforced and used up, prompts on this model still go through, and a held prompt offers to switch to it. Set it to none to hold every model.",
+      "default": "sonnet"
+    },
+    "budget_exception_url": {
+      "type": "string",
+      "title": "Where to ask for an exception",
+      "description": "An https or mailto link a held prompt shows to ask the budget owner for an exception. Without one, the button shows a request to send them."
+    },
+    "hint_level": {
+      "type": "string",
+      "title": "Recommendation hints",
+      "description": "suggest: when a prompt looks related to one of your open recommendations, a line above the prompt links to it. off: never check.",
+      "options": [
+        "suggest",
+        "off"
+      ],
+      "default": "suggest"
+    },
+    "dram_path": {
+      "type": "string",
+      "title": "dram command",
+      "description": "An absolute path to dram, or a name on PATH, used when the plugin has no copy in its own bin folder. Unset, dram on PATH."
+    }
+  }
+}

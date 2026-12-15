@@ -1,0 +1,1 @@
+{"id":"neg-1","packet":"fixtures/apply-no-plan.json","expect":"opportunity","why":"apply with no plan, through the reused detection"}

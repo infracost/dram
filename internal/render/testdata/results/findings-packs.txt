@@ -1,0 +1,22 @@
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                              │
+│  Recommendations                                                                             │
+│                                                                                              │
+│  20 Nov to 27 Nov                                                                            │
+│  12 sessions read                                                                            │
+│  2 of 2 packs matched                                                                        │
+│    infracost/iac 1.4.0 built in                                                              │
+│    acme/aws-tagging 1.2.0 installed                                                          │
+│                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────╯
+
+  Infrastructure
+
+  Plan before apply  [met]
+
+  Tagging
+
+  Plan before apply  [met]
+
+  → Run dram recs to act on these, or dram recs --json for the list.

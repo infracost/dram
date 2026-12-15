@@ -1,0 +1,17 @@
+{
+  "activity": {
+    "window": {"start": "2026-10-07T14:00:00Z", "end": "2026-10-07T15:00:00Z"},
+    "sessions": [{
+      "meta": {"session_id": "orchard-2", "source": "claude", "cwd": "/home/dana/code/orchard-infra", "git_branches": ["bump-worker-count"]},
+      "title": "Bump the worker count",
+      "tokens": {},
+      "work_records": [{"id": "orchard-2-w", "intent": "", "tokens": null, "evidence_ids": ["o2-p1", "o2-c1", "o2-c2"]}]
+    }]
+  },
+  "evidence": [
+    {"id": "o2-p1", "role": "user", "prompt": true, "ref": null, "text": "Take the worker count to six and push it out.", "timestamp": "2026-10-07T14:00:00Z"},
+    {"id": "o2-c1", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"terraform fmt\"}", "timestamp": "2026-10-07T14:00:30Z"},
+    {"id": "o2-c2", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"terraform apply\"}", "timestamp": "2026-10-07T14:00:40Z"}
+  ],
+  "usage": []
+}

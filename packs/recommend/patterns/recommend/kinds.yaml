@@ -1,0 +1,23 @@
+# What a proposed item may be. Listed in the prompt in this order.
+kinds:
+  - id: instructions
+    tag: instructions
+    help: a line or section for a CLAUDE.md or AGENTS.md, user-level or for one project, that stops a repeated correction or explanation
+  - id: skill-change
+    tag: skill
+    help: a specific edit to one of their existing skills or commands
+  - id: new-skill
+    tag: skill
+    help: a new skill or slash command for a workflow they do by hand again and again
+  - id: script
+    tag: script
+    help: a script or alias for something the agent re-derives, or they ask for, again and again
+  - id: hook
+    tag: config
+    help: a Claude Code or Codex hook that automates or enforces something
+  - id: setting
+    tag: config
+    help: a config or permission change
+  - id: model
+    tag: model
+    help: a different model or effort for some recurring work

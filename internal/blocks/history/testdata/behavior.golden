@@ -1,0 +1,41 @@
+# Account claude, 2026-10-17 to 2026-10-31
+
+# Totals for the sessions and jobs below
+- Spend by model: claude-opus-5-5 $1 (12 calls)
+- Spend by project: cli-ai $1 (12 calls)
+- Spend by request size in input tokens: under 100k $1 (12 calls)
+- Costliest sessions: S1 $0.40 peak 1k, S2 $0.40 peak 1k, S3 $0.40 peak 1k
+
+# How the sessions went, counted from their structure
+- 3 attended sessions, 6 prompts; 0 prompts compacted the context; 0 sessions used /clear
+- Longest sessions by prompts: S1 2, S2 2, S3 2
+- Tool calls by name: Bash ×6
+- Shell commands by name: cd internal ×3, go test ×3, python3 ×3
+- Shell calls that changed directory and then ran more in the same call: 3; that ran an inline script (python -, node -e, bash -c): 3
+- Tool calls that failed: 0; that the person declined: 0
+- Prompts of 2 words or fewer: 3; most often: ok ×3
+- C1: 40 sessions in project cli-ai ran only /usage, the last 2026-10-30
+
+## S1 | project cli-ai | 2026-10-18 09:00 | 2 prompts | $0.40 | models claude-opus-5-5 | peak context 1k
+- p1 09:00 wait 1m0s $0.30 ctx 1k tools[Bash ×2] cmds[cd internal ×1, go test ×1, python3 ×1]
+  > run the tests
+  < ok
+- p2 09:02 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > ok
+  < ok
+
+## S2 | project cli-ai | 2026-10-19 09:00 | 2 prompts | $0.40 | models claude-opus-5-5 | peak context 1k
+- p1 09:00 wait 1m0s $0.30 ctx 1k tools[Bash ×2] cmds[cd internal ×1, go test ×1, python3 ×1]
+  > run the tests
+  < ok
+- p2 09:02 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > ok
+  < ok
+
+## S3 | project cli-ai | 2026-10-20 09:00 | 2 prompts | $0.40 | models claude-opus-5-5 | peak context 1k
+- p1 09:00 wait 1m0s $0.30 ctx 1k tools[Bash ×2] cmds[cd internal ×1, go test ×1, python3 ×1]
+  > run the tests
+  < ok
+- p2 09:02 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > ok
+  < ok

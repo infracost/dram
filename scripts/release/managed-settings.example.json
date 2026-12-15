@@ -1,0 +1,18 @@
+{
+  "extraKnownMarketplaces": {
+    "dram": {
+      "source": { "source": "directory", "path": "/opt/dram" }
+    }
+  },
+  "enabledPlugins": { "dram@dram": true },
+  "pluginConfigs": {
+    "dram@dram": {
+      "options": {
+        "monthly_budget_usd": 500,
+        "budget_warn_percent": 80,
+        "budget_level": "suggest",
+        "budget_owner": "the platform team"
+      }
+    }
+  }
+}

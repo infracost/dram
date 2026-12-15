@@ -1,0 +1,4 @@
+{"id":"0002-start","type":"session.start","timestamp":"2026-09-12T09:00:00Z","data":{"sessionId":"feedface-0002-4000-8000-000000000002","copilotVersion":"1.0.11","context":{"cwd":"{{REPO_B}}"}}}
+{"id":"0002-e0","type":"user.message","timestamp":"2026-09-12T09:00:02Z","data":{"content":"What does the export schedule look like and who owns it?"}}
+{"id":"0002-e1","type":"assistant.message","timestamp":"2026-09-12T09:00:30Z","data":{"content":"It runs nightly at 02:00 UTC. Ownership is not recorded in the repository."}}
+{"id":"0002-e2","type":"assistant.usage","timestamp":"2026-09-12T09:00:31Z","data":{"apiCallId":"api2","model":"gpt-6-astra","inputTokens":500,"outputTokens":70,"cacheReadTokens":0}}

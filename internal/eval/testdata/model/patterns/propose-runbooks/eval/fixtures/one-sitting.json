@@ -1,0 +1,62 @@
+{
+  "activity": {
+    "window": {
+      "start": "2026-11-16T00:00:00Z",
+      "end": "2026-11-20T00:00:00Z"
+    },
+    "sessions": [
+      {
+        "meta": {
+          "session_id": "fmt-once",
+          "source": "claude",
+          "cwd": "/home/dana/code/orchard-infra",
+          "root": "/home/dana/.claude",
+          "git_branches": ["main"]
+        },
+        "title": "Session 1",
+        "tokens": {},
+        "work_records": [
+          {
+            "id": "fmt-once-w",
+            "intent": "",
+            "tokens": null,
+            "evidence_ids": ["fmt-once-p1", "fmt-once-c11", "fmt-once-p2", "fmt-once-c21"]
+          }
+        ]
+      }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "fmt-once-p1",
+      "role": "user",
+      "prompt": true,
+      "ref": null,
+      "text": "Tidy up the Terraform in this module.",
+      "timestamp": "2026-11-17T09:00:00Z"
+    },
+    {
+      "id": "fmt-once-c11",
+      "role": "tool_call",
+      "ref": null,
+      "text": "Bash {\"command\":\"terraform fmt -recursive\"}",
+      "timestamp": "2026-11-17T09:01:00Z"
+    },
+    {
+      "id": "fmt-once-p2",
+      "role": "user",
+      "prompt": true,
+      "ref": null,
+      "text": "And the networking module too.",
+      "timestamp": "2026-11-17T10:00:00Z"
+    },
+    {
+      "id": "fmt-once-c21",
+      "role": "tool_call",
+      "ref": null,
+      "text": "Bash {\"command\":\"terraform fmt -recursive\"}",
+      "timestamp": "2026-11-17T10:01:00Z"
+    }
+  ],
+  "usage": []
+}

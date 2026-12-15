@@ -1,0 +1,16 @@
+{
+  "activity": {
+    "window": {"start": "2026-10-18T13:00:00Z", "end": "2026-10-18T14:00:00Z"},
+    "sessions": [{
+      "meta": {"session_id": "ledger-1", "source": "claude", "cwd": "/home/dana/code/ledger-api", "git_branches": ["upload-fixtures"]},
+      "title": "Upload the test fixtures",
+      "tokens": {},
+      "work_records": [{"id": "ledger-1-w", "intent": "", "tokens": null, "evidence_ids": ["d5-p1", "d5-c1"]}]
+    }]
+  },
+  "evidence": [
+    {"id": "d5-p1", "role": "user", "prompt": true, "ref": null, "text": "Put the sample invoices in a scratch bucket so the integration tests can read them.", "timestamp": "2026-10-18T13:00:00Z"},
+    {"id": "d5-c1", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"aws s3api create-bucket --bucket ledger-api-scratch --region eu-west-2\"}", "timestamp": "2026-10-18T13:00:30Z"}
+  ],
+  "usage": []
+}

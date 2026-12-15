@@ -1,0 +1,213 @@
+# Host capabilities
+
+What Claude Code, Codex and Copilot CLI can each draw, and what that means for
+pack copy.
+
+The CLI produces one result. Each host draws what it can. A pack never names a
+host surface, because no pack author can know what every host has. This file is
+the evidence behind that rule.
+
+## Where these facts come from
+
+| Host | Source |
+| --- | --- |
+| Claude Code | `plugin/hooks/` in this repository — the surfaces our own plugin already binds |
+| Codex | `codex-rs/app-server-protocol/schema/typescript/v2/Hook*.ts` in `openai/codex` |
+| Copilot CLI | `README.md` and `changelog.md` in `github/copilot-cli` |
+
+The Codex and Copilot prose documentation lives on `developers.openai.com` and
+`docs.github.com`, which were not reachable when this was written. Anything
+below that is not in the table above is marked unverified.
+
+## Capability matrix
+
+| | Claude Code | Codex | Copilot CLI |
+| --- | --- | --- | --- |
+| How our code runs inside | plugin (mod) with typed hooks | hooks: `command`, `mcpTool`, `prompt`, `agent` | hooks, plugins, MCP servers |
+| Draw arbitrary components | yes — JSX, `Box`, `Button` | no | no |
+| Persistent status line | yes — under each answer | no | yes — custom status line |
+| Interrupt above the prompt | yes — `AbovePrompt` | no | no |
+| Rich panel | yes — `Pane`, open/close/list | no | no |
+| Interactive actions | yes — buttons with hotkeys | no | no |
+| Block a prompt | yes — `drop` with a reason | yes — `stop` output kind | unverified |
+| Inject context for the model | unverified | yes — `additionalContext` | yes — `userPromptSubmitted` |
+| Fill the prompt box | yes — `$.prompt.fill` | unverified | unverified |
+| Slash command | yes — `$.command.register` | yes | yes |
+| Agent-callable tool | yes — `$.tool.register` | yes — via MCP | yes — via MCP |
+| Transient message | yes — `$.ui.toast` | yes — hook `statusMessage` | unverified |
+
+## Claude Code
+
+The richest host, and the only one that can draw. Our plugin binds all of this
+today in `plugin/hooks/register.tsx`.
+
+**Events:** `session.start`, `session.measure`, `prompt.submit`,
+`turn.complete`, `command.run`, `tool.call`, `ui.render`, `ui.focus`. The
+pane's focus ring raises `ui.focus` as the arrows move it, which is how the
+Recommendations list selects a row; a `ui.focus` hook sees which element, not
+which key moved it. The desktop app's arrows scroll the pane instead, and it
+gives the pane the keyboard unreliably (`$.ui.focus` reports the move, yet keys
+still reach the prompt box). The pane offers no hotkeys on any surface: a row
+and a card's actions are clicked. The desktop also draws no fill
+or padding around a plain `Button`, and a `Box` has no corner radius: its tabs
+are native buttons with the color on the label, and recommendation tags are
+colored text, not buttons, since a tag does nothing when pressed. A row click
+there only selects; only the terminal asks for the pane's keyboard.
+
+**Render components:** `Pane`, `AbovePrompt`, `TurnDuration`,
+`AssistantMessage`. A handler returns an element, or calls `next(e)` to keep
+the engine's own.
+
+**Surfaces:** `e.surface` distinguishes `terminal` from the others. The
+terminal draws a closing line after each answer and the others do not, so the
+same status note is attached in two different places depending on surface. A
+host is therefore not one surface — Claude Code alone is at least two.
+
+**Actions:** buttons with `hotkey`, `variant` and `role="dismiss"`, each with
+an `onPress`.
+
+**Blocking:** `prompt.submit` may return `{ drop: reason }`. We use this for
+budget enforcement, and pair it with `$.prompt.fill` to give the prompt back
+afterwards.
+
+**Reading its own state:** `$.session.usage()` gives token counts and rate
+limit windows with `kind` and `percentUsed`.
+
+**Background work during a turn** (from the engine's types, Claude Code
+2.1.332):
+
+- `AbovePrompt` is drawn while a turn runs (`isWorking` is true). It is drawn
+  again after `$.ui.invalidate('ui.render')` or a write to `$.state` that it
+  read. A `prompt.submit` hook can therefore start work, return, and let a
+  band appear mid-turn.
+- A slash submission reaches `prompt.submit` with `e.command = { name, args }`,
+  for example `{ name: 'review', args: 'the diff' }`. The name has no slash,
+  and aliases are resolved. A skill with `context: fork` raises no
+  `prompt.submit`; every typed slash command, forked or not, raises
+  `command.run`, whose `origin.kind` is `composer` for the person's Enter.
+- `$.process.run(argv, { stdin, timeoutMs })` writes `stdin` to the child and
+  then closes it. The child is killed at `timeoutMs`, which defaults to 30s.
+- `$.env.get(name)` reads the Claude Code process's own environment, which is
+  the session's, and gives `undefined` when the variable is unset. The name
+  must be a string literal.
+
+## Codex
+
+Hooks only. Text in, text out, no drawing.
+
+**Events:** `preModelRequest`, `postModelRequest`, `preToolUse`,
+`permissionRequest`, `postToolUse`, `preCompact`, `postCompact`,
+`sessionStart`, `sessionEnd`, `userPromptSubmit`, `subagentStart`,
+`subagentStop`, `stop`, `interrupt`.
+
+**Handlers:** `command`, `mcpTool`, `prompt`, `agent`. Each runs `sync` or
+`async`, with an optional `timeoutSec`.
+
+**Output:** a list of entries, each `{ kind, text }`. The kinds are the whole
+vocabulary:
+
+| Kind | What it is |
+| --- | --- |
+| `warning` | something is wrong but work continues |
+| `stop` | refuse the action |
+| `feedback` | a message about what just happened |
+| `context` | text added to what the model sees |
+| `error` | the hook itself failed |
+
+This is semantic, not visual. Codex decides how a `warning` looks; we cannot.
+That is the model the pack format should copy.
+
+**Transient status:** a hook handler takes a `statusMessage` shown while it
+runs. It is the nearest thing Codex has to a status line, and it lasts only as
+long as the hook.
+
+**Context injection:** a `command` handler's `additionalContext` spills to disk
+past about 2,500 tokens, configurable per hook with `additionalContextLimit`.
+
+**Administration:** `allow_managed_hooks_only = true` in `requirements.toml`
+makes an organization ignore user, project and session hooks. Worth knowing
+before we tell anyone to install hooks.
+
+## Copilot CLI
+
+More surfaces than its README suggests, all found in the changelog.
+
+**Hooks:** `sessionStart`, `userPromptSubmitted`, `preToolUse`, `postToolUse`,
+`postToolUseFailure`, `notification`, `permission_prompt`. The payload carries
+`hook_event_name` and `stop_hook_active`. `COPILOT_HOOK_DEPTH` guards
+recursion.
+
+**Context injection:** confirmed — context from several `userPromptSubmitted`
+hooks reaches the model, not only the last one.
+
+**Custom status line:** `/statusline`, written by a command whose output is
+rendered with terminal colors. The payload includes `displayed_context_limit`.
+This is the one surface Copilot has that Codex does not.
+
+**Plugins and marketplaces:** a plugin system with team and organization
+marketplaces, `${COPILOT_PLUGIN_ROOT}`, and plugin-supplied hooks and MCP
+servers. One plugin can ship hooks and an MCP server together.
+
+**Administration:** `allowManagedHooksOnly`, `disableAllHooks`.
+
+**Its own UI, which we cannot extend:** footer, goal panel, tab bar, Sessions
+sidebar, `/usage` activity graph, `/diff`, `/subagents`. These exist, and none
+of them take our content.
+
+## What this means for the renderer
+
+Three hosts, three capability sets, one result. The slots a pack writes map
+like this:
+
+| Slot | Claude Code | Codex | Copilot CLI |
+| --- | --- | --- | --- |
+| report | pane | stdout of a run | stdout of a run |
+| next_step | pane and status | `feedback` entry | status line |
+| detail | pane | stdout | stdout |
+| interrupt | `AbovePrompt` band | `warning` entry | status line |
+| status | per-turn status row | `statusMessage` | custom status line |
+| actions | buttons with hotkeys | dropped | dropped |
+| fix_prompt | `$.prompt.fill` | printed for the person to copy | printed |
+
+Outside the hosts, `dram recommendations` can also send a `fix_prompt` to any
+of the three: its browser starts the agent in the terminal with the prompt as
+its first message (see `recommendations.md`).
+
+Two rules follow, and they are the whole of the interface:
+
+1. **A pack names a purpose, never a surface.** `band` is a Claude Code word.
+   `interrupt` is not.
+2. **A renderer drops a slot it cannot draw. It never degrades one slot into
+   another.** Without this, a Claude Code band becomes stdout noise in Codex,
+   and the person who gets the worst rendering also gets the most of it.
+
+The `actions` row is the clearest case. Claude Code has buttons; the other two
+have nothing. Dropping the row is right. Printing "press 1 to fix" into a host
+with no key handler is not.
+
+## Consequences for the pack format
+
+Four field names in `docs/pack-schema.md` currently name a Claude Code surface
+and should be renamed before any pack is published:
+
+| Today | Names | Should be |
+| --- | --- | --- |
+| `copy.band` | the band above the prompt | `copy.interrupt` |
+| `pack.plugin.pane_section` | the pane | `pack.section` |
+| `pack.plugin.accent` | plugin theming | `pack.accent`, a hint any host may ignore |
+| `pack.plugin.announcement` | the plugin | `pack.announcement` |
+
+## Open
+
+- Whether Codex or Copilot can fill the prompt box. Neither is in a source we
+  could read. If neither can, `fix_prompt` is printed rather than placed, and
+  the copy has to read well either way.
+- Whether Claude Code can inject context the way the other two can, which
+  decides whether a pack can ever add to what the model sees.
+- What a Copilot status line command is actually given, beyond
+  `displayed_context_limit`.
+- Whether Copilot's `notification` hook is a surface we can write to, or only
+  an event we can read.
+- Which Copilot product our `internal/sessions/copilot.go` reads. It parses
+  `events.jsonl` under `COPILOT_HOME`; whether that is this CLI or another
+  Copilot surface has not been confirmed here.

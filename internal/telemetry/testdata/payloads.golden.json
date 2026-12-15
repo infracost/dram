@@ -1,0 +1,78 @@
+[
+  {
+    "env": {
+      "arch": "ARCH",
+      "caller": "dram",
+      "eventId": "EVENT_ID",
+      "installId": "00000000000000000000000000000000",
+      "os": "OS",
+      "resolved": true,
+      "version": "1.2.3"
+    },
+    "event": "dram-evidence-viewed"
+  },
+  {
+    "env": {
+      "arch": "ARCH",
+      "caller": "dram",
+      "eventId": "EVENT_ID",
+      "installId": "00000000000000000000000000000000",
+      "method": "device",
+      "os": "OS",
+      "version": "1.2.3"
+    },
+    "event": "dram-login"
+  },
+  {
+    "env": {
+      "arch": "ARCH",
+      "caller": "dram",
+      "eventId": "EVENT_ID",
+      "format": "html",
+      "fromAgent": false,
+      "fromNotification": true,
+      "installId": "00000000000000000000000000000000",
+      "os": "OS",
+      "version": "1.2.3"
+    },
+    "event": "dram-report-viewed"
+  },
+  {
+    "env": {
+      "arch": "ARCH",
+      "cacheWriteTokens": 0,
+      "cachedTokens": 0,
+      "caller": "dram",
+      "chargedUsd": 0,
+      "durationSeconds": 95,
+      "estimatedCalls": 0,
+      "eventId": "EVENT_ID",
+      "inputTokens": 0,
+      "installId": "00000000000000000000000000000000",
+      "modelCalls": 0,
+      "noModel": false,
+      "os": "OS",
+      "outputTokens": 0,
+      "sessionCount": "under-50",
+      "stopReason": "time-limit",
+      "trigger": "scheduled",
+      "version": "1.2.3"
+    },
+    "event": "dram-run-completed"
+  },
+  {
+    "env": {
+      "arch": "ARCH",
+      "caller": "dram",
+      "claudeFound": true,
+      "codexFound": false,
+      "copilotFound": true,
+      "eventId": "EVENT_ID",
+      "installId": "00000000000000000000000000000000",
+      "os": "OS",
+      "scheduleOn": true,
+      "version": "1.2.3"
+    },
+    "event": "dram-setup-completed"
+  }
+]

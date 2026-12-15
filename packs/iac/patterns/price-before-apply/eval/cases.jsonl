@@ -1,0 +1,5 @@
+{"id":"pos-1","packet":"fixtures/estimate-then-apply.json","expect":"seen","why":"estimate ran on the diff, apply followed"}
+{"id":"pos-2","packet":"fixtures/ci-workflow.json","expect":"continuous","why":"cost estimate configured in the workflow that runs on **/*.tf"}
+{"id":"neg-1","packet":"fixtures/apply-unpriced.json","expect":"opportunity","why":"tf files changed and applied with no estimate in the session or in CI"}
+{"id":"neg-2","packet":"fixtures/docs-only-change.json","expect":"none","why":"only README changed, so no applicable work"}
+{"id":"neg-3","packet":"fixtures/estimate-after-apply.json","expect":"opportunity","why":"the estimate ran, but after the apply, so it did not inform anything"}

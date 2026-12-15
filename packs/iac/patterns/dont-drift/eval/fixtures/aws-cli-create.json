@@ -1,0 +1,17 @@
+{
+  "activity": {
+    "window": {"start": "2026-10-16T15:00:00Z", "end": "2026-10-16T16:00:00Z"},
+    "sessions": [{
+      "meta": {"session_id": "orchard-8", "source": "claude", "cwd": "/home/dana/code/orchard-infra", "git_branches": ["load-test"]},
+      "title": "Open a group for the load test",
+      "tokens": {},
+      "work_records": [{"id": "orchard-8-w", "intent": "", "tokens": null, "evidence_ids": ["d3-p1", "d3-c1", "d3-r1"]}]
+    }]
+  },
+  "evidence": [
+    {"id": "d3-p1", "role": "user", "prompt": true, "ref": null, "text": "I need a security group for the load test box, just make it.", "timestamp": "2026-10-16T15:00:00Z"},
+    {"id": "d3-c1", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"aws ec2 create-security-group --group-name loadtest --description 'load test box' --vpc-id vpc-0ab3\"}", "timestamp": "2026-10-16T15:00:30Z"},
+    {"id": "d3-r1", "role": "tool_result", "ref": null, "text": "{\"GroupId\": \"sg-07f2\"}", "timestamp": "2026-10-16T15:00:35Z"}
+  ],
+  "usage": []
+}

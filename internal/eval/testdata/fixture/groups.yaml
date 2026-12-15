@@ -1,0 +1,5 @@
+groups:
+  - id: git
+    name: Git
+    description: What happens around a commit.
+    patterns: [branch-before-edit, tag-everything]

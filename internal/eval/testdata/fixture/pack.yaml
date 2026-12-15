@@ -1,0 +1,14 @@
+id: fixture/checks
+name: Fixture checks
+version: 1.2.3
+channel: dev
+
+description: >
+  A second pack, used only by the runner's tests. It names the same block as
+  the built-in packs with different parameters and different text, so a pack
+  release alone is enough to add a pattern.
+
+maintainers:
+  - fixture/engineering
+
+section: Fixture

@@ -1,0 +1,26 @@
+name: Don't widen access
+summary: Catch an open port or a wildcard policy before it is live.
+
+report:
+  seen: >
+    A change that would have widened access was caught in {cases} of
+    {applicable} cases.
+  not_seen: >
+    {count} changes widened access and nothing checked them.
+  continuous: >
+    A scanner runs on every change to these files.
+
+next_step: >
+  Add an IaC scanner to the pipeline that already runs on these files.
+
+advice: >
+  An agent asked to make something reachable will often make it reachable from
+  everywhere, because that is the shortest path to a working result. tfsec,
+  Checkov and Trivy all catch this class, and any of them is enough.
+
+interrupt: >
+  This change opens access to everything.
+
+fix_prompt: >
+  Add an IaC security scanner to the CI workflow for these files, and to
+  pre-commit so it runs before a commit is made. Show me the config first.

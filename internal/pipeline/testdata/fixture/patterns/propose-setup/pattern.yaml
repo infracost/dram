@@ -1,0 +1,15 @@
+# The runner's model-detected pattern. The tests supply the proposals, so its
+# judge prompt is never sent anywhere.
+id: fixture/propose-setup
+version: 1
+status: preview
+group: git
+rung: 0
+
+detection:
+  model:
+    block: propose
+    prompt: judge.md
+    kinds: kinds.yaml
+
+enabled: true

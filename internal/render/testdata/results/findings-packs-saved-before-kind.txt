@@ -1,0 +1,17 @@
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                              │
+│  Recommendations                                                                             │
+│                                                                                              │
+│  20 Nov to 27 Nov                                                                            │
+│  12 sessions read                                                                            │
+│  1 of 1 pack matched                                                                         │
+│    infracost/iac 1.3.0                                                                       │
+│                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────╯
+
+  Infrastructure
+
+  Plan before apply  [met]
+
+  → Run dram recs to act on these, or dram recs --json for the list.

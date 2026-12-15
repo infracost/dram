@@ -1,0 +1,17 @@
+# Handoff | project cli-ai | gap 1h0m: earlier session ended 2026-10-03 09:03, later session started 2026-10-03 10:03
+
+## Earlier session | project cli-ai | 2026-10-03 09:00 | 2 prompts | $0.20 | models claude-opus-5-5 | 1 compactions | peak context 1k
+- E1 09:00 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > add the retry
+  < ok
+- E2 09:02 wait 1m0s $0.10 ctx 1k [compaction] tools[] cmds[]
+  > now write it up
+  < Done; mailed [EMAIL].
+
+## Later session | project cli-ai | 2026-10-03 10:03 | 2 prompts | $0.20 | models claude-opus-5-5 | peak context 1k
+- L1 10:03 wait 1m0s $0.10 ctx 1k [invokes clear] tools[] cmds[]
+  > <command-message>clear</command-message>
+  < ok
+- L2 10:05 wait 1m0s $0.10 ctx 1k tools[] cmds[]
+  > carry on with the retry write-up
+  < ok

@@ -1,0 +1,439 @@
+[
+ {
+  "name": "conflicting_ttl_range",
+  "op": "estimate_record",
+  "args": [
+   {
+    "id": "r",
+    "ref": {},
+    "source": "claude",
+    "model": "m",
+    "native": {
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 200
+     }
+    },
+    "tokens": {
+     "input_tokens": 1000,
+     "cached_input_tokens": 500,
+     "cache_write_input_tokens": 0,
+     "output_tokens": 100,
+     "reasoning_output_tokens": 50,
+     "total_tokens": 1100
+    }
+   },
+   {
+    "usd_per_million": {
+     "input": 5,
+     "cache_read": 0.5,
+     "cache_write_5m": 6.25,
+     "cache_write_1h": 10,
+     "cache_write": 6.25,
+     "output": 25
+    }
+   }
+  ],
+  "expected": {
+   "status": "estimated",
+   "low_usd": "0.00525",
+   "high_usd": "0.00725",
+   "issues": [
+    "Native cache_creation TTL details exceed aggregate cache-write tokens; price both interpretations"
+   ],
+   "fresh_input_tokens": 500,
+   "long_context": false,
+   "model": "m",
+   "ref": {},
+   "usage_id": "r"
+  }
+ },
+ {
+  "name": "distinct_categories",
+  "op": "estimate_record",
+  "args": [
+   {
+    "id": "r",
+    "ref": {},
+    "source": "claude",
+    "model": "m",
+    "native": {
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 200
+     }
+    },
+    "tokens": {
+     "input_tokens": 1000,
+     "cached_input_tokens": 500,
+     "cache_write_input_tokens": 200,
+     "output_tokens": 100,
+     "reasoning_output_tokens": 50,
+     "total_tokens": 1100
+    }
+   },
+   {
+    "usd_per_million": {
+     "input": 5,
+     "cache_read": 0.5,
+     "cache_write_5m": 6.25,
+     "cache_write_1h": 10,
+     "cache_write": 6.25,
+     "output": 25
+    }
+   }
+  ],
+  "expected": {
+   "status": "estimated",
+   "low_usd": "0.00625",
+   "high_usd": "0.00625",
+   "issues": [],
+   "fresh_input_tokens": 300,
+   "long_context": false,
+   "model": "m",
+   "ref": {},
+   "usage_id": "r"
+  }
+ },
+ {
+  "name": "long_context_threshold",
+  "op": "estimate_record",
+  "args": [
+   {
+    "id": "r",
+    "ref": {},
+    "source": "codex",
+    "model": "m",
+    "native": {},
+    "tokens": {
+     "input_tokens": 272001,
+     "cached_input_tokens": 0,
+     "cache_write_input_tokens": 0,
+     "output_tokens": 100,
+     "reasoning_output_tokens": 50,
+     "total_tokens": 1100
+    }
+   },
+   {
+    "usd_per_million": {
+     "input": 5,
+     "cache_read": 0.5,
+     "cache_write_5m": 6.25,
+     "cache_write_1h": 10,
+     "cache_write": 6.25,
+     "output": 25
+    },
+    "long_context_above_input_tokens": 272000,
+    "input_tiers": [
+     {
+      "above_input_tokens": 272000,
+      "usd_per_million": {
+       "input": 10,
+       "cache_read": 1,
+       "cache_write_5m": 12.5,
+       "cache_write_1h": 20,
+       "cache_write": 12.5,
+       "output": 37.5
+      }
+     }
+    ]
+   }
+  ],
+  "expected": {
+   "status": "estimated",
+   "low_usd": "2.72376",
+   "high_usd": "2.72376",
+   "issues": [],
+   "fresh_input_tokens": 272001,
+   "long_context": true,
+   "model": "m",
+   "ref": {},
+   "usage_id": "r"
+  }
+ },
+ {
+  "name": "long_context_threshold",
+  "op": "estimate_record",
+  "args": [
+   {
+    "id": "r",
+    "ref": {},
+    "source": "codex",
+    "model": "m",
+    "native": {},
+    "tokens": {
+     "input_tokens": 272000,
+     "cached_input_tokens": 0,
+     "cache_write_input_tokens": 0,
+     "output_tokens": 100,
+     "reasoning_output_tokens": 50,
+     "total_tokens": 1100
+    }
+   },
+   {
+    "usd_per_million": {
+     "input": 5,
+     "cache_read": 0.5,
+     "cache_write_5m": 6.25,
+     "cache_write_1h": 10,
+     "cache_write": 6.25,
+     "output": 25
+    },
+    "long_context_above_input_tokens": 272000,
+    "input_tiers": [
+     {
+      "above_input_tokens": 272000,
+      "usd_per_million": {
+       "input": 10,
+       "cache_read": 1,
+       "cache_write_5m": 12.5,
+       "cache_write_1h": 20,
+       "cache_write": 12.5,
+       "output": 37.5
+      }
+     }
+    ]
+   }
+  ],
+  "expected": {
+   "status": "estimated",
+   "low_usd": "1.3625",
+   "high_usd": "1.3625",
+   "issues": [],
+   "fresh_input_tokens": 272000,
+   "long_context": false,
+   "model": "m",
+   "ref": {},
+   "usage_id": "r"
+  }
+ },
+ {
+  "name": "partial_coverage_explicit",
+  "op": "estimate",
+  "args": [
+   [
+    {
+     "id": "r",
+     "ref": {},
+     "source": "claude",
+     "model": "m",
+     "native": {},
+     "tokens": {
+      "input_tokens": 1000,
+      "cached_input_tokens": 500,
+      "cache_write_input_tokens": 200,
+      "output_tokens": 100,
+      "reasoning_output_tokens": 50,
+      "total_tokens": 1100
+     }
+    }
+   ],
+   {
+    "currency": "USD",
+    "as_of": "today",
+    "scenario": "test",
+    "assumptions": [],
+    "models": {}
+   }
+  ],
+  "expected": {
+   "catalog_data_version": null,
+   "catalog_response_sha256": "",
+   "catalog_source": "",
+   "category": "counterfactual_api_token_estimate",
+   "currency": "USD",
+   "rate_date": "today",
+   "scenario": "test",
+   "assumptions": [],
+   "models": {
+    "claude / m": {
+     "model": "m",
+     "source": "claude",
+     "tokens": {
+      "input_tokens": 1000,
+      "cached_input_tokens": 500,
+      "cache_write_input_tokens": 200,
+      "output_tokens": 100,
+      "reasoning_output_tokens": 50,
+      "total_tokens": 1100
+     },
+     "records": 1,
+     "priced_records": 0,
+     "unpriced_records": 1,
+     "uncertain_records": 0,
+     "low_usd": "0",
+     "high_usd": "0",
+     "rate": null
+    }
+   },
+   "priced_subtotal_low_usd": "0",
+   "priced_subtotal_high_usd": "0",
+   "unpriced_records": 1,
+   "synthetic_zero_usage_records_excluded": 0,
+   "rows": [
+    {
+     "status": "unpriced",
+     "reason": "No exact model price in catalog",
+     "usage_id": "r",
+     "model": "m",
+     "ref": {}
+    }
+   ]
+  }
+ },
+ {
+  "name": "reasoning_not_added",
+  "op": "estimate_record",
+  "args": [
+   {
+    "id": "r",
+    "ref": {},
+    "source": "codex",
+    "model": "m",
+    "native": {},
+    "tokens": {
+     "input_tokens": 1000,
+     "cached_input_tokens": 500,
+     "cache_write_input_tokens": 200,
+     "output_tokens": 100,
+     "reasoning_output_tokens": 50,
+     "total_tokens": 1100
+    }
+   },
+   {
+    "usd_per_million": {
+     "input": 5,
+     "cache_read": 0.5,
+     "cache_write_5m": 6.25,
+     "cache_write_1h": 10,
+     "cache_write": 6.25,
+     "output": 25
+    }
+   }
+  ],
+  "expected": {
+   "status": "estimated",
+   "low_usd": "0.0055",
+   "high_usd": "0.0055",
+   "issues": [],
+   "fresh_input_tokens": 300,
+   "long_context": false,
+   "model": "m",
+   "ref": {},
+   "usage_id": "r"
+  }
+ },
+ {
+  "name": "reasoning_not_added",
+  "op": "estimate_record",
+  "args": [
+   {
+    "id": "r",
+    "ref": {},
+    "source": "codex",
+    "model": "m",
+    "native": {},
+    "tokens": {
+     "input_tokens": 1000,
+     "cached_input_tokens": 500,
+     "cache_write_input_tokens": 200,
+     "output_tokens": 100,
+     "reasoning_output_tokens": 999,
+     "total_tokens": 1100
+    }
+   },
+   {
+    "usd_per_million": {
+     "input": 5,
+     "cache_read": 0.5,
+     "cache_write_5m": 6.25,
+     "cache_write_1h": 10,
+     "cache_write": 6.25,
+     "output": 25
+    }
+   }
+  ],
+  "expected": {
+   "status": "estimated",
+   "low_usd": "0.0055",
+   "high_usd": "0.0055",
+   "issues": [],
+   "fresh_input_tokens": 300,
+   "long_context": false,
+   "model": "m",
+   "ref": {},
+   "usage_id": "r"
+  }
+ },
+ {
+  "name": "unknown_model_not_zero",
+  "op": "estimate_record",
+  "args": [
+   {
+    "id": "r",
+    "ref": {},
+    "source": "claude",
+    "model": "m",
+    "native": {},
+    "tokens": {
+     "input_tokens": 1000,
+     "cached_input_tokens": 500,
+     "cache_write_input_tokens": 200,
+     "output_tokens": 100,
+     "reasoning_output_tokens": 50,
+     "total_tokens": 1100
+    }
+   },
+   null
+  ],
+  "expected": {
+   "status": "unpriced",
+   "reason": "No exact model price in catalog",
+   "model": "m",
+   "ref": {},
+   "usage_id": "r"
+  }
+ },
+ {
+  "name": "unknown_ttl_range",
+  "op": "estimate_record",
+  "args": [
+   {
+    "id": "r",
+    "ref": {},
+    "source": "claude",
+    "model": "m",
+    "native": {},
+    "tokens": {
+     "input_tokens": 1000,
+     "cached_input_tokens": 500,
+     "cache_write_input_tokens": 200,
+     "output_tokens": 100,
+     "reasoning_output_tokens": 50,
+     "total_tokens": 1100
+    }
+   },
+   {
+    "usd_per_million": {
+     "input": 5,
+     "cache_read": 0.5,
+     "cache_write_5m": 6.25,
+     "cache_write_1h": 10,
+     "cache_write": 6.25,
+     "output": 25
+    }
+   }
+  ],
+  "expected": {
+   "status": "estimated",
+   "low_usd": "0.0055",
+   "high_usd": "0.00625",
+   "issues": [
+    "Cache-write TTL unavailable for some tokens; 5m-to-1h rate range"
+   ],
+   "fresh_input_tokens": 300,
+   "long_context": false,
+   "model": "m",
+   "ref": {},
+   "usage_id": "r"
+  }
+ }
+]

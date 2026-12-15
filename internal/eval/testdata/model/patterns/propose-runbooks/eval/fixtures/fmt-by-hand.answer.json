@@ -1,0 +1,20 @@
+{
+  "items": [
+    {
+      "same_as": "",
+      "kind": "alias",
+      "title": "An alias for the formatting run",
+      "unit": "hand-run formatting commands",
+      "problem": "Terraform was formatted by hand before each plan.",
+      "change": "Add a shell alias that formats the tree and runs the plan, and call it instead.",
+      "existing": "",
+      "effect": "removes-turns",
+      "from_model": "",
+      "to_model": "",
+      "citations": ["S1:p1", "S2:p1"],
+      "signal": {"type": "shell", "value": "terraform fmt", "project": ""},
+      "share": 0,
+      "forks": ""
+    }
+  ]
+}

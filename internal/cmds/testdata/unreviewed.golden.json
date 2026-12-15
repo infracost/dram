@@ -1,0 +1,41 @@
+{
+  "schema_version": 2,
+  "id": "20260101T000000Z-00000000",
+  "started_at": "2026-01-01T00:00:00Z",
+  "finished_at": "2026-01-01T00:00:00Z",
+  "window": {
+    "start": "2026-08-13T00:00:00Z",
+    "end": "2026-09-12T16:00:02Z"
+  },
+  "sessions": 12,
+  "setup_read_at": "2026-01-01T00:00:00Z",
+  "packs": [
+    {
+      "id": "infracost/iac",
+      "name": "Infrastructure as code",
+      "version": "0.3.0",
+      "section": "Infrastructure",
+      "accent": "#0f6b6b",
+      "trust": "builtin",
+      "kind": "builtin"
+    },
+    {
+      "id": "infracost/recommend",
+      "name": "Recommendations",
+      "version": "0.1.0",
+      "section": "Recommendations",
+      "trust": "builtin",
+      "kind": "builtin"
+    }
+  ],
+  "recommendations": [],
+  "usage": {
+    "cache_write": 0,
+    "cached_input": 0,
+    "calls": 0,
+    "charged_usd": "0",
+    "estimated_calls": 0,
+    "input": 0,
+    "output": 0
+  }
+}

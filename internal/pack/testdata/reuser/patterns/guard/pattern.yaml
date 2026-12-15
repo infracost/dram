@@ -1,0 +1,5 @@
+id: example/guard
+reuses: infracost/recommend
+parameters:
+  may_cite:
+    add: [skill]

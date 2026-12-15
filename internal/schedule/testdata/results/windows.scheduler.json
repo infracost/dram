@@ -1,0 +1,1 @@
+{"installation":{"command":["$EXE","run","--scheduled","--state-dir","$STATE"],"installed_at":"<TIME>","interval_seconds":21600,"mechanism":"task_scheduler"},"installed":true,"next_run":"10/17/2026 6:00:00 PM","platform":"windows","scheduler_loaded":true,"state_dir":"$STATE"}

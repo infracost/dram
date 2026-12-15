@@ -1,0 +1,13 @@
+groups:
+  - id: iac
+    name: Infrastructure
+    description: >
+      Checks that run before a change reaches a cloud account.
+    # Foundational first, advanced last.
+    patterns:
+      - plan-before-apply
+      - price-before-apply
+      - dont-widen-access
+      - tag-what-it-creates
+      - dont-drift
+      - right-size-it

@@ -1,0 +1,11 @@
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                              │
+│  Background run                                                                              │
+│                                                                                              │
+│  On, but installed from another state directory                                              │
+│                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────╯
+  Last run  none yet
+  → Run dram schedule on to run it from this state directory instead.
+

@@ -1,0 +1,44 @@
+id: infracost/dont-drift
+version: 1
+status: stable
+group: iac
+rung: 5
+
+# Only applies in a repository that manages infrastructure as code. Clicking in
+# a console is a different conversation.
+applies_to:
+  block: repo_file_matches
+  glob: '**/*.tf'
+  present: true
+
+detection:
+  code:
+    - block: tool_call_sequence
+      id: mutating-cli
+      later:
+        tool: Bash
+        command_matches: '^(aws|gcloud|az)\s+\S+\s+(create|delete|update|put|modify|set|attach|detach)'
+      fires_when: later_present
+
+seen:
+  when: the change was made in code and applied, rather than through the cloud CLI
+
+continuous:
+  mechanisms:
+    - block: permission_rule
+      id: deny-cloud-mutations
+      kind: deny
+      matches: '^(aws|gcloud|az)\s+\S+\s+(create|delete|update|put|modify)'
+  held:
+    applies_when: a mutating cloud CLI call is attempted in an IaC repository
+    holds_when: the rule refused it
+    not_holding_when: it ran and the state now differs from the code
+
+automate: >
+  Deny mutating cloud CLI verbs in repositories that hold Terraform, and allow
+  the read-only ones, so the agent can still look things up.
+
+outcomes: [repeat_correction]
+requires: []
+opportunities: true
+enabled: true

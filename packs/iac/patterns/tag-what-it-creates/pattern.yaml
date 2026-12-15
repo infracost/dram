@@ -1,0 +1,45 @@
+id: infracost/tag-what-it-creates
+version: 1
+status: stable
+group: iac
+rung: 4
+
+applies_to:
+  block: repo_file_matches
+  glob: '**/*.tf'
+  changed: true
+  contains: '^resource\s'
+
+detection:
+  code:
+    - block: repo_file_matches
+      id: untagged-resource
+      scope: added_blocks
+      block_matches: '^resource\s+"(aws|google|azurerm)_'
+      missing: 'tags\s*='
+    - block: ci_runs
+      id: policy-check
+      tools: [infracost, conftest, opa, checkov]
+      where: [github_actions, gitlab_ci, pre_commit]
+
+seen:
+  when: a new resource carried the required tags when it was added
+
+continuous:
+  mechanisms:
+    - block: ci_runs
+      id: ci-policy
+      tools: [infracost, conftest, opa, checkov]
+  held:
+    applies_when: a new taggable resource is added
+    holds_when: it carries the required keys, or a policy check failed the change
+    not_holding_when: it was applied untagged
+
+automate: >
+  Put the required keys in a default_tags block on the provider, so a new
+  resource carries them without anyone deciding to.
+
+outcomes: [repeat_correction]
+requires: []
+opportunities: true
+enabled: true

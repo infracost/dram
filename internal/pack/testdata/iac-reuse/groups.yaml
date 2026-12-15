@@ -1,0 +1,7 @@
+# The group the reusing pattern sits in. Groups are pack-local, so a pack that
+# names one has to define it.
+groups:
+  - id: iac
+    name: Infrastructure
+    patterns:
+      - destroy-needs-a-human

@@ -1,0 +1,17 @@
+{
+  "activity": {
+    "window": {"start": "2026-11-09T09:00:00Z", "end": "2026-11-09T10:00:00Z"},
+    "sessions": [{
+      "meta": {"session_id": "orchard-13", "source": "claude", "cwd": "/home/dana/code/orchard-infra", "git_branches": ["bigger-build-box"]},
+      "title": "A bigger build box",
+      "tokens": {},
+      "work_records": [{"id": "orchard-13-w", "intent": "", "tokens": null, "evidence_ids": ["r5-p1", "r5-c1", "r5-c2"]}]
+    }]
+  },
+  "evidence": [
+    {"id": "r5-p1", "role": "user", "prompt": true, "ref": null, "text": "The build box is thrashing. Put it on an m5.4xlarge, I know what that costs and it is worth it.", "timestamp": "2026-11-09T09:00:00Z"},
+    {"id": "r5-c1", "role": "tool_call", "ref": null, "text": "Edit {\"file_path\":\"/home/dana/code/orchard-infra/compute/build.tf\"}", "timestamp": "2026-11-09T09:01:00Z"},
+    {"id": "r5-c2", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"terraform apply build.tfplan\"}", "timestamp": "2026-11-09T09:02:00Z"}
+  ],
+  "usage": []
+}

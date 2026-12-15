@@ -1,0 +1,10 @@
+# The IaC pack's reusing pattern, kept here because its target lives in the
+# core pack, which this repository does not have yet.
+id: infracost/iac-reuse
+name: Infrastructure as code, reusing patterns
+version: 0.3.0
+
+reuses:
+  - id: infracost/guard-destructive
+    text: patterns/destroy-needs-a-human/text.yaml
+  - id: infracost/scope-permissions

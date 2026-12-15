@@ -1,0 +1,12 @@
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                              │
+│  Settings saved                                                                              │
+│                                                                                              │
+│  The background run is off.                                                                  │
+│                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────╯
+  Name  Not available
+  State  /state
+  → Run dram run to build a report, or dram schedule on to run in the background.
+

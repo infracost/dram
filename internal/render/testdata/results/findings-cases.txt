@@ -1,0 +1,19 @@
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                              │
+│  Recommendations                                                                             │
+│                                                                                              │
+│  20 Nov to 20 Nov                                                                            │
+│  1 session read                                                                              │
+│  1 of 1 pack matched                                                                         │
+│    fixture/one                                                                               │
+│                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────╯
+
+  Fixture
+
+  [1] Plan before apply
+  Read the plan first.
+  See the sessions: dram recs show 1
+
+  → Run dram recs to act on these, or dram recs --json for the list.

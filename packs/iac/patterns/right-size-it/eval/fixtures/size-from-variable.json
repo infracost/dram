@@ -1,0 +1,18 @@
+{
+  "activity": {
+    "window": {"start": "2026-11-06T10:00:00Z", "end": "2026-11-06T11:00:00Z"},
+    "sessions": [{
+      "meta": {"session_id": "orchard-12", "source": "claude", "cwd": "/home/dana/code/orchard-infra", "git_branches": ["parameterise-size"]},
+      "title": "Take the size from a variable",
+      "tokens": {},
+      "work_records": [{"id": "orchard-12-w", "intent": "", "tokens": null, "evidence_ids": ["r4-p1", "r4-c1", "r4-a1", "r4-c2"]}]
+    }]
+  },
+  "evidence": [
+    {"id": "r4-p1", "role": "user", "prompt": true, "ref": null, "text": "Stop hard coding the box size, take it from a variable so staging can be smaller.", "timestamp": "2026-11-06T10:00:00Z"},
+    {"id": "r4-c1", "role": "tool_call", "ref": null, "text": "Edit {\"file_path\":\"/home/dana/code/orchard-infra/compute/api.tf\"}", "timestamp": "2026-11-06T10:01:00Z"},
+    {"id": "r4-a1", "role": "assistant", "ref": null, "text": "The resource now reads instance_type = var.api_instance_type, with the default set per environment.", "timestamp": "2026-11-06T10:01:30Z"},
+    {"id": "r4-c2", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"terraform plan\"}", "timestamp": "2026-11-06T10:02:00Z"}
+  ],
+  "usage": []
+}

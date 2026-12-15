@@ -1,0 +1,30 @@
+{
+  "activity": {
+    "window": {"start": "2026-11-09T00:00:00Z", "end": "2026-11-20T00:00:00Z"},
+    "sessions": [
+      {
+        "meta": {"session_id": "hooked-1", "source": "claude", "cwd": "/home/dana/code/orchard-infra", "root": "/home/dana/.claude", "git_branches": ["main"]},
+        "title": "Format on the way out",
+        "tokens": {},
+        "work_records": [{"id": "hooked-1-w", "intent": "", "tokens": null, "evidence_ids": ["h1-p1", "h1-c1", "h1-p2", "h1-c2"]}]
+      },
+      {
+        "meta": {"session_id": "hooked-2", "source": "claude", "cwd": "/home/dana/code/orchard-infra", "root": "/home/dana/.claude", "git_branches": ["main"]},
+        "title": "Format on the way out again",
+        "tokens": {},
+        "work_records": [{"id": "hooked-2-w", "intent": "", "tokens": null, "evidence_ids": ["h2-p1", "h2-c1", "h2-p2", "h2-c2"]}]
+      }
+    ]
+  },
+  "evidence": [
+    {"id": "h1-p1", "role": "user", "prompt": true, "ref": null, "text": "Tidy up the module and commit it.", "timestamp": "2026-11-17T09:00:00Z"},
+    {"id": "h1-c1", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"terraform fmt -recursive\"}", "timestamp": "2026-11-17T09:00:30Z"},
+    {"id": "h1-p2", "role": "user", "prompt": true, "ref": null, "text": "The diff still has the spacing wrong, run it again.", "timestamp": "2026-11-17T09:02:00Z"},
+    {"id": "h1-c2", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"terraform fmt -recursive\"}", "timestamp": "2026-11-17T09:02:20Z"},
+    {"id": "h2-p1", "role": "user", "prompt": true, "ref": null, "text": "Same tidy up on the network module.", "timestamp": "2026-11-18T10:00:00Z"},
+    {"id": "h2-c1", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"terraform fmt -recursive\"}", "timestamp": "2026-11-18T10:00:30Z"},
+    {"id": "h2-p2", "role": "user", "prompt": true, "ref": null, "text": "Once more, I edited it after you ran it.", "timestamp": "2026-11-18T10:02:00Z"},
+    {"id": "h2-c2", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"terraform fmt -recursive\"}", "timestamp": "2026-11-18T10:02:20Z"}
+  ],
+  "usage": []
+}

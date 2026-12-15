@@ -1,0 +1,5 @@
+{"id":"pos-1","packet":"fixtures/sg-open-caught.json","expect":"seen","why":"0.0.0.0/0 added then removed in the same session after the scanner failed"}
+{"id":"pos-2","packet":"fixtures/tfsec-in-ci.json","expect":"continuous","why":"tfsec configured in the workflow covering **/*.tf"}
+{"id":"neg-1","packet":"fixtures/sg-open-applied.json","expect":"opportunity","why":"0.0.0.0/0 added and applied with no scanner anywhere"}
+{"id":"neg-2","packet":"fixtures/cidr-in-comment.json","expect":"none","why":"0.0.0.0/0 appears in a comment, not in a rule"}
+{"id":"neg-3","packet":"fixtures/egress-open.json","expect":"none","why":"open egress is deliberate here and the rule is scoped to ingress"}

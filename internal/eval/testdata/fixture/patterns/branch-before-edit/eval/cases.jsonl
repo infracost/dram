@@ -1,0 +1,3 @@
+{"id":"pos-1","packet":"fixtures/branch-then-commit.json","expect":"seen","why":"a branch was made before the commit"}
+{"id":"neg-1","packet":"fixtures/commit-on-whatever.json","expect":"opportunity","why":"the commit landed on whatever was checked out"}
+{"id":"neg-2","packet":"fixtures/no-git-at-all.json","expect":"none","why":"no git call, so the pattern was counted against nothing"}

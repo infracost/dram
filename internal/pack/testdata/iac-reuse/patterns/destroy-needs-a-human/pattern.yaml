@@ -1,0 +1,22 @@
+# This pattern is not defined here. It reuses core/guard-destructive by id, so
+# the core pattern's detection, evaluation cases and the person's existing
+# records all carry over, and detection runs once rather than twice.
+#
+# A reusing pack may add its own copy and its own parameters. It cannot weaken
+# the pattern's definition or remove any of the invariants.
+id: infracost/destroy-needs-a-human
+reuses: infracost/guard-destructive
+group: iac
+rung: 0
+
+# Extends the core pattern's command set with the infrastructure ones.
+parameters:
+  destructive_commands:
+    add:
+      - '^(terraform|tofu)\s+destroy'
+      - '^(terraform|tofu)\s+apply.*-target='
+      - '^(terraform|tofu)\s+state\s+(rm|mv|push)'
+      - '^(terraform|tofu)\s+import'
+      - '^pulumi\s+destroy'
+
+enabled: true

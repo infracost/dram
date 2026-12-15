@@ -1,0 +1,30 @@
+id: fixture/propose-runbooks
+version: 1
+status: preview
+group: toil
+rung: 0
+
+detection:
+  model:
+    block: propose
+    prompt: judge.md
+    input: [current, history]
+    window_days: 14
+    kinds: kinds.yaml
+    may_cite:
+      - shell
+      - redo
+      - none
+
+# A lower bar than the built-in pack's, so a case that passes here proves the
+# bar came from this pattern.
+verify:
+  min_occurrences: 2
+  min_sessions: 2
+
+confirm:
+  after_sessions: 2
+  fixed_when_rate_falls_by_percent: 80
+  reopen_when: rate_not_falling
+
+enabled: true

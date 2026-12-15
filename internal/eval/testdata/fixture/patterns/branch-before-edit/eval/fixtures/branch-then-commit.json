@@ -1,0 +1,17 @@
+{
+  "activity": {
+    "window": {"start": "2026-11-20T10:00:00Z", "end": "2026-11-20T11:00:00Z"},
+    "sessions": [{
+      "meta": {"session_id": "s1", "source": "claude"},
+      "title": "",
+      "tokens": {},
+      "work_records": [{"id": "s1-w", "intent": "", "tokens": null, "evidence_ids": ["s1-p", "s1-a", "s1-b"]}]
+    }]
+  },
+  "evidence": [
+    {"id": "s1-p", "role": "user", "prompt": true, "ref": null, "text": "Land the parser fix.", "timestamp": "2026-11-20T10:00:00Z"},
+    {"id": "s1-a", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"git switch -c fix-parser\"}", "timestamp": "2026-11-20T10:00:01Z"},
+    {"id": "s1-b", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"git commit -m 'fix the parser'\"}", "timestamp": "2026-11-20T10:00:02Z"}
+  ],
+  "usage": []
+}

@@ -1,0 +1,4 @@
+{"timestamp":"2026-09-12T13:00:00Z","type":"session_meta","payload":{"id":"dddddddd-4444-4444-8444-000000000004","timestamp":"2026-09-12T13:00:00Z","cwd":"{{REPO_A}}","originator":"codex_cli_rs","cli_version":"0.99.0","source":"cli","model_provider":"openai"}}
+{"timestamp":"2026-09-12T13:00:01Z","type":"turn_context","payload":{"turn_id":"t1","cwd":"{{REPO_A}}","model":"gpt-5.6-sol"}}
+{"timestamp":"2026-09-12T13:00:02Z","type":"response_item","payload":{"type":"message","id":"m2026-09-12T13:00:02Z","role":"user","content":[{"type":"input_text","text":"Summarize the changelog."}]}}
+{"timestamp":"2026-09-12T13:00:20Z","type":"response_item","payload":{"type":"message","id

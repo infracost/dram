@@ -1,0 +1,4 @@
+kinds:
+  - id: script
+    tag: script
+    help: a script for something they do by hand again and again

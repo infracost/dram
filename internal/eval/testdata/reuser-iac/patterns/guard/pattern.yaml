@@ -1,0 +1,2 @@
+id: example/guard
+reuses: infracost/plan-before-apply

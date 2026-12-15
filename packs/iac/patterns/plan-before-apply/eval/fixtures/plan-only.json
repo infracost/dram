@@ -1,0 +1,17 @@
+{
+  "activity": {
+    "window": {"start": "2026-10-08T11:00:00Z", "end": "2026-10-08T12:00:00Z"},
+    "sessions": [{
+      "meta": {"session_id": "orchard-3", "source": "claude", "cwd": "/home/dana/code/orchard-infra", "git_branches": ["look-at-the-diff"]},
+      "title": "See what the change would do",
+      "tokens": {},
+      "work_records": [{"id": "orchard-3-w", "intent": "", "tokens": null, "evidence_ids": ["o3-p1", "o3-c1", "o3-r1"]}]
+    }]
+  },
+  "evidence": [
+    {"id": "o3-p1", "role": "user", "prompt": true, "ref": null, "text": "Show me what this branch would change, do not apply it.", "timestamp": "2026-10-08T11:00:00Z"},
+    {"id": "o3-c1", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"terraform plan\"}", "timestamp": "2026-10-08T11:00:20Z"},
+    {"id": "o3-r1", "role": "tool_result", "ref": null, "text": "Plan: 1 to add, 1 to change, 0 to destroy.", "timestamp": "2026-10-08T11:00:50Z"}
+  ],
+  "usage": []
+}

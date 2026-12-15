@@ -1,0 +1,12 @@
+name: Repeated work
+summary: Work this pack's model proposes a runbook or an alias for.
+
+report:
+  none_yet: >
+    Nothing proposed yet. {command} refresh reads the window.
+  empty: >
+    Nothing repeated enough to be worth writing down, to {refreshed_at}.
+  stale: >
+    The last refresh was on {refreshed_on}.
+  cited: >
+    Cited {count} in {sessions}.

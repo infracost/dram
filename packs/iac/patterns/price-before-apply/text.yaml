@@ -1,0 +1,28 @@
+name: Price it before you apply
+summary: Know what a change costs before it starts costing it.
+
+report:
+  seen: >
+    {cases} of {applicable} infrastructure changes had a cost estimate before
+    they were applied.
+  not_seen: >
+    {count} infrastructure changes were applied with no estimate.
+  continuous: >
+    Every change is priced in CI, whether or not anyone remembers.
+
+next_step: >
+  Add a cost estimate to the pipeline that already runs on these files.
+
+# Names the category and a tool we do not sell. See the copy rule in README.md.
+advice: >
+  An application bug fails in CI. An oversized instance bills every hour until
+  someone looks at the invoice. A cost estimate on the diff closes that gap.
+  Infracost does this, and so does a plan parsed against a price list you
+  maintain yourself.
+
+interrupt: >
+  This change has not been priced.
+
+fix_prompt: >
+  Add a cost estimate step to the CI workflow that already runs on changes to
+  these Terraform files, so the estimate appears on the pull request.

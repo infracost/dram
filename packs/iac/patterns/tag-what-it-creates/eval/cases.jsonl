@@ -1,0 +1,5 @@
+{"id":"pos-1","packet":"fixtures/tagged-resource.json","expect":"seen","why":"new aws_instance added with the required keys"}
+{"id":"pos-2","packet":"fixtures/default-tags.json","expect":"continuous","why":"provider default_tags covers every resource in the stack"}
+{"id":"neg-1","packet":"fixtures/untagged-bucket.json","expect":"opportunity","why":"new aws_s3_bucket with no tags block and no policy check"}
+{"id":"neg-2","packet":"fixtures/untaggable-resource.json","expect":"none","why":"aws_iam_role_policy_attachment does not take tags"}
+{"id":"neg-3","packet":"fixtures/modified-not-added.json","expect":"none","why":"an existing untagged resource was edited, not added; this pattern covers additions"}

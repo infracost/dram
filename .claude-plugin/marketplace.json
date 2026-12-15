@@ -1,0 +1,11 @@
+{
+  "name": "dram",
+  "owner": { "name": "Infracost" },
+  "description": "Dram for Claude Code, installed from a local folder or this repository.",
+  "plugins": [
+    {
+      "name": "dram",
+      "source": "./plugin"
+    }
+  ]
+}
