@@ -5,8 +5,8 @@ import { units } from '../text'
 
 export type Ui = Pick<ElementTable, 'Box' | 'Text'>
 
-/** Recommendations the person hasn't looked at yet, and what Show does about them. */
-export type Ready = { count: number; onShow: () => void }
+/** A status's Show button: how many recommendations the person hasn't looked at yet, none for a quiet button, and what a press does. */
+export type Show = { unseenRecs: number; onPress: () => void }
 
 /** The pane's right padding in cells, one more than its left so it sits off the edge. */
 export const PANE_PADDING_RIGHT = 2
@@ -16,22 +16,22 @@ export const WIDE_COLUMNS = 64
 
 /**
  * A turn's status: in the terminal indented under the closing line, on the desktop flush under the last message.
- * With `ready`, it opens by saying recommendations are ready and ends with a Show button; `id` keys that button.
+ * Every status ends with a Show button, keyed by `id`. It is dim, and takes the line's one accent color only while
+ * there are recommendations the person hasn't looked at, which the line then opens by saying.
  */
-export function statusRow({ Box, Text, Button }: Ui & Pick<ElementTable, 'Button'>, note: TurnNote, indent: number, id: string, ready?: Ready): RenderElement {
+export function statusRow({ Box, Text, Button }: Ui & Pick<ElementTable, 'Button'>, note: TurnNote, indent: number, id: string, show: Show): RenderElement {
+  const hasNews = show.unseenRecs > 0
   return (
     <Box paddingLeft={indent} flexDirection="row" gap="sm">
       <Text size="caption" color={note.isWarning ? 'warning' : 'subtle'}>
-        {ready && <Text color="suggestion">{`● ${units(ready.count, 'recommendation')} ready`}</Text>}
-        {ready && ' · '}
+        {hasNews && <Text color="suggestion">{`● ${units(show.unseenRecs, 'recommendation')} ready`}</Text>}
+        {hasNews && ' · '}
         {note.isWarning ? '◐ ' : ''}
         {note.status}
       </Text>
-      {ready && (
-        <Button key={`show/${id}`} plain onPress={ready.onShow}>
-          <Text size="caption" color="suggestion">Show</Text>
-        </Button>
-      )}
+      <Button key={`show/${id}`} plain onPress={show.onPress}>
+        <Text size="caption" color={hasNews ? 'suggestion' : 'subtle'}>Show</Text>
+      </Button>
     </Box>
   )
 }

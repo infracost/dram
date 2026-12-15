@@ -10,7 +10,7 @@ import { dollars, thousands } from './text'
 export type TurnNote = {
   status: string
   isWarning: boolean
-  /** How many recommendations this answer's status offered when its Show was pressed, so the line and its button stay as they were. */
+  /** How many recommendations this answer's status offered when its Show was pressed, so the line stays as it was. */
   shownRecs?: number
 }
 

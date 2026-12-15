@@ -132,6 +132,14 @@ test("a closing line drawn while the turn is still being measured gets that turn
 
 const lineSite = (id: string): Site => ({ plugin: 'dram', surface: 'desktop', component: 'TurnDuration', requestId: id, props: { word: 'Baked', durationMs: 1000 } })
 
+/** The color of a closing line's Show button. */
+async function showColor($: Parameters<typeof closingLine>[0], id: string) {
+  const ui = await $.ui.mount(lineSite(id))
+  const texts = await ui.findAll({ type: 'Text' })
+  await ui.unmount()
+  return texts.find(text => text.text === 'Show')?.props.color
+}
+
 /** Presses Show on a closing line, then lets what it started finish. */
 async function pressShow($: Parameters<typeof closingLine>[0], clock: { settle: () => Promise<unknown> }, id: string) {
   const ui = await $.ui.mount(lineSite(id))
@@ -140,7 +148,7 @@ async function pressShow($: Parameters<typeof closingLine>[0], clock: { settle: 
   await clock.settle()
 }
 
-test('recommendations not yet looked at are offered on the latest answer; Show opens them and its line stays as it was', async ($, on) => {
+test('recommendations not yet looked at are named on the latest answer in the accent color; Show opens them and its line stays as it was', async ($, on) => {
   const { clock, opened } = engine(on, { usage: () => usageAt(20000), infracost: { recs: RECS() } })
   await start($, clock)
 
@@ -148,18 +156,32 @@ test('recommendations not yet looked at are offered on the latest answer; Show o
   await closingLine($, 'line-1')
   await turn($, 't2')
   expect(await closingLine($, 'line-2')).toContain('● 4 recommendations ready · ')
-  expect(await closingLine($, 'line-2')).toContain('Show')
+  expect(await showColor($, 'line-2')).toBe('suggestion')
   expect(await closingLine($, 'line-1')).not.toContain('ready')
+  expect(await showColor($, 'line-1')).toBe('subtle')
 
   await pressShow($, clock, 'line-2')
   expect(opened).toEqual(['summary'])
   expect(await paneButtons($)).toContain('todo 5')
   expect(await closingLine($, 'line-2')).toContain('● 4 recommendations ready · ')
-  expect(await closingLine($, 'line-2')).toContain('Show')
+  expect(await showColor($, 'line-2')).toBe('suggestion')
 
   await turn($, 't3')
   expect(await closingLine($, 'line-3')).not.toContain('ready')
-  expect(await closingLine($, 'line-2')).toContain('Show')
+  expect(await showColor($, 'line-3')).toBe('subtle')
+})
+
+test('every status ends with a dim Show that opens the summary as /dram does', async ($, on) => {
+  const recs = RECS()
+  const { clock, opened, store } = engine(on, { usage: () => usageAt(20000), infracost: { recs } })
+  store.set('seenRefresh', recs.refreshed_at)
+  await turn($, 't1')
+  expect(await closingLine($, 'line-1')).toContain('Show')
+  expect(await showColor($, 'line-1')).toBe('subtle')
+
+  await pressShow($, clock, 'line-1')
+  expect(opened).toEqual(['summary'])
+  expect(await paneButtons($)).not.toContain('todo 5')
 })
 
 test('recommendations looked at in an earlier session are not offered again until a refresh', async ($, on) => {

@@ -16,7 +16,7 @@ import { background, COMMAND, ENFORCE_WAIT_MS, REFILL_DELAY_MS, settingsFrom, SU
 import { newStatusTracker, refresh, type TurnNote } from './status'
 import { readIsSpendFailed, readRecs, readReplacing, readSpend, readUnseenRecs, resetListFilters, writeHeld, writeHint, writePaneTab, writeSelectedRec } from './store'
 import { aboveBand } from './views/bands'
-import { statusRow, type Ready } from './views/kit'
+import { statusRow, type Show } from './views/kit'
 import { summaryPane } from './views/pane'
 
 const TOOL_DESCRIPTION =
@@ -135,7 +135,7 @@ export const register: Register = (on, options) => {
     const engine = await next(e)
     const note = status.lineNote(e.requestId)
     if (!note?.status || e.props.isExpanded) return engine
-    return withStatus($.ui.resolve(e), engine, note, 2, e.requestId, await readyFor($, settings, note, status.openNote))
+    return withStatus($.ui.resolve(e), engine, note, 2, e.requestId, await showFor($, settings, note, status.openNote))
   })
 
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
@@ -143,7 +143,7 @@ export const register: Register = (on, options) => {
     if (e.surface === 'terminal') return engine
     const note = status.messageNote(e.requestId, e.props.isSummary ?? false)
     if (!note?.status) return engine
-    return withStatus($.ui.resolve(e), engine, note, 0, e.requestId, await readyFor($, settings, note, status.openNote))
+    return withStatus($.ui.resolve(e), engine, note, 0, e.requestId, await showFor($, settings, note, status.openNote))
   })
 
   on('session.measure', async ($, e, next) => {
@@ -171,18 +171,17 @@ export const register: Register = (on, options) => {
 }
 
 /**
- * What the status offers to show. The latest answer's offers recommendations not yet looked at. An answer
- * whose Show was pressed keeps its line and button as they were, so the line doesn't change under the
- * click and the pane can be opened from it again.
+ * A status's Show button. On the latest answer with recommendations not yet looked at, it opens them. An
+ * answer whose Show did that keeps its line as it was, so the line doesn't change under the press. Every
+ * other answer's opens the summary as `/dram` does.
  */
-async function readyFor($: EngineInterface, settings: Settings, note: TurnNote, latest: TurnNote | null): Promise<Ready | undefined> {
-  const count = note.shownRecs ?? (note === latest ? await readUnseenRecs($) : 0)
-  if (count === 0) return undefined
+async function showFor($: EngineInterface, settings: Settings, note: TurnNote, latest: TurnNote | null): Promise<Show> {
+  const unseenRecs = note.shownRecs ?? (note === latest ? await readUnseenRecs($) : 0)
   return {
-    count,
-    onShow: () => {
-      note.shownRecs = count
-      background($, 'opening the recommendations', () => openRecs($, settings))
+    unseenRecs,
+    onPress: () => {
+      if (unseenRecs > 0) note.shownRecs = unseenRecs
+      background($, 'opening the summary', () => (unseenRecs > 0 ? openRecs($, settings) : openSummary($, settings, 'command')))
     },
   }
 }
@@ -251,12 +250,12 @@ function readSpendIfDue($: EngineInterface, settings: Settings, latest: Latest, 
 }
 
 /** The engine's own element with a turn's status under it. */
-function withStatus(t: Pick<ElementTable, 'Box' | 'Text' | 'Button'>, engine: RenderNode, note: TurnNote, indent: number, id: string, ready: Ready | undefined): RenderElement {
+function withStatus(t: Pick<ElementTable, 'Box' | 'Text' | 'Button'>, engine: RenderNode, note: TurnNote, indent: number, id: string, show: Show): RenderElement {
   const { Box } = t
   return (
     <Box flexDirection="column">
       {engine}
-      {statusRow(t, note, indent, id, ready)}
+      {statusRow(t, note, indent, id, show)}
     </Box>
   )
 }
