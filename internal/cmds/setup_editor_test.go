@@ -108,3 +108,21 @@ func TestSetupEditorFrequency(t *testing.T) {
 		t.Fatalf("interval = %v", c.Every)
 	}
 }
+
+// A window too narrow for a name beside its count puts the count on the next
+// line, at the right edge.
+func TestSetupEditorNarrowRows(t *testing.T) {
+	c := twoAgents()
+	for _, width := range []int{16, 18, 22, 30} {
+		m := newSetupEditor(&c)
+		m.width = width
+		if view := ansi.Strip(m.View()); !strings.Contains(view, "212 sessions") || !strings.Contains(view, "Claude") {
+			t.Fatalf("width %d:\n%s", width, view)
+		}
+	}
+	m := newSetupEditor(&c)
+	m.width = 16
+	if view := ansi.Strip(m.View()); !strings.Contains(view, "[✓]  Codex\n       40 sessions") {
+		t.Fatalf("the count did not take its own line:\n%s", view)
+	}
+}

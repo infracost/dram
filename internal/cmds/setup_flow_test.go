@@ -191,6 +191,10 @@ type setupMachine struct {
 	reviews  int
 	loaded   bool
 	offs     int
+	// program is the setup program now running, and installing, when set,
+	// runs while the plugin is being added.
+	program    *setupProgram
+	installing func(context.Context) error
 }
 
 func newSetupMachine(t *testing.T, keys ...rune) *setupMachine {
@@ -220,7 +224,8 @@ func newSetupMachine(t *testing.T, keys ...rune) *setupMachine {
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+"/usr/bin"+string(os.PathListSeparator)+"/bin")
 
 	installed := false
-	saved := []any{atTerminal, runProgram, editChoices, claudePlugin, pluginSource, scheduleOn, startReview, schedulerStatus}
+	saved := []any{atTerminal, runProgram, editChoices, scheduleOn, startReview, schedulerStatus}
+	savedBundle, savedInstall, savedRemove, savedEnabled := pluginBundle, installPlugin, removePlugin, pluginEnabled
 	savedOff, savedSelf := scheduleOff, installSelf
 	scheduleOff = func(context.Context, string) (*collected.ScheduleOffResult, error) {
 		m.offs++
@@ -231,15 +236,16 @@ func newSetupMachine(t *testing.T, keys ...rune) *setupMachine {
 	t.Cleanup(func() {
 		scheduleOff, installSelf = savedOff, savedSelf
 		atTerminal, runProgram, editChoices = saved[0].(func() bool), saved[1].(func(*setupProgram) error), saved[2].(func(*setupChoices) error)
-		claudePlugin = saved[3].(func(context.Context, string, string, ...string) (string, error))
-		pluginSource, startReview = saved[4].(func() (string, error)), saved[6].(func(string) error)
-		scheduleOn = saved[5].(func(context.Context, string, time.Duration) (*collected.ScheduleOnResult, error))
-		schedulerStatus = saved[7].(func(context.Context, string) *collected.ScheduleStatus)
+		pluginBundle, installPlugin, removePlugin, pluginEnabled = savedBundle, savedInstall, savedRemove, savedEnabled
+		startReview = saved[4].(func(string) error)
+		scheduleOn = saved[3].(func(context.Context, string, time.Duration) (*collected.ScheduleOnResult, error))
+		schedulerStatus = saved[5].(func(context.Context, string) *collected.ScheduleStatus)
 	})
 	atTerminal = func() bool { return true }
 	// In place of a terminal: feed the test's keys to the program and run
 	// each command it returns, in order.
 	runProgram = func(p *setupProgram) error {
+		m.program = p
 		var waiting []tea.Msg
 		var take func(tea.Cmd)
 		take = func(cmd tea.Cmd) {
@@ -279,23 +285,23 @@ func newSetupMachine(t *testing.T, keys ...rune) *setupMachine {
 		return nil
 	}
 	editChoices = func(*setupChoices) error { t.Fatal("the change form opened"); return nil }
-	pluginSource = func() (string, error) { return "/bundle", nil }
-	claudePlugin = func(_ context.Context, _, _ string, args ...string) (string, error) {
-		call := strings.Join(args, " ")
-		m.claude = append(m.claude, call)
-		switch call {
-		case "install " + pluginID:
-			installed = true
-		case "uninstall " + pluginID:
-			installed = false
-		case "list --json":
-			if installed {
-				return `[{"id":"dram@dram","enabled":true}]`, nil
+	pluginBundle = func() (string, error) { return "/bundle", nil }
+	installPlugin = func(ctx context.Context, _, _, bundle string) (*collected.PluginInstallResult, error) {
+		m.claude = append(m.claude, "install "+bundle)
+		if m.installing != nil {
+			if err := m.installing(ctx); err != nil {
+				return nil, err
 			}
-			return "[]", nil
 		}
-		return "", nil
+		installed = true
+		return &collected.PluginInstallResult{Action: collected.PluginInstalled, Bundle: bundle, Version: "1.0.0"}, nil
 	}
+	removePlugin = func(context.Context, string, string) error {
+		m.claude = append(m.claude, "remove")
+		installed = false
+		return nil
+	}
+	pluginEnabled = func(context.Context, string, string) bool { return installed }
 	scheduleOn = func(_ context.Context, _ string, every time.Duration) (*collected.ScheduleOnResult, error) {
 		m.schedule++
 		m.loaded = true
@@ -324,7 +330,7 @@ func TestSetupAppliesTheDefaultsOnEnter(t *testing.T) {
 	if got := m.setting(t, "telemetry"); got != "on" {
 		t.Fatalf("telemetry = %q", got)
 	}
-	if !slices.Contains(m.claude, "marketplace add /bundle") || !slices.Contains(m.claude, "install "+pluginID) {
+	if !slices.Contains(m.claude, "install /bundle") {
 		t.Fatalf("plugin calls: %v", m.claude)
 	}
 	if m.schedule != 1 || m.reviews != 1 {
@@ -389,7 +395,7 @@ func TestSetupRerunStartsFromWhatIsInPlace(t *testing.T) {
 	}
 	m.claude = nil
 	mustExecute(t, m.state, "setup")
-	if !slices.Contains(m.claude, "uninstall "+pluginID) {
+	if !slices.Contains(m.claude, "remove") {
 		t.Fatalf("plugin calls: %v", m.claude)
 	}
 	if m.reviews != 1 || m.offs != 1 {
@@ -462,5 +468,150 @@ func TestSetupChangesInstalledInterval(t *testing.T) {
 	mustExecute(t, m.state, "setup")
 	if got := m.setting(t, "schedule.every"); got != "1h" {
 		t.Fatalf("failed install saved %q", got)
+	}
+}
+
+// Ctrl+C while the plugin is being added stops setup there: what finished is
+// kept, the rest is listed as not done, and the next setup finishes the job
+// from the same choices on Enter alone.
+func TestSetupStopsOnCtrlCAndFinishesOnTheNextRun(t *testing.T) {
+	m := newSetupMachine(t, keyEnter, keyEnter)
+	m.installing = func(ctx context.Context) error {
+		m.program.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+		return ctx.Err()
+	}
+	if _, err := execute(t, m.state, "setup"); err != ErrReported {
+		t.Fatalf("err = %v", err)
+	}
+	said := ansi.Strip(m.program.said)
+	previous := -1
+	for _, part := range []string{"Setup stopped", "✓  Saved your settings", "!  Stopped while adding the Dram plugin to Claude Code", "○  Automatic reviews not turned on", "○  First review not started", "Run dram setup to finish."} {
+		index := strings.Index(said[previous+1:], part)
+		if index < 0 {
+			t.Fatalf("missing or misplaced %q:\n%s", part, said)
+		}
+		previous += index + 1
+	}
+	if m.schedule != 0 || m.reviews != 0 {
+		t.Fatalf("steps ran after the stop: schedule %d, reviews %d", m.schedule, m.reviews)
+	}
+	if loadStopped(m.state) == nil {
+		t.Fatal("the confirmed choices were not kept")
+	}
+
+	m.installing = nil
+	mustExecute(t, m.state, "setup")
+	if m.program.before.Saved {
+		t.Fatal("a first run stopped partway came back as a rerun")
+	}
+	if m.schedule != 1 || m.reviews != 1 || !strings.Contains(m.program.said, "What's next") {
+		t.Fatalf("the next run did not finish: schedule %d, reviews %d\n%s", m.schedule, m.reviews, m.program.said)
+	}
+	if loadStopped(m.state) != nil {
+		t.Fatal("the stop record outlived the setup that finished it")
+	}
+}
+
+// A stop keeps choices the person changed, so the next run doesn't fall back
+// to what is installed.
+func TestSetupStoppedRerunKeepsTheChangedChoices(t *testing.T) {
+	m := newSetupMachine(t, keyEnter, 'c', keyEnter, keyEnter)
+	mustExecute(t, m.state, "setup")
+	editChoices = func(c *setupChoices) error {
+		c.Plugin, c.Every = false, time.Hour
+		return nil
+	}
+	remove := removePlugin
+	removePlugin = func(ctx context.Context, _, _ string) error {
+		m.program.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+		return ctx.Err()
+	}
+	if _, err := execute(t, m.state, "setup"); err != ErrReported {
+		t.Fatalf("err = %v", err)
+	}
+	if said := ansi.Strip(m.program.said); !strings.Contains(said, "Stopped while removing the Dram plugin from Claude Code") || !strings.Contains(said, "Review interval not changed") {
+		t.Fatal(said)
+	}
+	removePlugin = remove
+	editChoices = func(*setupChoices) error { t.Fatal("the change form opened"); return nil }
+	mustExecute(t, m.state, "setup")
+	if c := m.program.choices; !c.Saved || c.Plugin || c.Every != time.Hour {
+		t.Fatalf("the rerun lost the choices: %+v", c)
+	}
+	if got := m.setting(t, "schedule.every"); got != "1h" || !slices.Contains(m.claude, "remove") {
+		t.Fatalf("interval %q, plugin calls %v", got, m.claude)
+	}
+}
+
+// A rerun saves only what the person changed. Telemetry turned off for one
+// command by the environment is not a change.
+func TestSetupRerunLeavesTelemetryAloneWhenTheEnvironmentTurnsItOff(t *testing.T) {
+	m := newSetupMachine(t, keyEnter, 'c', keyEnter)
+	mustExecute(t, m.state, "setup")
+	t.Setenv("DO_NOT_TRACK", "1")
+	editChoices = func(c *setupChoices) error {
+		if c.Telemetry || c.TelemetryEnv != "DO_NOT_TRACK" {
+			t.Fatalf("the environment was not read: %+v", c)
+		}
+		c.Every = time.Hour
+		return nil
+	}
+	mustExecute(t, m.state, "setup")
+	if got := m.setting(t, "telemetry"); got != "on" {
+		t.Fatalf("telemetry = %q", got)
+	}
+}
+
+// Ctrl+C ends setup from the settings too, with nothing changed.
+func TestSetupCtrlCInTheSettingsEndsSetup(t *testing.T) {
+	c := twoAgents()
+	p := newSetupProgram(context.Background(), nil, c, c, nil)
+	saved := editChoices
+	editChoices = nil
+	t.Cleanup(func() { editChoices = saved })
+	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}})
+	if p.view != viewEditor {
+		t.Fatal("the settings did not open")
+	}
+	p.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	if !p.finished || p.said != nothingChanged {
+		t.Fatalf("finished %v, said %q", p.finished, p.said)
+	}
+}
+
+// What the settings file's own code has to say during a step shows under that
+// step, with the steps' warning mark.
+func TestSetupStepCollectsSettingsWarnings(t *testing.T) {
+	state := t.TempDir()
+	if err := os.WriteFile(filepath.Join(state, config.SettingsFile), []byte(`{"settings":{"name":"Pat","work":{"exclude_paths":"/home/pat/personal"}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := newSetupProgram(context.Background(), nil, twoAgents(), twoAgents(), nil)
+	p.steps = []setupStep{{label: "Saving your settings", run: func(context.Context) error {
+		return config.UpdateSettings(state, func(s *config.Settings) error { s.Telemetry = "on"; return nil })
+	}}}
+	p.out, p.pending, p.ran = make([]string, 1), make([]bool, 1), make([]bool, 1)
+	_, cmd := p.nextStep()
+	done, ok := cmd().(stepDoneMsg)
+	if said := ansi.Strip(done.said); !ok || !strings.HasPrefix(said, "  !  ") || !strings.Contains(said, "work.exclude_paths") {
+		t.Fatalf("%+v", done)
+	}
+}
+
+// A plugin turned off in one of several profiles is named by its folder, and
+// the command to turn it on reaches that folder.
+func TestPluginOffNamesTheProfile(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	where, command := pluginOff(filepath.Join(home, ".claude"), false)
+	if where != "Claude Code" || command != "claude plugin enable dram@dram" {
+		t.Fatalf("%q, %q", where, command)
+	}
+	where, command = pluginOff(filepath.Join(home, ".claude-personal"), true)
+	if where != "Claude Code (~/.claude-personal)" || command != "CLAUDE_CONFIG_DIR=~/.claude-personal claude plugin enable dram@dram" {
+		t.Fatalf("%q, %q", where, command)
+	}
+	if where, command = pluginOff(filepath.Join(home, ".claude"), true); where != "Claude Code (~/.claude)" || command != "claude plugin enable dram@dram" {
+		t.Fatalf("%q, %q", where, command)
 	}
 }

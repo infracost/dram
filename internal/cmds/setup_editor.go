@@ -225,7 +225,14 @@ func (m *setupEditor) optionLines(i, w int) []string {
 	}
 	const indent = 5
 	var lines []string
-	room := w - indent - lipgloss.Width(row.end) - 2
+	// A row too narrow for the label beside the count gives the count a line
+	// of its own, as the summary does.
+	const leastLabel = 8
+	end, room := row.end, w-indent-lipgloss.Width(row.end)-2
+	stacked := end != "" && room < leastLabel
+	if stacked {
+		end, room = "", w-indent
+	}
 	label := strings.Split(ansi.Wrap(row.label, room, ""), "\n")
 	var under []string
 	if row.where != "" {
@@ -240,11 +247,14 @@ func (m *setupEditor) optionLines(i, w int) []string {
 				line += paint.plain("  " + under[0])
 				under = nil
 			}
-			if row.end != "" {
-				line += paint.plain(strings.Repeat(" ", w-lipgloss.Width(line)-lipgloss.Width(row.end))) + paint.plain(row.end)
+			if end != "" {
+				line += paint.plain(strings.Repeat(" ", max(0, w-lipgloss.Width(line)-lipgloss.Width(end)))) + paint.plain(end)
 			}
 		}
 		lines = append(lines, line)
+	}
+	if stacked {
+		lines = append(lines, paint.plain(strings.Repeat(" ", max(0, w-lipgloss.Width(row.end))))+paint.plain(row.end))
 	}
 	for _, part := range under {
 		lines = append(lines, paint.plain(strings.Repeat(" ", indent)+part))

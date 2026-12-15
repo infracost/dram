@@ -110,9 +110,10 @@ main() {
   esac
   # A script piped to sh has the rest of the script as stdin, so setup is kept
   # off it and reads the terminal itself. Without a terminal, as in CI or under
-  # an agent, setup is left to run later.
+  # an agent, setup is left to run later. Dram is installed by now, so however
+  # setup ends, the install succeeded.
   if [ -t 2 ] && (: </dev/tty) 2>/dev/null; then
-    "$bin_dir/dram" setup </dev/null
+    "$bin_dir/dram" setup </dev/null || true
   else
     printf '\nRun %s/dram setup to finish.\n' "$bin_dir"
   fi

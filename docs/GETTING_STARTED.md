@@ -48,10 +48,6 @@ You need:
    claude plugin install dram@dram
    ```
 
-   A build from a clone is not part of a release, so `dram plugin install`
-   stops and prints these 2 commands. From a release, `dram plugin install`
-   does both steps.
-
 ## The background run starts at once
 
 When setup turns on the background run, the first run starts immediately. It

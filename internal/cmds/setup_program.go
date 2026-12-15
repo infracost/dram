@@ -3,15 +3,20 @@ package cmds
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/infracost/dram/internal/agent"
+	"github.com/infracost/dram/internal/config"
 	"github.com/infracost/dram/internal/ui"
 )
 
@@ -31,10 +36,18 @@ const (
 // package, and the program shows what it printed once it finishes.
 type setupStep struct {
 	label string
+	// undone says what didn't happen, for a step setup was stopped before.
+	undone string
+	// done is the line for a step that finished without printing one, shown
+	// only when setup was stopped and the person needs to know it happened.
+	done string
+	// atomic marks a step that runs to its end once started, so a stop takes
+	// effect after it.
+	atomic bool
 	// skip is asked just before the step would start, since an earlier step
 	// can make it unnecessary.
 	skip func() bool
-	run  func() error
+	run  func(ctx context.Context) error
 }
 
 type stepDoneMsg struct {
@@ -59,9 +72,10 @@ type setupProgram struct {
 	steps []setupStep
 	step  int
 	// out is what each finished step printed, by step. pending marks the
-	// steps expected to run, to list them before their turn.
-	out     []string
-	pending []bool
+	// steps expected to run, to list them before their turn, and ran those
+	// that finished.
+	out          []string
+	pending, ran []bool
 	// started is when the step now running began, for the seconds beside it.
 	started time.Time
 	// framed is false when there is nothing to show but one line.
@@ -69,18 +83,27 @@ type setupProgram struct {
 	// ending follows the steps' own lines once they are done.
 	ending func() string
 
+	// cancel ends the step now running. stopping is set from Ctrl+C until
+	// that step returns, and interrupted is the step it cut short, or -1.
+	cancel      context.CancelFunc
+	stopping    bool
+	interrupted int
+	// stopped is set once setup has ended partway.
+	stopped bool
+
 	// said is everything setup has to leave on screen when it ends.
 	said     string
 	err      error
 	finished bool
 }
 
-func newSetupProgram(ctx context.Context, g *globals, choices setupChoices, agents []agent.Presence) *setupProgram {
-	before := choices
-	before.Plan = clonePlan(choices.Plan)
+// newSetupProgram starts from choices, the ones on screen, and before, what is
+// in place now. They differ only when an earlier setup was stopped partway.
+func newSetupProgram(ctx context.Context, g *globals, choices, before setupChoices, agents []agent.Presence) *setupProgram {
+	before.Plan = clonePlan(before.Plan)
 	dots := spinner.New(spinner.WithSpinner(spinner.MiniDot))
 	dots.Style = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#cf7100", Dark: "#ffb433"})
-	return &setupProgram{ctx: ctx, g: g, choices: choices, before: before, agents: agents, width: setupWidth(), height: 24, spinner: dots}
+	return &setupProgram{ctx: ctx, g: g, choices: choices, before: before, agents: agents, width: setupWidth(), height: 24, spinner: dots, interrupted: -1}
 }
 
 func (m *setupProgram) Init() tea.Cmd { return nil }
@@ -91,12 +114,19 @@ func (m *setupProgram) finish(said string) (tea.Model, tea.Cmd) {
 	return m, tea.Quit
 }
 
+const nothingChanged = "\n  Nothing changed.\n"
+
 func (m *setupProgram) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if size, ok := msg.(tea.WindowSizeMsg); ok {
 		m.width, m.height = max(16, min(size.Width-4, 104)), size.Height
 	}
+	key, isKey := msg.(tea.KeyMsg)
+	interrupt := isKey && key.Type == tea.KeyCtrlC
 	switch m.view {
 	case viewEditor:
+		if interrupt {
+			return m.finish(nothingChanged)
+		}
 		_, cmd := m.editor.Update(msg)
 		if m.editor.done {
 			m.editor.commit()
@@ -111,30 +141,27 @@ func (m *setupProgram) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.spinner, cmd = m.spinner.Update(msg)
 			return m, cmd
 		case stepDoneMsg:
-			m.out[m.step] = msg.said
-			if msg.err != nil {
-				m.err = msg.err
-				return m.finish("")
-			}
-			m.step++
-			return m.nextStep()
+			return m.stepDone(msg)
+		}
+		if interrupt && !m.stopping {
+			m.stopping = true
+			m.cancel()
 		}
 		return m, nil
 	}
-	key, ok := msg.(tea.KeyMsg)
-	if !ok {
+	if !isKey {
 		return m, nil
 	}
 	switch {
 	case key.Type == tea.KeyEnter:
 		if m.choices.Saved && m.choices.same(m.before) {
-			m.steps = []setupStep{{label: "Checking what is installed", run: func() error { refreshSetup(m.ctx, m.choices); return nil }}}
-			m.ending = func() string { return "\n  Nothing changed.\n" }
+			m.steps = []setupStep{{label: "Checking what is installed", run: func(ctx context.Context) error { refreshSetup(ctx, m.choices); return nil }}}
+			m.ending = func() string { return nothingChanged }
 		} else {
-			m.steps, m.ending = applySteps(m.ctx, m.g, m.choices, m.before, m.agents)
+			m.steps, m.ending = applySteps(m.g, m.choices, m.before, m.agents)
 			m.framed = true
 		}
-		m.out, m.pending = make([]string, len(m.steps)), make([]bool, len(m.steps))
+		m.out, m.pending, m.ran = make([]string, len(m.steps)), make([]bool, len(m.steps)), make([]bool, len(m.steps))
 		for i, step := range m.steps {
 			m.pending[i] = step.skip == nil || !step.skip()
 		}
@@ -153,10 +180,48 @@ func (m *setupProgram) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.editor = newSetupEditor(&m.choices)
 		m.editor.width, m.editor.height = m.width, m.height
 		m.view = viewEditor
-	case key.Type == tea.KeyEsc || key.Type == tea.KeyCtrlC || key.String() == "q" || key.String() == "Q":
-		return m.finish("\n  Nothing changed.\n")
+	case key.Type == tea.KeyEsc || interrupt || key.String() == "q" || key.String() == "Q":
+		return m.finish(nothingChanged)
 	}
 	return m, nil
+}
+
+// stepDone records the step that just returned and starts the next, or ends
+// setup where Ctrl+C asked it to.
+func (m *setupProgram) stepDone(msg stepDoneMsg) (tea.Model, tea.Cmd) {
+	step := m.steps[m.step]
+	if m.stopping && !step.atomic {
+		// What a cut-short step printed is about being cut short, which the
+		// stopped screen says itself.
+		m.interrupted = m.step
+		return m.stop()
+	}
+	m.out[m.step], m.ran[m.step] = msg.said, true
+	if msg.err != nil {
+		m.err = msg.err
+		return m.finish("")
+	}
+	m.step++
+	if m.stopping {
+		return m.stop()
+	}
+	return m.nextStep()
+}
+
+// stop ends setup partway. It keeps the choices the person confirmed, so
+// running setup again starts from them.
+func (m *setupProgram) stop() (tea.Model, tea.Cmd) {
+	left := slices.ContainsFunc(m.steps[min(m.step, len(m.steps)):], func(s setupStep) bool { return s.skip == nil || !s.skip() })
+	if m.interrupted < 0 && !left {
+		return m.nextStep()
+	}
+	m.stopped = true
+	if err := saveStopped(m.g.stateDir().Path, m.choices, m.before); err != nil {
+		m.err = err
+		return m.finish("")
+	}
+	m.err = ErrReported
+	return m.finish(m.progress() + "\n  Run " + ui.Code(config.CommandName+" setup") + " to finish.\n\n")
 }
 
 // nextStep starts the first step from m.step on that has work to do, or ends
@@ -166,10 +231,15 @@ func (m *setupProgram) nextStep() (tea.Model, tea.Cmd) {
 		if skip := m.steps[m.step].skip; skip == nil || !skip() {
 			run := m.steps[m.step].run
 			m.started = time.Now()
+			ctx, cancel := context.WithCancel(m.ctx)
+			m.cancel = cancel
 			return m, func() tea.Msg {
+				defer cancel()
 				var said bytes.Buffer
 				restore := ui.CaptureOutput(&said)
-				err := run()
+				restoreConfig := config.CaptureMessages(ui.Warn)
+				err := run(ctx)
+				restoreConfig()
 				restore()
 				return stepDoneMsg{said: said.String(), err: err}
 			}
@@ -178,17 +248,33 @@ func (m *setupProgram) nextStep() (tea.Model, tea.Cmd) {
 	return m.finish(m.progress() + m.ending())
 }
 
-// progress is setup under way or done: the sections with each step's result
-// where the plan was, or, with nothing to frame, the results alone.
+// lowerFirst is s with its first letter in lower case, to follow other words.
+func lowerFirst(s string) string {
+	r, size := utf8.DecodeRuneInString(s)
+	return string(unicode.ToLower(r)) + s[size:]
+}
+
+// progress is setup under way, done or stopped: the sections with each step's
+// result where the plan was, or, with nothing to frame, the results alone.
 func (m *setupProgram) progress() string {
 	var rows []string
 	for i, step := range m.steps {
 		switch {
+		case i == m.interrupted:
+			rows = append(rows, ui.MarkWarn()+"  Stopped while "+lowerFirst(step.label))
 		case i < m.step || (i == m.step && m.out[i] != ""):
-			for _, line := range strings.Split(strings.TrimRight(m.out[i], "\n"), "\n") {
+			said := m.out[i]
+			if said == "" && m.ran[i] && m.stopped && step.done != "" {
+				said = ui.MarkPass() + "  " + step.done
+			}
+			for _, line := range strings.Split(strings.TrimRight(said, "\n"), "\n") {
 				if line != "" {
 					rows = append(rows, strings.TrimPrefix(line, "  "))
 				}
+			}
+		case m.stopped:
+			if skip := step.skip; skip == nil || !skip() {
+				rows = append(rows, ui.MarkSkip()+"  "+ui.Muted(step.undone))
 			}
 		case i == m.step:
 			row := m.spinner.View() + "  " + step.label
@@ -208,7 +294,10 @@ func (m *setupProgram) progress() string {
 	}
 	layout := summaryLayout(m.choices, m.width)
 	layout.title, layout.progress = "Setting up", rows
-	if m.step >= len(m.steps) {
+	switch {
+	case m.stopped:
+		layout.title = "Setup stopped"
+	case m.step >= len(m.steps):
 		layout.title = "Set up"
 	}
 	return "\n" + inset(layout.sections(), 2) + "\n"
@@ -230,6 +319,12 @@ func (m *setupProgram) View() string {
 // runProgram runs setup's program on the terminal; tests replace it to feed
 // keys without one.
 var runProgram = func(m *setupProgram) error {
-	_, err := tea.NewProgram(m, tea.WithInputTTY(), tea.WithOutput(os.Stderr)).Run()
+	_, err := tea.NewProgram(m, tea.WithContext(m.ctx), tea.WithInputTTY(), tea.WithOutput(os.Stderr)).Run()
+	if err != nil && m.ctx.Err() != nil {
+		return errSetupCancelled
+	}
+	if errors.Is(err, tea.ErrInterrupted) {
+		return errSetupCancelled
+	}
 	return err
 }

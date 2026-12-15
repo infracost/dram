@@ -2,82 +2,95 @@ package cmds
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
-	"time"
 
 	"github.com/infracost/dram/internal/agent"
+	"github.com/infracost/dram/internal/claudeplugin"
+	"github.com/infracost/dram/internal/collected"
 	"github.com/infracost/dram/internal/config"
 	"github.com/infracost/dram/internal/fsutil"
 	"github.com/infracost/dram/internal/schedule"
 	"github.com/infracost/dram/internal/ui"
 )
 
-// pluginID is the plugin as Claude Code names it: the plugin, then the
-// marketplace that lists it.
-const pluginID = "dram@dram"
-
 // applySteps are the steps that carry out confirmed choices, and what setup
 // says after them: where the person goes next. A step that fails says what to
 // run by hand and does not stop the steps after it; only failing to save does.
-func applySteps(ctx context.Context, g *globals, c, before setupChoices, agents []agent.Presence) ([]setupStep, func() string) {
+func applySteps(g *globals, c, before setupChoices, agents []agent.Presence) ([]setupStep, func() string) {
 	w := g.stateDir()
 	plugin, started, reviewing := false, false, false
 	hadPlugin, hadReviews := before.Saved && before.Plugin, before.Saved && before.Reviews
-	pluginLabel := "Adding the Dram plugin to Claude Code"
+	// A first run saves every choice on the summary. After that setup saves
+	// only what the person changed, so a setting they never saw stays as it is.
+	saveSelection := !before.Saved || !sameSelection(c.Plan, before.Plan)
+	saveTelemetry := c.TelemetryEnv == "" && (!before.Saved || c.Telemetry != before.Telemetry)
+	pluginLabel, pluginUndone := "Adding the Dram plugin to Claude Code", "Dram plugin not added to Claude Code"
 	if !c.Plugin {
-		pluginLabel = "Removing the Dram plugin from Claude Code"
+		pluginLabel, pluginUndone = "Removing the Dram plugin from Claude Code", "Dram plugin not removed from Claude Code"
 	}
-	scheduleLabel := "Turning on automatic reviews"
+	scheduleLabel, scheduleUndone := "Turning on automatic reviews", "Automatic reviews not turned on"
 	switch {
-	case c.Reviews && before.Saved && before.Reviews && c.Every == before.Every:
-		scheduleLabel = "Updating automatic reviews"
-	case c.Reviews && before.Saved && before.Reviews:
-		scheduleLabel = "Changing how often Dram reviews"
+	case c.Reviews && hadReviews && c.Every == before.Every:
+		scheduleLabel, scheduleUndone = "Updating automatic reviews", "Automatic reviews not updated"
+	case c.Reviews && hadReviews:
+		scheduleLabel, scheduleUndone = "Changing how often Dram reviews", "Review interval not changed"
 	case !c.Reviews:
-		scheduleLabel = "Turning off automatic reviews"
+		scheduleLabel, scheduleUndone = "Turning off automatic reviews", "Automatic reviews not turned off"
 	}
 	steps := []setupStep{
-		{label: "Saving your settings", run: func() error {
-			if _, err := saveSetup(w, c.Plan); err != nil {
-				return err
-			}
-			if err := config.UpdateSettings(w.Path, func(s *config.Settings) error {
-				s.Telemetry = map[bool]string{true: "on", false: "off"}[c.Telemetry]
+		{
+			label: "Saving your settings", undone: "Settings not saved", done: "Saved your settings", atomic: true,
+			skip: func() bool { return !saveSelection && !saveTelemetry },
+			run: func(context.Context) error {
+				if saveSelection {
+					if _, err := saveSetup(w, c.Plan); err != nil {
+						return err
+					}
+				}
+				if saveTelemetry {
+					if err := config.UpdateSettings(w.Path, func(s *config.Settings) error {
+						s.Telemetry = map[bool]string{true: "on", false: "off"}[c.Telemetry]
+						return nil
+					}); err != nil {
+						return err
+					}
+				}
+				if before.Saved {
+					ui.Success("Saved your settings")
+				}
 				return nil
-			}); err != nil {
-				return err
-			}
-			if c.Saved {
-				ui.Success("Saved your settings")
-			}
-			return nil
-		}},
-		{
-			label: pluginLabel,
-			skip:  func() bool { return c.claude() == nil || (!c.Plugin && !hadPlugin) },
-			run:   func() error { plugin = applyPlugin(ctx, c, before); return nil },
+			},
 		},
 		{
-			label: scheduleLabel,
-			skip:  func() bool { return !c.Reviews && !hadReviews },
-			run:   func() error { started = applySchedule(ctx, g, c, before); return nil },
+			label: pluginLabel, undone: pluginUndone,
+			skip: func() bool { return c.claude() == nil || (!c.Plugin && !hadPlugin) },
+			run:  func(ctx context.Context) error { plugin = applyPlugin(ctx, c, before); return nil },
 		},
 		{
-			label: map[bool]string{true: "Starting a review", false: "Starting your first review"}[before.Saved],
-			skip:  func() bool { return !reviewDue(c, before, started) },
-			run:   func() error { reviewing = applyReview(g, before, started); return nil },
+			label: scheduleLabel, undone: scheduleUndone,
+			skip: func() bool { return !c.Reviews && !hadReviews },
+			run:  func(ctx context.Context) error { started = applySchedule(ctx, g, c, before); return nil },
+		},
+		{
+			label:  map[bool]string{true: "Starting a review", false: "Starting your first review"}[before.Saved],
+			undone: map[bool]string{true: "Review not started", false: "First review not started"}[before.Saved],
+			atomic: true,
+			skip:   func() bool { return !reviewDue(c, before, started) },
+			run:    func(context.Context) error { reviewing = applyReview(g, before, started); return nil },
 		},
 	}
 	return steps, func() string {
 		g.track(setupCompleted(agents, c.Reviews))
-		return setupEnding(c.Saved, plugin, reviewing)
+		if err := clearStopped(w.Path); err != nil {
+			ui.Warnf("Couldn't clear the record of the stopped setup: %v", err)
+		}
+		return setupEnding(before.Saved, plugin, reviewing)
 	}
 }
 
@@ -92,12 +105,27 @@ var (
 // person who reran the installer and kept their choices.
 func refreshSetup(ctx context.Context, c setupChoices) {
 	applyPlugin(ctx, c, c)
-	if c.Reviews {
+	if c.Reviews && ctx.Err() == nil {
 		if _, err := installSelf(ctx); err != nil {
 			ui.Warnf("Automatic reviews still use the earlier version of %s: %v", config.CommandName, err)
 		}
 	}
 }
+
+// pluginBundle, installPlugin, removePlugin and pluginEnabled reach the
+// release folder and Claude Code; tests replace them.
+var (
+	pluginBundle  = claudeplugin.FindBundle
+	installPlugin = func(ctx context.Context, binary, root, bundle string) (*collected.PluginInstallResult, error) {
+		return claudeplugin.Claude{Binary: binary, ConfigDir: root}.Install(ctx, bundle)
+	}
+	removePlugin = func(ctx context.Context, binary, root string) error {
+		return claudeplugin.Claude{Binary: binary, ConfigDir: root}.Remove(ctx)
+	}
+	pluginEnabled = func(ctx context.Context, binary, root string) bool {
+		return claudeplugin.Claude{Binary: binary, ConfigDir: root}.Enabled(ctx)
+	}
+)
 
 // applyPlugin adds or removes the Claude Code plugin to match the choice, and
 // reports whether the plugin is in place afterward.
@@ -113,26 +141,31 @@ func applyPlugin(ctx context.Context, c, before setupChoices) bool {
 		}
 		for _, root := range roots {
 			if err := removePlugin(ctx, a.Presence.Binary, root); err != nil {
-				ui.Warnf("The Dram plugin couldn't be removed from Claude Code: %v", err)
-				ui.Hint(5, "Remove it yourself with "+ui.Code("claude plugin uninstall "+pluginID))
+				ui.Warnf("The Dram plugin couldn't be removed from Claude Code: %s", firstLineOf(err.Error()))
+				ui.Hint(5, "Remove it yourself with "+ui.Code("claude plugin uninstall "+claudeplugin.ID))
 				return true
 			}
 		}
 		ui.Success("Removed the Dram plugin from Claude Code")
 		return false
 	}
-	source, err := pluginSource()
+	bundle, err := pluginBundle()
+	var off []string
 	if err == nil {
 		for _, root := range roots {
-			if err = addPlugin(ctx, a.Presence.Binary, root, source); err != nil {
+			var r *collected.PluginInstallResult
+			if r, err = installPlugin(ctx, a.Presence.Binary, root, bundle); err != nil {
 				break
+			}
+			if r.Disabled {
+				off = append(off, root)
 			}
 		}
 	}
 	if err != nil {
-		ui.Warnf("The Dram plugin couldn't be added to Claude Code: %v", err)
-		if source != "" {
-			ui.Hint(5, "Add it yourself with "+ui.Code("claude plugin marketplace add "+source)+" and then "+ui.Code("claude plugin install "+pluginID))
+		ui.Warnf("The Dram plugin couldn't be added to Claude Code: %s", firstLineOf(err.Error()))
+		if bundle != "" {
+			ui.Hint(5, "Add it yourself with "+ui.Code("claude plugin marketplace add "+bundle)+" and then "+ui.Code("claude plugin install "+claudeplugin.ID))
 		}
 		return false
 	}
@@ -141,7 +174,30 @@ func applyPlugin(ctx context.Context, c, before setupChoices) bool {
 	if !before.Saved || !before.Plugin {
 		ui.Success("Added the Dram plugin to Claude Code")
 	}
-	return true
+	for _, root := range off {
+		where, command := pluginOff(root, len(shownLocations(*a)) > 1)
+		ui.Warn("The Dram plugin is turned off in " + where)
+		ui.Hint(5, "Turn it on with "+ui.Code(command))
+	}
+	return len(off) == 0
+}
+
+// pluginOff names the Claude Code whose plugin is turned off and the command
+// that turns it on. With several profiles it names the folder, and the
+// command reaches a folder other than Claude Code's default by naming it.
+func pluginOff(root string, profiles bool) (where, command string) {
+	where, command = "Claude Code", "claude plugin enable "+claudeplugin.ID
+	if profiles {
+		where += " (" + fsutil.Tilde(root) + ")"
+	}
+	if !claudeplugin.IsDefaultDir(root) {
+		dir := fsutil.Tilde(root)
+		if strings.ContainsAny(dir, " \t") {
+			dir = strconv.Quote(root)
+		}
+		command = agent.ConfigEnv[config.Claude] + "=" + dir + " " + command
+	}
+	return where, command
 }
 
 // applySchedule turns automatic reviews on or off to match the choice, and
@@ -259,120 +315,6 @@ func pluginRoots(a *setupAgent) []string {
 		roots = append(roots, a.Locations[0].Root)
 	}
 	return roots
-}
-
-// pluginSource finds the folder Claude Code installs the plugin from, as a
-// marketplace: beside this executable in a release bundle or a source
-// checkout, or where the install script puts the bundle.
-var pluginSource = func() (string, error) {
-	candidates := []string{}
-	if self, err := os.Executable(); err == nil {
-		if resolved, err := filepath.EvalSymlinks(self); err == nil {
-			self = resolved
-		}
-		dir := filepath.Dir(self)
-		candidates = append(candidates, filepath.Dir(filepath.Dir(dir)), filepath.Dir(dir))
-	}
-	if home, err := os.UserHomeDir(); err == nil {
-		candidates = append(candidates, filepath.Join(home, ".local", "share", config.CommandName))
-	}
-	for _, dir := range candidates {
-		if _, err := os.Stat(filepath.Join(dir, ".claude-plugin", "marketplace.json")); err == nil {
-			if _, err := os.Stat(filepath.Join(dir, "plugin", ".claude-plugin", "plugin.json")); err == nil {
-				return dir, nil
-			}
-		}
-	}
-	return "", errors.New("the plugin's files weren't found beside " + config.CommandName + " or in ~/.local/share/" + config.CommandName)
-}
-
-// claudePlugin runs one `claude plugin` command for the Claude Code folder at
-// root. Claude Code reads CLAUDE_CONFIG_DIR to find a folder other than its
-// default, so the default is addressed by leaving the variable out.
-var claudePlugin = func(ctx context.Context, binary, root string, args ...string) (string, error) {
-	program, prefix, err := agent.Executable(binary)
-	if err != nil {
-		return "", err
-	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, program, append(append(prefix, "plugin"), args...)...) // #nosec G204 -- the agent executable setup found
-	env := []string{}
-	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(kv, agent.ConfigEnv[config.Claude]+"=") {
-			env = append(env, kv)
-		}
-	}
-	if home, err := os.UserHomeDir(); err != nil || filepath.Clean(root) != filepath.Join(home, ".claude") {
-		env = append(env, agent.ConfigEnv[config.Claude]+"="+root)
-	}
-	cmd.Env = env
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		return string(out), fmt.Errorf("claude plugin %s: %w: %s", strings.Join(args, " "), err, firstLineOf(lastLineOf(string(out))))
-	}
-	return string(out), nil
-}
-
-func lastLineOf(s string) string {
-	s = strings.TrimSpace(s)
-	if i := strings.LastIndexByte(s, '\n'); i >= 0 {
-		return s[i+1:]
-	}
-	return s
-}
-
-// pluginInstalled reports whether the plugin is installed and enabled in the
-// Claude Code folder at root.
-func pluginInstalled(ctx context.Context, binary, root string) bool {
-	out, err := claudePlugin(ctx, binary, root, "list", "--json")
-	if err != nil {
-		return false
-	}
-	var plugins []struct {
-		ID      string `json:"id"`
-		Enabled bool   `json:"enabled"`
-	}
-	// Claude Code may print a notice before the list.
-	if i := strings.IndexByte(out, '['); i < 0 || json.Unmarshal([]byte(out[i:]), &plugins) != nil {
-		return false
-	}
-	for _, p := range plugins {
-		if p.ID == pluginID && p.Enabled {
-			return true
-		}
-	}
-	return false
-}
-
-// addPlugin installs the plugin from source into the Claude Code folder at
-// root, replacing an earlier copy. Claude Code reports some failures only in
-// its output, so the install counts once the plugin is listed.
-func addPlugin(ctx context.Context, binary, root, source string) error {
-	if _, err := claudePlugin(ctx, binary, root, "marketplace", "add", source); err != nil {
-		return err
-	}
-	// A marketplace added from an earlier bundle keeps pointing at the old
-	// copy until it is updated; a first install has nothing to update.
-	_, _ = claudePlugin(ctx, binary, root, "marketplace", "update", strings.SplitN(pluginID, "@", 2)[1])
-	if pluginInstalled(ctx, binary, root) {
-		_, _ = claudePlugin(ctx, binary, root, "uninstall", pluginID)
-	}
-	if _, err := claudePlugin(ctx, binary, root, "install", pluginID); err != nil {
-		return err
-	}
-	if !pluginInstalled(ctx, binary, root) {
-		return errors.New("it wasn't listed after installing")
-	}
-	return nil
-}
-
-func removePlugin(ctx context.Context, binary, root string) error {
-	if !pluginInstalled(ctx, binary, root) {
-		return nil
-	}
-	_, err := claudePlugin(ctx, binary, root, "uninstall", pluginID)
-	return err
 }
 
 // startReview starts one review that outlives setup, the same one automatic

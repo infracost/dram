@@ -216,6 +216,15 @@ var (
 	warned sync.Map
 )
 
+// CaptureMessages sends what this package would print about the settings file
+// to fn until the returned function is called, for a program that draws the
+// screen itself. Calls must not overlap.
+func CaptureMessages(fn func(msg string)) func() {
+	prevWarn, prevSay := warn, say
+	warn, say = fn, fn
+	return func() { warn, say = prevWarn, prevSay }
+}
+
 // warnOnce warns about a settings problem once per process, since a command
 // can load the settings more than once.
 func warnOnce(msg string) {

@@ -53,8 +53,7 @@ separate CLI executable at the scheduler's stable path. With a terminal
 present it then starts `dram setup`, which changes nothing until you press
 Enter. Without a terminal it says to run
 `dram setup`. Setup adds the plugin to Claude Code and, on a rerun, replaces
-Claude Code's cached copy with the new bundle's. `dram plugin install` does
-the same for the plugin alone.
+Claude Code's cached copy with the new bundle's.
 
 ## Test distribution locally
 

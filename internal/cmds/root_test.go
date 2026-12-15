@@ -23,7 +23,7 @@ func TestEveryVisibleCommandAndFlagHasShortPlainHelp(t *testing.T) {
 		}
 		visible = append(visible, c.Name())
 	}
-	if strings.Join(visible, ",") != "setup,run,recommendations,schedule,plugin,doctor,config,pack,login,logout" {
+	if strings.Join(visible, ",") != "setup,run,recommendations,schedule,doctor,config,pack,login,logout" {
 		t.Fatal(visible)
 	}
 	check := func(name, text string) {

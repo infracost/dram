@@ -322,8 +322,15 @@ func (c Claude) env() []string {
 	}
 	name := agent.ConfigEnv[config.Claude]
 	env := slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, name+"=") })
-	if home, err := os.UserHomeDir(); err != nil || fsutil.Absolute(c.ConfigDir) != fsutil.Absolute(filepath.Join(home, ".claude")) {
+	if !IsDefaultDir(c.ConfigDir) {
 		env = append(env, name+"="+c.ConfigDir)
 	}
 	return env
+}
+
+// IsDefaultDir reports whether dir is the folder Claude Code uses when
+// nothing names another, however its path is written.
+func IsDefaultDir(dir string) bool {
+	home, err := os.UserHomeDir()
+	return err == nil && fsutil.Absolute(dir) == fsutil.Absolute(filepath.Join(home, ".claude"))
 }

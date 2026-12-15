@@ -74,10 +74,6 @@ func sameSelection(a, b setupPlan) bool {
 // tests set it.
 var editChoices func(*setupChoices) error
 
-// pluginState reports whether the plugin is in a Claude Code folder; tests
-// replace it.
-var pluginState = pluginInstalled
-
 // runSetup is interactive setup: find the agents, show what Dram will do, wait
 // for Enter, then do it.
 func runSetup(cmd *cobra.Command, g *globals) error {
@@ -85,6 +81,12 @@ func runSetup(cmd *cobra.Command, g *globals) error {
 	out := cmd.ErrOrStderr()
 	_, savedErr := os.Stat(filepath.Join(g.state, config.SettingsFile))
 	saved := savedErr == nil
+	// A first setup stopped partway has saved its settings, and is still a
+	// first run to the person finishing it.
+	stopped := loadStopped(g.stateDir().Path)
+	if stopped != nil && stopped.FirstRun {
+		saved = false
+	}
 	title, description := "", ""
 	if !saved {
 		title = "Get more done on the same budget."
@@ -93,18 +95,22 @@ func runSetup(cmd *cobra.Command, g *globals) error {
 	width := setupWidth()
 	_, _ = fmt.Fprintln(out, "\n"+setupHeader(ui.Mark(releaseVersion(), width), title, description, width))
 
-	choices, agents, err := findChoices(ctx, g, saved)
+	before, agents, err := findChoices(ctx, g, saved)
 	if err != nil {
 		return err
 	}
 	if ctx.Err() != nil {
 		return errSetupCancelled
 	}
-	if len(choices.Plan.Selected()) == 0 {
-		return nothingToReview(out, choices.Plan)
+	if len(before.Plan.Selected()) == 0 {
+		return nothingToReview(out, before.Plan)
+	}
+	choices := before
+	if stopped != nil {
+		choices = stopped.resume(before)
 	}
 
-	program := newSetupProgram(ctx, g, choices, agents)
+	program := newSetupProgram(ctx, g, choices, before, agents)
 	if err := runProgram(program); err != nil {
 		return err
 	}
@@ -151,7 +157,7 @@ func findChoices(ctx context.Context, g *globals, saved bool) (setupChoices, []a
 			c.Reviews = scheduleInstalled(ctx, g.stateDir(), true)
 			c.Plugin = false
 			if a := c.claude(); a != nil {
-				c.Plugin = slices.ContainsFunc(pluginRoots(a), func(root string) bool { return pluginState(ctx, a.Presence.Binary, root) })
+				c.Plugin = slices.ContainsFunc(pluginRoots(a), func(root string) bool { return pluginEnabled(ctx, a.Presence.Binary, root) })
 			}
 		}
 		return nil

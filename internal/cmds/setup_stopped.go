@@ -1,0 +1,99 @@
+package cmds
+
+import (
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"time"
+)
+
+// stoppedFile holds the choices a person confirmed in a setup they then
+// stopped partway, so the next setup starts from them and Enter finishes it.
+const stoppedFile = "setup-stopped.json"
+
+// stoppedSetup is what stoppedFile records.
+type stoppedSetup struct {
+	// FirstRun is true when the stopped setup was the first, so the next one
+	// is still a first run.
+	FirstRun  bool              `json:"first_run"`
+	Plugin    bool              `json:"plugin"`
+	Reviews   bool              `json:"reviews"`
+	Every     time.Duration     `json:"every"`
+	Telemetry bool              `json:"telemetry"`
+	Selected  []stoppedLocation `json:"selected"`
+}
+
+type stoppedLocation struct {
+	Source string `json:"source"`
+	Root   string `json:"root"`
+}
+
+func saveStopped(state string, c, before setupChoices) error {
+	s := stoppedSetup{FirstRun: !before.Saved, Plugin: c.Plugin, Reviews: c.Reviews, Every: c.Every, Telemetry: c.Telemetry}
+	for _, l := range c.Plan.Selected() {
+		s.Selected = append(s.Selected, stoppedLocation{Source: l.Source, Root: l.Root})
+	}
+	data, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(state, 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(state, stoppedFile), append(data, '\n'), 0o600)
+}
+
+// loadStopped returns the choices of a setup stopped partway, or nil when the
+// last setup finished. A file that can't be read counts as none.
+func loadStopped(state string) *stoppedSetup {
+	data, err := os.ReadFile(filepath.Join(state, stoppedFile)) // #nosec G304 -- inside the state directory
+	if err != nil {
+		return nil
+	}
+	var s stoppedSetup
+	if json.Unmarshal(data, &s) != nil {
+		return nil
+	}
+	return &s
+}
+
+func clearStopped(state string) error {
+	if err := os.Remove(filepath.Join(state, stoppedFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// resume returns c with the choices of the stopped setup in place of what is
+// installed now. Folders that have since gone are left out, and if none of
+// the chosen folders is left the choices are returned as they are.
+func (s *stoppedSetup) resume(now setupChoices) setupChoices {
+	c := now
+	c.Plan = clonePlan(now.Plan)
+	chosen := map[string]bool{}
+	for _, l := range s.Selected {
+		chosen[l.Source+"\x00"+l.Root] = true
+	}
+	for _, a := range c.Plan.Agents {
+		if !a.Usable() {
+			continue
+		}
+		for _, l := range a.Locations {
+			a.Selected[l.Root] = chosen[l.Source+"\x00"+l.Root]
+		}
+	}
+	if len(c.Plan.Selected()) == 0 {
+		return now
+	}
+	c.Plugin = s.Plugin && c.claude() != nil
+	c.Reviews = s.Reviews
+	if s.Every > 0 {
+		c.Every = s.Every
+	}
+	if c.TelemetryEnv == "" {
+		c.Telemetry = s.Telemetry
+	}
+	return c
+}

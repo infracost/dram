@@ -21,17 +21,14 @@ Install (Terminal)
 
        xattr -dr com.apple.quarantine ~/.local/share/dram
 
-3. Run setup. It finds your agents and history, asks what to include,
-   offers a first review and turns on the background run:
+3. Run setup. It finds your agents and their sessions, shows what it
+   will do and waits for Enter. Then it adds the Claude Code plugin,
+   turns on the background run and starts a first review:
 
        ~/.local/bin/dram setup
 
-4. Add the Claude Code plugin. It shows your budget and context after
-   each answer, and a summary with /dram:
-
-       ~/.local/bin/dram plugin install
-
-   After an upgrade, run it again to update the plugin.
+   The plugin shows your budget and context after each answer, and a
+   summary with /dram. After an upgrade, run setup again to update it.
 
 Afterwards
 ----------
