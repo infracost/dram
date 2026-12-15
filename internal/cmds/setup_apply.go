@@ -170,6 +170,11 @@ func applyPlugin(ctx context.Context, c, before setupChoices) (inPlace, restart 
 	}
 	bundle, err := pluginBundle()
 	if err != nil {
+		// A plugin added by hand stays as it is: this dram has no copy to
+		// refresh it from.
+		if len(before.PluginIn) > 0 {
+			return true, false
+		}
 		ui.Warn("The Dram plugin couldn't be added to Claude Code" + reasonFor(err))
 		return false, false
 	}

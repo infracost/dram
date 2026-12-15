@@ -106,7 +106,7 @@ func (s *stoppedSetup) resume(now setupChoices) setupChoices {
 		return now
 	}
 	if now.Plugin == s.Was.Plugin {
-		c.Plugin = s.Plugin && c.claude() != nil
+		c.Plugin = s.Plugin && c.offersPlugin()
 	}
 	if now.Reviews == s.Was.Reviews {
 		c.Reviews = s.Reviews

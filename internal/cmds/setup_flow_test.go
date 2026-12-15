@@ -834,3 +834,16 @@ func TestSetupSummaryFoldsProfilesInAShortWindow(t *testing.T) {
 	require.Contains(t, short, "221 sessions")
 	require.NotContains(t, short, "pat@client.example")
 }
+
+// A dram that came without the plugin's files has none to add, so the screen
+// doesn't offer it or call it switched off, and says where to get it.
+func TestSetupScreenWithoutAPluginToAdd(t *testing.T) {
+	c := twoAgents()
+	c.Plugin, c.NoBundle = false, true
+	got := screenText(c)
+	assert.NotContains(t, got, "Install the Dram plugin")
+	assert.NotContains(t, got, "the Claude Code plugin\n")
+	assert.Contains(t, got, "came without the Claude Code plugin")
+	assert.Contains(t, got, "make install")
+	assert.Contains(t, got, "dram recommendations")
+}
