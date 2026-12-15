@@ -216,20 +216,38 @@ var (
 	warned sync.Map
 )
 
+// messagesMu guards warn and say, which CaptureMessages swaps while another
+// goroutine may be printing through them.
+var messagesMu sync.Mutex
+
 // CaptureMessages sends what this package would print about the settings file
 // to fn until the returned function is called, for a program that draws the
-// screen itself. Calls must not overlap.
+// screen itself.
 func CaptureMessages(fn func(msg string)) func() {
+	messagesMu.Lock()
 	prevWarn, prevSay := warn, say
 	warn, say = fn, fn
-	return func() { warn, say = prevWarn, prevSay }
+	messagesMu.Unlock()
+	return func() {
+		messagesMu.Lock()
+		warn, say = prevWarn, prevSay
+		messagesMu.Unlock()
+	}
+}
+
+// tell prints msg through warn or say as it stands now.
+func tell(printer *func(string), msg string) {
+	messagesMu.Lock()
+	fn := *printer
+	messagesMu.Unlock()
+	fn(msg)
 }
 
 // warnOnce warns about a settings problem once per process, since a command
 // can load the settings more than once.
 func warnOnce(msg string) {
 	if _, seen := warned.LoadOrStore(msg, true); !seen {
-		warn(msg)
+		tell(&warn, msg)
 	}
 }
 

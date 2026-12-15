@@ -361,7 +361,7 @@ func TestEnabledReadsPastANotice(t *testing.T) {
 		t.Skip("the fake claude is a shell script")
 	}
 	dir := withFakeClaude(t)
-	writeFile(t, filepath.Join(dir, "plugins.json"), "A new version is available.\n"+`[{"id":"dram@dram","enabled":true,"scope":"user","version":"1.2.0"}]`)
+	writeFile(t, filepath.Join(dir, "plugins.json"), "\x1b[33m[notice]\x1b[0m A new version is available [2.2.0].\n"+`[{"id":"dram@dram","enabled":true,"scope":"user","version":"1.2.0"}]`)
 	assert.True(t, Claude{}.Enabled(context.Background()))
 }
 

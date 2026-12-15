@@ -80,7 +80,8 @@ func runSetup(cmd *cobra.Command, g *globals) error {
 	ctx := cmd.Context()
 	out := cmd.ErrOrStderr()
 	_, savedErr := os.Stat(filepath.Join(g.state, config.SettingsFile))
-	saved := savedErr == nil
+	onDisk := savedErr == nil
+	saved := onDisk
 	// A first setup stopped partway has saved its settings, and is still a
 	// first run to the person finishing it.
 	stopped := loadStopped(g.stateDir().Path)
@@ -95,7 +96,7 @@ func runSetup(cmd *cobra.Command, g *globals) error {
 	width := setupWidth()
 	_, _ = fmt.Fprintln(out, "\n"+setupHeader(ui.Mark(releaseVersion(), width), title, description, width))
 
-	before, agents, err := findChoices(ctx, g, saved)
+	before, agents, err := findChoices(ctx, g, saved, onDisk)
 	if err != nil {
 		return err
 	}
@@ -106,8 +107,11 @@ func runSetup(cmd *cobra.Command, g *globals) error {
 		return nothingToReview(out, before.Plan)
 	}
 	choices := before
+	if !saved {
+		choices.Plugin, choices.Reviews = choices.claude() != nil, true
+	}
 	if stopped != nil {
-		choices = stopped.resume(before)
+		choices = stopped.resume(choices)
 	}
 
 	program := newSetupProgram(ctx, g, choices, before, agents)
@@ -127,9 +131,12 @@ func releaseVersion() string {
 	return ""
 }
 
-// findChoices looks for agents and sessions and returns the choices setup
-// starts from: the defaults on a first run, and what is in place after that.
-func findChoices(ctx context.Context, g *globals, saved bool) (setupChoices, []agent.Presence, error) {
+// findChoices looks for agents and sessions and returns what is in place now.
+// saved says whether this is a rerun, which decides the wording and what is
+// read back from the settings. onDisk says whether any setup has saved its
+// settings, a first one stopped partway included: only then can the plugin or
+// the schedule be installed, so only then are they looked for.
+func findChoices(ctx context.Context, g *globals, saved, onDisk bool) (setupChoices, []agent.Presence, error) {
 	state := g.state
 	settings, carried, err := setupSettings(state)
 	if err != nil {
@@ -152,10 +159,8 @@ func findChoices(ctx context.Context, g *globals, saved bool) (setupChoices, []a
 				c.Logins[l.Root] = agent.Login(l.Source, l.Root)
 			}
 		}
-		c.Plugin, c.Reviews = c.claude() != nil, true
-		if saved {
-			c.Reviews = scheduleInstalled(ctx, g.stateDir(), true)
-			c.Plugin = false
+		if onDisk {
+			c.Reviews = scheduleInstalled(ctx, g.stateDir())
 			if a := c.claude(); a != nil {
 				c.Plugin = slices.ContainsFunc(pluginRoots(a), func(root string) bool { return pluginEnabled(ctx, a.Presence.Binary, root) })
 			}

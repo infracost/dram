@@ -2,6 +2,7 @@ package cmds
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -17,6 +18,7 @@ import (
 	"github.com/infracost/dram/internal/config"
 	"github.com/infracost/dram/internal/schedule"
 	"github.com/infracost/dram/internal/sessions"
+	"github.com/infracost/dram/internal/ui"
 )
 
 // twoAgents is a first run's choices on a machine with Claude Code and Codex.
@@ -96,7 +98,7 @@ func TestSetupEnding(t *testing.T) {
 		{false, true, false, "\n", "/dram"},
 		{false, false, false, "\n", "recommendations"},
 	} {
-		got := ansi.Strip(setupEnding(tc.saved, tc.plugin, tc.reviewing))
+		got := ansi.Strip(setupEnding(tc.saved, tc.plugin, tc.reviewing, 76))
 		if !strings.Contains(got, tc.want) || strings.Contains(got, tc.avoid) {
 			t.Errorf("%+v: %q", tc, got)
 		}
@@ -598,21 +600,80 @@ func TestSetupStepCollectsSettingsWarnings(t *testing.T) {
 	}
 }
 
-// A plugin turned off in one of several profiles is named by its folder, and
-// the command to turn it on reaches that folder.
-func TestPluginOffNamesTheProfile(t *testing.T) {
+// With several profiles a message names the folder, and a command reaches a
+// folder other than Claude Code's default by naming it.
+func TestPluginAtNamesTheProfile(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	where, command := pluginOff(filepath.Join(home, ".claude"), false)
-	if where != "Claude Code" || command != "claude plugin enable dram@dram" {
-		t.Fatalf("%q, %q", where, command)
+	where, prefix := pluginAt(filepath.Join(home, ".claude"), false)
+	if where != "Claude Code" || prefix != "" {
+		t.Fatalf("%q, %q", where, prefix)
 	}
-	where, command = pluginOff(filepath.Join(home, ".claude-personal"), true)
-	if where != "Claude Code (~/.claude-personal)" || command != "CLAUDE_CONFIG_DIR=~/.claude-personal claude plugin enable dram@dram" {
-		t.Fatalf("%q, %q", where, command)
+	where, prefix = pluginAt(filepath.Join(home, ".claude-personal"), true)
+	if where != "Claude Code (~/.claude-personal)" || prefix != "CLAUDE_CONFIG_DIR=~/.claude-personal " {
+		t.Fatalf("%q, %q", where, prefix)
 	}
-	if where, command = pluginOff(filepath.Join(home, ".claude"), true); where != "Claude Code (~/.claude)" || command != "claude plugin enable dram@dram" {
-		t.Fatalf("%q, %q", where, command)
+	if where, prefix = pluginAt(filepath.Join(home, ".claude"), true); where != "Claude Code (~/.claude)" || prefix != "" {
+		t.Fatalf("%q, %q", where, prefix)
+	}
+}
+
+// One profile failing doesn't stop the next, and its warning and hint name
+// its folder.
+func TestPluginFailureInOneProfileLeavesTheOthersTried(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	work, personal := filepath.Join(home, ".claude"), filepath.Join(home, ".claude-personal")
+	usable := agent.Presence{Agent: config.Claude, Binary: "/bin/claude", Installed: true, Compatible: true}
+	c := setupChoices{Plugin: true, Plan: planSetup([]agent.Presence{usable}, []sessions.LocationActivity{
+		{Source: config.Claude, Root: work, Files: 9, Recent: 9}, {Source: config.Claude, Root: personal, Files: 4, Recent: 4},
+	}, nil, nil)}
+	savedBundle, savedInstall, savedRemove := pluginBundle, installPlugin, removePlugin
+	t.Cleanup(func() { pluginBundle, installPlugin, removePlugin = savedBundle, savedInstall, savedRemove })
+	pluginBundle = func() (string, error) { return "/bundle", nil }
+	var tried []string
+	installPlugin = func(_ context.Context, _, root, _ string) (*collected.PluginInstallResult, error) {
+		tried = append(tried, root)
+		if root == work {
+			return nil, errors.New("marketplace not found")
+		}
+		return &collected.PluginInstallResult{}, nil
+	}
+	removePlugin = func(_ context.Context, _, root string) error {
+		tried = append(tried, root)
+		if root == work {
+			return errors.New(strings.Repeat("{", 400))
+		}
+		return nil
+	}
+	said := func(run func() bool) (string, bool) {
+		var out strings.Builder
+		restore := ui.CaptureOutput(&out)
+		defer restore()
+		ok := run()
+		return ansi.Strip(out.String()), ok
+	}
+
+	got, added := said(func() bool { return applyPlugin(context.Background(), c, setupChoices{}) })
+	if added || !slices.Equal(tried, []string{work, personal}) {
+		t.Fatalf("added %v, tried %v", added, tried)
+	}
+	for _, part := range []string{"couldn't be added to Claude Code (~/.claude): marketplace not found", "claude plugin marketplace add /bundle and then claude plugin install dram@dram", "Added the Dram plugin to Claude Code (~/.claude-personal)"} {
+		if !strings.Contains(got, part) {
+			t.Fatalf("missing %q:\n%s", part, got)
+		}
+	}
+
+	tried, c.Plugin = nil, false
+	got, left := said(func() bool { return applyPlugin(context.Background(), c, setupChoices{Plugin: true}) })
+	if !left || !slices.Equal(tried, []string{work, personal}) {
+		t.Fatalf("left %v, tried %v", left, tried)
+	}
+	// A reason too long to read as one is left out; the hint's command shows it.
+	for _, part := range []string{"couldn't be removed from Claude Code (~/.claude)\n", "Removed the Dram plugin from Claude Code (~/.claude-personal)", "CLAUDE_CONFIG_DIR=~/.claude-personal"} {
+		if strings.Contains(got, part) != (part != "CLAUDE_CONFIG_DIR=~/.claude-personal") {
+			t.Fatalf("%q:\n%s", part, got)
+		}
 	}
 }
 
@@ -624,6 +685,43 @@ func TestPluginGoesToTheDefaultFolderWhenClaudeHasNone(t *testing.T) {
 	a := &setupAgent{Presence: agent.Presence{Agent: config.Claude, Installed: true, Compatible: true}}
 	if got := pluginRoots(a); len(got) != 1 || got[0] != filepath.Join(home, ".claude") {
 		t.Fatalf("roots = %v", got)
+	}
+	// A folder the environment names is the one Claude Code will make.
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "work-claude"))
+	if got := pluginRoots(a); len(got) != 1 || got[0] != filepath.Join(home, "work-claude") {
+		t.Fatalf("roots = %v", got)
+	}
+}
+
+// A first setup stopped partway may have added the plugin and the schedule.
+// Switching them off on the next run removes them, though it is still a first
+// run to the person.
+func TestSetupAfterAStoppedFirstRunRemovesWhatItSwitchesOff(t *testing.T) {
+	m := newSetupMachine(t, keyEnter, 'c', keyEnter)
+	savedStart := startReview
+	t.Cleanup(func() { startReview = savedStart })
+	startReview = func(string) error {
+		m.reviews++
+		m.program.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+		return nil
+	}
+	mustExecute(t, m.state, "setup")
+	// The stop arrived during the last step, which runs to its end, so the
+	// first setup finished. Leave a record as a stop one step earlier would.
+	if err := saveStopped(m.state, m.program.choices, setupChoices{}); err != nil {
+		t.Fatal(err)
+	}
+	editChoices = func(c *setupChoices) error {
+		if c.Saved || !c.Plugin || !c.Reviews {
+			t.Fatalf("the stopped first run came back as %+v", c)
+		}
+		c.Plugin, c.Reviews = false, false
+		return nil
+	}
+	m.claude = nil
+	mustExecute(t, m.state, "setup")
+	if !slices.Contains(m.claude, "remove") || m.offs != 1 {
+		t.Fatalf("plugin calls %v, schedule off %d times", m.claude, m.offs)
 	}
 }
 

@@ -25,8 +25,8 @@ func inset(s string, n int) string {
 	return pad + strings.ReplaceAll(s, "\n", "\n"+pad)
 }
 
-func wrapped(text string, indent int) string {
-	return inset(ansi.Wrap(text, min(setupWidth(), 72)+2-indent, ""), indent)
+func wrapped(text string, indent, width int) string {
+	return inset(ansi.Wrap(text, min(width, 72)+2-indent, ""), indent)
 }
 
 func setupHeader(mark, title, description string, width int) string {

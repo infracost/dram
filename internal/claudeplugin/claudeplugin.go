@@ -52,7 +52,6 @@ const ID = "dram@dram"
 
 const (
 	marketplaceName = "dram"
-	pluginID        = ID
 	// commandTimeout bounds one claude command, so a Claude Code that hangs
 	// can't hold its caller for good.
 	commandTimeout = 2 * time.Minute
@@ -153,7 +152,7 @@ func (c Claude) Install(ctx context.Context, bundle string) (*collected.PluginIn
 		if err := c.claude(ctx, "plugin", "marketplace", "add", bundle); err != nil {
 			restore := "Run dram setup again."
 			if src := cmp.Or(old.Path, old.Repo, old.URL); src != "" {
-				restore = "Restore it with:\n  claude plugin marketplace add " + src + "\n  claude plugin install " + pluginID
+				restore = "Restore it with:\n  claude plugin marketplace add " + src + "\n  claude plugin install " + ID
 			}
 			return nil, fmt.Errorf("%w\nThe old dram marketplace was removed, which uninstalled the plugin. %s", err, restore)
 		}
@@ -166,7 +165,7 @@ func (c Claude) Install(ctx context.Context, bundle string) (*collected.PluginIn
 	if now.Version != "" {
 		action = "update"
 	}
-	if err := c.claude(ctx, "plugin", action, pluginID, "--scope", "user"); err != nil {
+	if err := c.claude(ctx, "plugin", action, ID, "--scope", "user"); err != nil {
 		return nil, err
 	}
 	after, err := c.userInstall(ctx)
@@ -175,7 +174,7 @@ func (c Claude) Install(ctx context.Context, bundle string) (*collected.PluginIn
 	}
 	r.Version, r.Disabled = after.Version, !after.Enabled
 	if r.Version == "" {
-		return nil, fmt.Errorf("claude plugin %s %s succeeded, but claude plugin list shows no %s at user scope", action, pluginID, pluginID)
+		return nil, fmt.Errorf("claude plugin %s %s succeeded, but claude plugin list shows no %s at user scope", action, ID, ID)
 	}
 	switch {
 	case before == "":
@@ -196,7 +195,7 @@ func (c Claude) Remove(ctx context.Context) error {
 	if err != nil || p.ID == "" {
 		return err
 	}
-	return c.claude(ctx, "plugin", "uninstall", pluginID, "--scope", "user")
+	return c.claude(ctx, "plugin", "uninstall", ID, "--scope", "user")
 }
 
 // Enabled reports whether the plugin is installed at user scope and turned on.
@@ -261,7 +260,7 @@ func (c Claude) userInstall(ctx context.Context) (installed, error) {
 	}
 	for _, p := range plugins {
 		// install and update act at user scope; another scope's row is not ours.
-		if p.ID == pluginID && p.Scope == "user" {
+		if p.ID == ID && p.Scope == "user" {
 			return p, nil
 		}
 	}
@@ -278,14 +277,24 @@ func (c Claude) claudeJSON(ctx context.Context, out any, args ...string) error {
 	if err != nil {
 		return err
 	}
-	// Claude Code may print a notice before the list.
-	if i := bytes.IndexByte(b, '['); i > 0 {
-		b = b[i:]
-	}
+	b = fromList(b)
 	if err := json.Unmarshal(b, out); err != nil {
 		return fmt.Errorf("read claude %s: %w", strings.Join(args, " "), err)
 	}
 	return nil
+}
+
+// fromList is out from its first line that begins a JSON list. Claude Code
+// may print a notice before the list, and a notice can hold a bracket itself.
+func fromList(out []byte) []byte {
+	for rest := out; len(rest) > 0; {
+		line, after, _ := bytes.Cut(rest, []byte("\n"))
+		if bytes.HasPrefix(bytes.TrimSpace(line), []byte("[")) {
+			return rest
+		}
+		rest = after
+	}
+	return out
 }
 
 func (c Claude) run(ctx context.Context, args ...string) ([]byte, error) {

@@ -81,7 +81,7 @@ type setupProgram struct {
 	// framed is false when there is nothing to show but one line.
 	framed bool
 	// ending follows the steps' own lines once they are done.
-	ending func() string
+	ending func(width int) string
 
 	// cancel ends the step now running. stopping is set from Ctrl+C until
 	// that step returns, and interrupted is the step it cut short, or -1.
@@ -156,7 +156,7 @@ func (m *setupProgram) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case key.Type == tea.KeyEnter:
 		if m.choices.Saved && m.choices.same(m.before) {
 			m.steps = []setupStep{{label: "Checking what is installed", run: func(ctx context.Context) error { refreshSetup(ctx, m.choices); return nil }}}
-			m.ending = func() string { return clearedStopped(m.g.stateDir().Path) + nothingChanged }
+			m.ending = func(int) string { return clearStopped(m.g.stateDir().Path) + nothingChanged }
 		} else {
 			m.steps, m.ending = applySteps(m.g, m.choices, m.before, m.agents)
 			m.framed = true
@@ -249,7 +249,7 @@ func (m *setupProgram) nextStep() (tea.Model, tea.Cmd) {
 			}
 		}
 	}
-	return m.finish(m.progress() + m.ending())
+	return m.finish(m.progress() + m.ending(m.width))
 }
 
 // lowerFirst is s with its first letter in lower case, to follow other words.

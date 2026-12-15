@@ -29,11 +29,11 @@ func Login(source, root string) string {
 // folder keeps it beside itself, in ~/.claude.json; a folder named by
 // CLAUDE_CONFIG_DIR keeps it inside.
 func claudeLogin(root string) string {
-	files := []string{filepath.Join(root, ".claude.json")}
+	files := make([]string, 0, 2)
 	if home, err := os.UserHomeDir(); err == nil && fsutil.Absolute(root) == fsutil.Absolute(filepath.Join(home, ".claude")) {
-		files = []string{filepath.Join(home, ".claude.json"), files[0]}
+		files = append(files, filepath.Join(home, ".claude.json"))
 	}
-	for _, file := range files {
+	for _, file := range append(files, filepath.Join(root, ".claude.json")) {
 		var f struct {
 			OAuthAccount struct {
 				Email string `json:"emailAddress"`

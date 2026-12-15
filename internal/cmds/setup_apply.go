@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/infracost/dram/internal/agent"
 	"github.com/infracost/dram/internal/claudeplugin"
 	"github.com/infracost/dram/internal/collected"
@@ -22,10 +23,9 @@ import (
 // applySteps are the steps that carry out confirmed choices, and what setup
 // says after them: where the person goes next. A step that fails says what to
 // run by hand and does not stop the steps after it; only failing to save does.
-func applySteps(g *globals, c, before setupChoices, agents []agent.Presence) ([]setupStep, func() string) {
+func applySteps(g *globals, c, before setupChoices, agents []agent.Presence) ([]setupStep, func(width int) string) {
 	w := g.stateDir()
 	plugin, started, reviewing := false, false, false
-	hadPlugin, hadReviews := before.Saved && before.Plugin, before.Saved && before.Reviews
 	// A first run saves every choice on the summary. After that setup saves
 	// only what the person changed, so a setting they never saw stays as it is.
 	saveSelection := !before.Saved || !sameSelection(c.Plan, before.Plan)
@@ -36,13 +36,19 @@ func applySteps(g *globals, c, before setupChoices, agents []agent.Presence) ([]
 	}
 	scheduleLabel, scheduleUndone := "Turning on automatic reviews", "Automatic reviews not turned on"
 	switch {
-	case c.Reviews && hadReviews && c.Every == before.Every:
+	case c.Reviews && before.Reviews && c.Every == before.Every:
 		scheduleLabel, scheduleUndone = "Updating automatic reviews", "Automatic reviews not updated"
-	case c.Reviews && hadReviews:
+	case c.Reviews && before.Reviews:
 		scheduleLabel, scheduleUndone = "Changing how often Dram reviews", "Review interval not changed"
 	case !c.Reviews:
 		scheduleLabel, scheduleUndone = "Turning off automatic reviews", "Automatic reviews not turned off"
 	}
+	reviewLabel, reviewUndone := "Starting your first review", "First review not started"
+	if before.Saved {
+		reviewLabel, reviewUndone = "Starting a review", "Review not started"
+	}
+	// The order matters: starting a review reads whether turning the schedule
+	// on already started one.
 	steps := []setupStep{
 		{
 			label: "Saving your settings", undone: "Settings not saved", done: "Saved your settings", atomic: true,
@@ -55,7 +61,10 @@ func applySteps(g *globals, c, before setupChoices, agents []agent.Presence) ([]
 				}
 				if saveTelemetry {
 					if err := config.UpdateSettings(w.Path, func(s *config.Settings) error {
-						s.Telemetry = map[bool]string{true: "on", false: "off"}[c.Telemetry]
+						s.Telemetry = "off"
+						if c.Telemetry {
+							s.Telemetry = "on"
+						}
 						return nil
 					}); err != nil {
 						return err
@@ -69,35 +78,24 @@ func applySteps(g *globals, c, before setupChoices, agents []agent.Presence) ([]
 		},
 		{
 			label: pluginLabel, undone: pluginUndone,
-			skip: func() bool { return c.claude() == nil || (!c.Plugin && !hadPlugin) },
+			skip: func() bool { return c.claude() == nil || (!c.Plugin && !before.Plugin) },
 			run:  func(ctx context.Context) error { plugin = applyPlugin(ctx, c, before); return nil },
 		},
 		{
 			label: scheduleLabel, undone: scheduleUndone,
-			skip: func() bool { return !c.Reviews && !hadReviews },
+			skip: func() bool { return !c.Reviews && !before.Reviews },
 			run:  func(ctx context.Context) error { started = applySchedule(ctx, g, c, before); return nil },
 		},
 		{
-			label:  map[bool]string{true: "Starting a review", false: "Starting your first review"}[before.Saved],
-			undone: map[bool]string{true: "Review not started", false: "First review not started"}[before.Saved],
-			atomic: true,
-			skip:   func() bool { return !reviewDue(c, before, started) },
-			run:    func(context.Context) error { reviewing = applyReview(g, before, started); return nil },
+			label: reviewLabel, undone: reviewUndone, atomic: true,
+			skip: func() bool { return !reviewDue(c, before, started) },
+			run:  func(ctx context.Context) error { reviewing = applyReview(ctx, g, before, started); return nil },
 		},
 	}
-	return steps, func() string {
+	return steps, func(width int) string {
 		g.track(setupCompleted(agents, c.Reviews))
-		return clearedStopped(w.Path) + setupEnding(before.Saved, plugin, reviewing)
+		return clearStopped(w.Path) + setupEnding(before.Saved, plugin, reviewing, width)
 	}
-}
-
-// clearedStopped deletes the record of a stopped setup now that one has
-// finished, and returns a warning line to print if it couldn't.
-func clearedStopped(state string) string {
-	if err := clearStopped(state); err != nil {
-		return "\n  " + ui.MarkWarn() + "  The record of the stopped setup couldn't be deleted: " + err.Error() + "\n"
-	}
-	return ""
 }
 
 // scheduleOff and installSelf reach the operating system's scheduler and the
@@ -133,66 +131,67 @@ var (
 	}
 )
 
-// applyPlugin adds or removes the Claude Code plugin to match the choice, and
-// reports whether the plugin is in place afterward.
+// applyPlugin adds or removes the Claude Code plugin to match the choice, in
+// every folder it belongs in, and reports whether the plugin is in place
+// afterward. One folder failing doesn't stop the others.
 func applyPlugin(ctx context.Context, c, before setupChoices) bool {
 	a := c.claude()
 	if a == nil {
 		return false
 	}
-	roots := pluginRoots(a)
+	roots, profiles := pluginRoots(a), len(shownLocations(*a)) > 1
 	if !c.Plugin {
-		if !before.Saved || !before.Plugin {
+		if !before.Plugin {
 			return false
 		}
+		left := false
 		for _, root := range roots {
+			where, prefix := pluginAt(root, profiles)
 			if err := removePlugin(ctx, a.Presence.Binary, root); err != nil {
-				ui.Warnf("The Dram plugin couldn't be removed from Claude Code: %s", firstLineOf(err.Error()))
-				ui.Hint(5, "Remove it yourself with "+ui.Code("claude plugin uninstall "+claudeplugin.ID))
-				return true
+				ui.Warn("The Dram plugin couldn't be removed from " + where + reasonFor(err))
+				ui.Hint(5, "Remove it yourself with "+ui.Code(prefix+"claude plugin uninstall "+claudeplugin.ID))
+				left = true
+				continue
 			}
+			ui.Success("Removed the Dram plugin from " + where)
 		}
-		ui.Success("Removed the Dram plugin from Claude Code")
-		return false
+		return left
 	}
 	bundle, err := pluginBundle()
-	var off []string
-	if err == nil {
-		for _, root := range roots {
-			var r *collected.PluginInstallResult
-			if r, err = installPlugin(ctx, a.Presence.Binary, root, bundle); err != nil {
-				break
-			}
-			if r.Disabled {
-				off = append(off, root)
-			}
-		}
-	}
 	if err != nil {
-		ui.Warnf("The Dram plugin couldn't be added to Claude Code: %s", firstLineOf(err.Error()))
-		if bundle != "" {
-			ui.Hint(5, "Add it yourself with "+ui.Code("claude plugin marketplace add "+bundle)+" and then "+ui.Code("claude plugin install "+claudeplugin.ID))
-		}
+		ui.Warn("The Dram plugin couldn't be added to Claude Code" + reasonFor(err))
 		return false
 	}
-	// A plugin that was already there is only refreshed to this build's copy,
-	// which is not news.
-	if !before.Saved || !before.Plugin {
-		ui.Success("Added the Dram plugin to Claude Code")
+	added := true
+	for _, root := range roots {
+		where, prefix := pluginAt(root, profiles)
+		r, err := installPlugin(ctx, a.Presence.Binary, root, bundle)
+		if err != nil {
+			ui.Warn("The Dram plugin couldn't be added to " + where + reasonFor(err))
+			ui.Hint(5, "Add it yourself with "+ui.Code(prefix+"claude plugin marketplace add "+bundle)+" and then "+ui.Code(prefix+"claude plugin install "+claudeplugin.ID))
+			added = false
+			continue
+		}
+		// A plugin that was already there is only refreshed to this build's
+		// copy, which is not news.
+		if !before.Plugin {
+			ui.Success("Added the Dram plugin to " + where)
+		}
+		if r.Disabled {
+			ui.Warn("The Dram plugin is turned off in " + where)
+			ui.Hint(5, "Turn it on with "+ui.Code(prefix+"claude plugin enable "+claudeplugin.ID))
+			added = false
+		}
 	}
-	for _, root := range off {
-		where, command := pluginOff(root, len(shownLocations(*a)) > 1)
-		ui.Warn("The Dram plugin is turned off in " + where)
-		ui.Hint(5, "Turn it on with "+ui.Code(command))
-	}
-	return len(off) == 0
+	return added
 }
 
-// pluginOff names the Claude Code whose plugin is turned off and the command
-// that turns it on. With several profiles it names the folder, and the
-// command reaches a folder other than Claude Code's default by naming it.
-func pluginOff(root string, profiles bool) (where, command string) {
-	where, command = "Claude Code", "claude plugin enable "+claudeplugin.ID
+// pluginAt names the Claude Code at root and gives what a claude command
+// needs in front of it to reach that folder. With several profiles the name
+// carries the folder, and a folder other than Claude Code's default is
+// reached by naming it.
+func pluginAt(root string, profiles bool) (where, prefix string) {
+	where = "Claude Code"
 	if profiles {
 		where += " (" + fsutil.Tilde(root) + ")"
 	}
@@ -201,9 +200,20 @@ func pluginOff(root string, profiles bool) (where, command string) {
 		if strings.ContainsAny(dir, " \t") {
 			dir = strconv.Quote(root)
 		}
-		command = agent.ConfigEnv[config.Claude] + "=" + dir + " " + command
+		prefix = agent.ConfigEnv[config.Claude] + "=" + dir + " "
 	}
-	return where, command
+	return where, prefix
+}
+
+// reasonFor is why a claude command failed, to follow a warning, when it is
+// short enough to read as a reason. Claude Code can answer with far more than
+// a line, and the command in the hint shows all of it.
+func reasonFor(err error) string {
+	reason := firstLineOf(err.Error())
+	if reason == "" || ansi.StringWidth(reason) > contentWidth(setupWidth()) {
+		return ""
+	}
+	return ": " + reason
 }
 
 // applySchedule turns automatic reviews on or off to match the choice, and
@@ -212,7 +222,7 @@ func applySchedule(ctx context.Context, g *globals, c, before setupChoices) bool
 	w := g.stateDir()
 	started := false
 	switch {
-	case c.Reviews && before.Saved && before.Reviews && c.Every == before.Every:
+	case c.Reviews && before.Reviews && c.Every == before.Every:
 		// The timer runs the installed copy; refresh it so reviews use this
 		// build.
 		if _, err := installSelf(ctx); err != nil {
@@ -221,7 +231,7 @@ func applySchedule(ctx context.Context, g *globals, c, before setupChoices) bool
 	case c.Reviews:
 		result, err := scheduleOn(ctx, w.Path, c.Every)
 		switch {
-		case err != nil && before.Saved && before.Reviews:
+		case err != nil && before.Reviews:
 			ui.Warnf("Couldn’t change the automatic review interval: %v", err)
 			ui.Hint(5, "Try again with "+ui.Code(config.CommandName+" schedule on --every "+c.Every.String()))
 		case errors.Is(err, schedule.ErrNoSystemd):
@@ -250,7 +260,7 @@ func applySchedule(ctx context.Context, g *globals, c, before setupChoices) bool
 			// for the first interval.
 			started = result.Platform == "darwin"
 		}
-	case before.Saved && before.Reviews:
+	case before.Reviews:
 		if _, err := scheduleOff(ctx, w.Path); err != nil {
 			ui.Warnf("Automatic reviews couldn't be turned off: %v", err)
 			ui.Hint(5, "Try again with "+ui.Code(config.CommandName+" schedule off"))
@@ -269,22 +279,29 @@ func reviewDue(c, before setupChoices, started bool) bool {
 
 // applyReview starts a review now, unless turning automatic reviews on already
 // started one, and reports whether one is running.
-func applyReview(g *globals, before setupChoices, started bool) bool {
+func applyReview(ctx context.Context, g *globals, before setupChoices, started bool) bool {
 	if !started {
+		// The review runs the installed copy when there is one, so bring it up
+		// to this build first. Without one the review runs this executable.
+		_, _ = installSelf(ctx)
 		if err := startReview(g.stateDir().Path); err != nil {
 			ui.Warnf("A review couldn't be started: %v", err)
 			ui.Hint(5, "Start one with "+ui.Code(config.CommandName+" run"))
 			return false
 		}
 	}
-	ui.Success(map[bool]string{true: "Started a review", false: "Started your first review"}[before.Saved])
+	if before.Saved {
+		ui.Success("Started a review")
+	} else {
+		ui.Success("Started your first review")
+	}
 	return true
 }
 
 // setupEnding is what setup says last. The terminal can't report a review that
 // finishes after setup exits, so a first run points to Claude Code, where the
 // plugin can.
-func setupEnding(saved, plugin, reviewing bool) string {
+func setupEnding(saved, plugin, reviewing bool, width int) string {
 	// If the first review failed, leave the retry command as the last word.
 	if !saved && !reviewing {
 		return "\n"
@@ -294,14 +311,14 @@ func setupEnding(saved, plugin, reviewing bool) string {
 		if reviewing {
 			when = "After the review, run "
 		}
-		return "\n" + wrapped(when+ui.Code(config.CommandName+" recommendations")+" for results.", 2) + "\n\n"
+		return "\n" + wrapped(when+ui.Code(config.CommandName+" recommendations")+" for results.", 2, width) + "\n\n"
 	}
 	if saved {
-		return "\n" + wrapped("Your spending and recommendations are in "+ui.Code("/dram")+" in Claude Code.", 2) + "\n\n"
+		return "\n" + wrapped("Your spending and recommendations are in "+ui.Code("/dram")+" in Claude Code.", 2, width) + "\n\n"
 	}
-	w := contentWidth(setupWidth())
+	w := contentWidth(width)
 	return "\n" + inset(ui.Ruled(w, ui.RuledSection{Title: "What's next"}), 2) + "\n" +
-		wrapped("Dram is reviewing your sessions now.", 2) + "\n\n" +
+		wrapped("Dram is reviewing your sessions now.", 2, width) + "\n\n" +
 		inset(bulleted([]string{
 			"Dram will let you know in Claude Code when your recommendations are ready.",
 			"In the meantime, you can run " + ui.Code("/dram") + " there to see an overview of your usage.",
@@ -312,7 +329,8 @@ func setupEnding(saved, plugin, reviewing bool) string {
 // pluginRoots are the Claude Code folders the plugin goes into: each selected
 // profile, or Claude Code's first folder when none is reviewed, since results
 // from the other agents still show there. A Claude Code that has never been
-// used has no folder yet, and the plugin goes into the one it will make.
+// used has no folder yet, and the plugin goes into the one it will make: the
+// one its environment names, or its default.
 func pluginRoots(a *setupAgent) []string {
 	selected := a.SelectedLocations()
 	roots := make([]string, 0, len(selected))
@@ -324,6 +342,9 @@ func pluginRoots(a *setupAgent) []string {
 	}
 	if len(a.Locations) > 0 {
 		return []string{a.Locations[0].Root}
+	}
+	if dir := os.Getenv(agent.ConfigEnv[config.Claude]); dir != "" {
+		return []string{dir}
 	}
 	if home, err := os.UserHomeDir(); err == nil {
 		return []string{filepath.Join(home, ".claude")}

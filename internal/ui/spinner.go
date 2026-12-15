@@ -134,7 +134,7 @@ func RunWithSpinnerErr(ctx context.Context, title string, action func(context.Co
 		tea.WithoutSignalHandler(),
 	)
 
-	restore := setOutput(programWriter{p: p})
+	restore := CaptureOutput(programWriter{p: p})
 	defer restore()
 
 	activeProgramMu.Lock()

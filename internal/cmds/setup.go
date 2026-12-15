@@ -76,8 +76,8 @@ func setupDefaults(ctx context.Context, g *globals) (*collected.SetupResult, err
 		return nil, err
 	}
 	// Taking the defaults replaces whatever an earlier setup was stopped on.
-	if err := clearStopped(w.Path); err != nil {
-		return nil, err
+	if warning := clearStopped(w.Path); warning != "" {
+		_, _ = fmt.Fprint(os.Stderr, warning)
 	}
 	if result.Telemetry, err = telemetrySetting(w.Path); err != nil {
 		return nil, err
@@ -223,12 +223,8 @@ func mergeLocations(locations, found []sessions.LocationActivity) []sessions.Loc
 	return locations
 }
 
-// scheduleInstalled reports a working existing schedule, so a re-run skips
-// the question.
-func scheduleInstalled(ctx context.Context, w *pipeline.StateDir, saved bool) bool {
-	if !saved {
-		return false
-	}
+// scheduleInstalled reports whether a working schedule is in place.
+func scheduleInstalled(ctx context.Context, w *pipeline.StateDir) bool {
 	s := scheduleStatus(ctx, w.Path)
 	return s.Installed && s.SchedulerLoaded
 }

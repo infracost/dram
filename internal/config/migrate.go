@@ -148,9 +148,9 @@ func migrateLegacy(state string, locked bool) error {
 		}
 		return err
 	}
-	say("Moved your settings from an earlier version to " + SettingsFile + "; the old file is config.json.migrated.")
+	tell(&say, "Moved your settings from an earlier version to "+SettingsFile+"; the old file is config.json.migrated.")
 	if len(dropped) > 0 {
-		say("Not kept from the earlier version: " + strings.Join(dropped, ", ") + ".")
+		tell(&say, "Not kept from the earlier version: "+strings.Join(dropped, ", ")+".")
 	}
 	return nil
 }

@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/infracost/dram/internal/ui"
 )
 
 // stoppedFile holds the choices a person confirmed in a setup they then
@@ -59,11 +61,14 @@ func loadStopped(state string) *stoppedSetup {
 	return &s
 }
 
-func clearStopped(state string) error {
+// clearStopped deletes the record now that a setup has finished. Failing to
+// is no reason to fail that setup, so it returns a warning line to print, or
+// "" when the record is gone.
+func clearStopped(state string) string {
 	if err := os.Remove(filepath.Join(state, stoppedFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
+		return "\n  " + ui.MarkWarn() + "  The record of the stopped setup couldn't be deleted: " + err.Error() + "\n"
 	}
-	return nil
+	return ""
 }
 
 // resume returns c with the choices of the stopped setup in place of what is
