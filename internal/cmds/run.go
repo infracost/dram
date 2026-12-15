@@ -140,6 +140,9 @@ func runNow(cmd *cobra.Command, g *globals) (err error) {
 	var result *store.Run
 	var usage collected.RunUsage
 	started := time.Now()
+	if !asIs {
+		defer markReviewRunning(w.Path, started, cfg.Duration)()
+	}
 	defer func() {
 		g.track(runCompletedEvent(result, telemetry.TriggerManual, time.Since(started), err, usage))
 	}()

@@ -34,6 +34,7 @@ func firstRun(cmd *cobra.Command, g *globals, outcome *setupOutcome) error {
 	o := runOptions(cfg, set)
 	o.Config.Duration = min(o.Config.Duration, firstRunLimit)
 	started := time.Now()
+	defer markReviewRunning(w.Path, started, o.Config.Duration)()
 	var run *store.Run
 	runErr := ui.RunWithSpinnerErr(ctx, "Reading your sessions…", func(ctx context.Context) error {
 		var e error
