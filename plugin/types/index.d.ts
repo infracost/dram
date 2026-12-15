@@ -114,6 +114,8 @@ export type RecList = {
   calls?: Record<string, RecCall>
   /** Whether a scheduled review is running now. */
   reviewing?: boolean
+  /** Whether that review is the first: none has finished before it. */
+  first_review?: boolean
 }
 
 /** The recommendations the CLI lists, unreadable when the plugin can't read them, or unavailable when dram can't run. */

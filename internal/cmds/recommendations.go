@@ -132,6 +132,8 @@ func recsLatest(g *globals) (propose.List, *store.Run, error) {
 	l := propose.Listed(run.Opportunities(), s, c.RefreshedAt, now, cfgs)
 	l.Calls = c.Calls
 	l.Reviewing = reviewRunning(state, now)
+	// A list refreshed before reviews left a record has had its first too.
+	l.FirstReview = l.Reviewing && c.RefreshedAt == nil && !hasReviewFinished(state)
 	return l, run, nil
 }
 

@@ -77,8 +77,9 @@ async function countUnseen($: EngineInterface, state: RecsState) {
     await $.store.set(SEEN_RECS, [...seen])
   }
   const count = state.list.items.filter(rec => rec.status === REC_STATUS.open && !seen.has(refOf(rec))).length
-  // Only the first review says it is running: later ones work without a word.
-  const isReviewing = state.list.reviewing === true && state.list.refreshed_at === null
+  // Only the first review says it is running: later ones work without a word. The CLI says which is the
+  // first, since a list never refreshed can't: a refresh that fails leaves it that way.
+  const isReviewing = state.list.reviewing === true && state.list.first_review === true
   await writeRecNews($, { count, isFirst: isFirst && !isShown, isReviewing })
 }
 

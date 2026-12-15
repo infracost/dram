@@ -45,6 +45,9 @@ type List struct {
 	// Reviewing is set while a review is in progress, so the
 	// Claude Code plugin can say recommendations are on their way.
 	Reviewing bool `json:"reviewing,omitempty"`
+	// FirstReview is set with Reviewing while no review has ever finished:
+	// the only one the plugin announces.
+	FirstReview bool `json:"first_review,omitempty"`
 }
 
 // Listed joins a run's recommendations with the saved statuses. The run's

@@ -248,6 +248,18 @@ func TestAReviewInProgressIsReported(t *testing.T) {
 		done()
 		assert.NotContains(t, list(t, state), `"reviewing"`)
 	})
+	t.Run("only the first is reported as the first", func(t *testing.T) {
+		state := t.TempDir()
+		first := markReviewRunning(state, time.Now(), 15*time.Minute)
+		assert.Contains(t, list(t, state), `"first_review":true`)
+		first()
+		// The list has no refresh time, as after a review whose refresh failed.
+		second := markReviewRunning(state, time.Now(), 15*time.Minute)
+		defer second()
+		got := list(t, state)
+		assert.Contains(t, got, `"reviewing":true`)
+		assert.NotContains(t, got, `"first_review"`)
+	})
 	t.Run("past its time limit", func(t *testing.T) {
 		state := t.TempDir()
 		markReviewRunning(state, time.Now().Add(-time.Hour), 15*time.Minute)

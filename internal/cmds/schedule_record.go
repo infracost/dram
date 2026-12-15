@@ -61,10 +61,40 @@ func markReviewRunning(state string, started time.Time, limit time.Duration) fun
 		return func() {}
 	}
 	return func() {
+		// Before the marker goes, so no reader sees a review that is neither
+		// running nor finished.
+		if err := recordReviewFinished(state); err != nil {
+			schedule.Log(state, "first review not recorded: "+err.Error())
+		}
 		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			schedule.Log(state, "review marker not cleared: "+err.Error())
 		}
 	}
+}
+
+// reviewFinished is the file the first review to end leaves in the service
+// directory, whether it worked or not. The Claude Code plugin announces only
+// the first review, and the refresh time cannot tell it which one that is:
+// a refresh that fails leaves no time.
+const reviewFinished = "review-finished.json"
+
+type finishedReview struct {
+	FinishedAt time.Time `json:"finished_at"`
+}
+
+// recordReviewFinished keeps the first record and leaves it alone after.
+func recordReviewFinished(state string) error {
+	if hasReviewFinished(state) {
+		return nil
+	}
+	return fsutil.AtomicJSON(filepath.Join(config.ServiceDir(state), reviewFinished), finishedReview{FinishedAt: time.Now().UTC()})
+}
+
+// hasReviewFinished reports whether a review has ever ended for the state
+// directory.
+func hasReviewFinished(state string) bool {
+	_, err := os.Stat(filepath.Join(config.ServiceDir(state), reviewFinished))
+	return err == nil
 }
 
 // reviewRunning reports whether a review is in progress for the state
