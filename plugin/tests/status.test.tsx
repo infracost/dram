@@ -229,7 +229,7 @@ test('past the budget threshold only the budget warns, with the warning sign; th
 })
 
 test('while the first review runs, the latest answer says so, dim, until the review ends and its recommendations are ready', async ($, on) => {
-  const recs: ReturnType<typeof RECS> & { reviewing?: boolean } = { ...RECS(), refreshed_at: null as never, items: [], reviewing: true }
+  const recs: ReturnType<typeof RECS> & { reviewing?: boolean; first_review?: boolean } = { ...RECS(), refreshed_at: null as never, items: [], reviewing: true, first_review: true }
   const { clock } = engine(on, { usage: () => usageAt(20000), infracost: { recs } })
   await start($, clock)
 
@@ -240,18 +240,37 @@ test('while the first review runs, the latest answer says so, dim, until the rev
   expect(await showColor($, 'line-2')).toBe('subtle')
   expect(await closingLine($, 'line-1')).not.toContain('reviewing')
 
-  Object.assign(recs, RECS(), { reviewing: false })
+  Object.assign(recs, RECS(), { reviewing: false, first_review: false })
   await clock.advance(30 * 1000)
   await clock.settle()
   expect(await closingLine($, 'line-2')).toContain('● 4 recommendations ready · ')
   expect(await closingLine($, 'line-2')).not.toContain('reviewing')
 })
 
-test('a later review runs without the status saying so', async ($, on) => {
-  const { clock } = engine(on, { usage: () => usageAt(20000), infracost: { recs: { ...RECS(), reviewing: true } } })
+test('a later review runs without the status saying so, even when no refresh has worked yet', async ($, on) => {
+  const { clock } = engine(on, { usage: () => usageAt(20000), infracost: { recs: { ...RECS(), refreshed_at: null as never, items: [], reviewing: true } as never } })
   await start($, clock)
   await turn($, 't1')
   expect(await closingLine($, 'line-1')).not.toContain('reviewing')
+})
+
+test('a first review that starts after the session did is followed to its end', async ($, on) => {
+  const recs: Record<string, unknown> = { ...RECS(), refreshed_at: null, items: [] }
+  const { clock } = engine(on, { usage: () => usageAt(20000), infracost: { recs: recs as never } })
+  await start($, clock)
+  await turn($, 't1')
+  expect(await closingLine($, 'line-1')).not.toContain('reviewing')
+
+  Object.assign(recs, { reviewing: true, first_review: true })
+  await clock.advance(16 * 60 * 1000)
+  await turn($, 't2')
+  await clock.settle()
+  expect(await closingLine($, 'line-2')).toContain('⏳ Dram is reviewing your sessions · ')
+
+  Object.assign(recs, RECS(), { reviewing: false, first_review: false })
+  await clock.advance(30 * 1000)
+  await clock.settle()
+  expect(await closingLine($, 'line-2')).toContain('● 4 recommendations ready · ')
 })
 
 test('the Recommendations tab opened before the first review ends leaves its recommendations ready, not new', async ($, on) => {
@@ -263,7 +282,7 @@ test('the Recommendations tab opened before the first review ends leaves its rec
 })
 
 test("a list that can't be read takes the first review's line off the status and stops the rereading", async ($, on) => {
-  const recs: Record<string, unknown> = { ...RECS(), refreshed_at: null, items: [], reviewing: true }
+  const recs: Record<string, unknown> = { ...RECS(), refreshed_at: null, items: [], reviewing: true, first_review: true }
   const { clock, runs } = engine(on, { usage: () => usageAt(20000), infracost: { recs: recs as never } })
   await start($, clock)
   await turn($, 't1')

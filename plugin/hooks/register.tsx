@@ -26,14 +26,17 @@ const TOOL_DESCRIPTION =
   'The panel is already on screen when this returns, so answer in a sentence or two without repeating it.'
 
 /** What a spend read redraws when it lands: the latest turn's note, against the usage when that turn began. */
-type Latest = { reads: SpendReads; note: () => TurnNote | null; before: () => SessionUsage | null }
+type Latest = { reads: SpendReads; note: () => TurnNote | null; before: () => SessionUsage | null; poll: ReviewPoll }
+
+/** Whether a read of the recommendations is already waiting out REVIEW_POLL_MS, so a second one isn't started beside it. */
+type ReviewPoll = { isWaiting: boolean }
 
 export const register: Register = (on, options) => {
   const settings = settingsFrom(options)
   const status = newStatusTracker()
   const hints = newHints()
   let before: SessionUsage | null = null
-  const latest: Latest = { reads: newSpendReads(), note: () => status.openNote, before: () => before }
+  const latest: Latest = { reads: newSpendReads(), note: () => status.openNote, before: () => before, poll: { isWaiting: false } }
 
   on('session.start', async ($, e, next) => {
     const started = await next(e)
@@ -52,7 +55,7 @@ export const register: Register = (on, options) => {
     before = await $.session.usage()
     await refresh($, null, before, settings)
     readSpendIfDue($, settings, latest, new Date(await $.clock.now()))
-    background($, 'reading the recommendations', () => readRecsUntilReviewed($, settings))
+    background($, 'reading the recommendations', () => readRecsUntilReviewed($, settings, latest.poll))
     return started
   })
 
@@ -200,12 +203,23 @@ async function showFor($: EngineInterface, settings: Settings, note: TurnNote, l
  * Reads the recommendations, and while the first review is running reads them again every REVIEW_POLL_MS, so
  * the latest status goes from saying a review is running to naming what it found without waiting for a prompt.
  */
-async function readRecsUntilReviewed($: EngineInterface, settings: Settings) {
+async function readRecsUntilReviewed($: EngineInterface, settings: Settings, poll: ReviewPoll) {
   await loadRecs($, settings)
   $.ui.invalidate('ui.render')
-  if ((await readRecNews($)).isReviewing) {
-    $.clock.after(REVIEW_POLL_MS, () => background($, 'reading the recommendations', () => readRecsUntilReviewed($, settings)))
-  }
+  await pollWhileReviewing($, settings, poll)
+}
+
+/**
+ * Reads the recommendations again in REVIEW_POLL_MS when the last read found the first review running. Any
+ * read can find that, so a review that starts after the session did is followed to its end as well.
+ */
+async function pollWhileReviewing($: EngineInterface, settings: Settings, poll: ReviewPoll) {
+  if (!(await readRecNews($)).isReviewing || poll.isWaiting) return
+  poll.isWaiting = true
+  $.clock.after(REVIEW_POLL_MS, () => {
+    poll.isWaiting = false
+    background($, 'reading the recommendations', () => readRecsUntilReviewed($, settings, poll))
+  })
 }
 
 /** Whether `command` is Claude Code's own, such as /clear or /model: housekeeping, not a request for work. */
@@ -255,6 +269,7 @@ async function readSpendAndRedraw($: EngineInterface, settings: Settings, latest
   if (await isSummaryOpen($)) await loadReport($, settings)
   // Read with every spend read, open summary or not, so the status learns of a refresh that finished since.
   await loadRecs($, settings)
+  await pollWhileReviewing($, settings, latest.poll)
   await refresh($, latest.note(), latest.before(), settings, spent)
   $.ui.invalidate('ui.render')
   return spent
