@@ -102,7 +102,7 @@ type setupProgram struct {
 func newSetupProgram(ctx context.Context, g *globals, choices, before setupChoices, agents []agent.Presence) *setupProgram {
 	before.Plan = clonePlan(before.Plan)
 	dots := spinner.New(spinner.WithSpinner(spinner.MiniDot))
-	dots.Style = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#cf7100", Dark: "#ffb433"})
+	dots.Style = lipgloss.NewStyle().Foreground(lipgloss.Color(ui.AccentHex()))
 	return &setupProgram{ctx: ctx, g: g, choices: choices, before: before, agents: agents, width: setupWidth(), height: 24, spinner: dots, interrupted: -1}
 }
 

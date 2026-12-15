@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -9,6 +10,12 @@ import (
 )
 
 type rgb [3]int
+
+// rgbOf reads a "#RRGGBB" palette entry.
+func rgbOf(hex string) rgb {
+	n, _ := strconv.ParseUint(strings.TrimPrefix(hex, "#"), 16, 32)
+	return rgb{int(n >> 16), int(n >> 8 & 0xff), int(n & 0xff)}
+}
 
 func (a rgb) blend(b rgb, t float64) string {
 	for i := range a {
@@ -27,10 +34,7 @@ func GlassRule(width int) string {
 	if !ColorEnabled() {
 		return strings.Repeat("─", width)
 	}
-	neutral, middle, amber := rgb{169, 168, 164}, rgb{76, 76, 83}, rgb{255, 180, 51}
-	if !DarkBackground() {
-		neutral, middle, amber = rgb{103, 104, 122}, rgb{198, 197, 202}, rgb{196, 119, 16}
-	}
+	neutral, middle, amber := rgbOf(hexFor(hexRuleDark, hexRuleLight)), rgbOf(hexFor(hexRuleMidDark, hexRuleMidLight)), rgbOf(AccentHex())
 	var b strings.Builder
 	for x := range width {
 		t := float64(x) / float64(max(1, width-1))
@@ -72,30 +76,15 @@ func Ruled(width int, sections ...RuledSection) string {
 }
 
 // Keycap draws a key the person can press, apart from the words that say
-// what pressing it does. The primary key is the one Enter stands for.
+// what pressing it does. The primary key is the one Enter stands for, and its
+// amber and ink are the same on either background.
 func Keycap(key string, primary bool) string {
 	if !ColorEnabled() {
 		return "[" + key + "]"
 	}
 	keycap := lipgloss.NewStyle().Bold(true).Padding(0, 1)
 	if primary {
-		return keycap.Foreground(lipgloss.Color(hexOnAccent)).Background(lipgloss.Color(hexAccent)).Render(key)
+		return keycap.Foreground(lipgloss.Color(hexOnAccent)).Background(lipgloss.Color(hexAccentDark)).Render(key)
 	}
 	return keycap.Foreground(lipgloss.Color(TextHex())).Background(lipgloss.Color(BandHex())).Render(key)
 }
-
-const (
-	// The site's accent and the ink set on it, the same in both modes.
-	hexAccent   = "#ffb433"
-	hexOnAccent = "#14150d"
-
-	hexBandDark  = "#33323b"
-	hexBandLight = "#dcdfe8"
-)
-
-// BandHex is the tint behind a keycap and behind the focused row of a list.
-func BandHex() string { return hexFor(hexBandDark, hexBandLight) }
-
-// AccentHex is the amber a focus marker is drawn in, for renderers that
-// take a color.
-func AccentHex() string { return hexFor(hexAccent, "#c47710") }

@@ -14,6 +14,12 @@ const (
 	GlyphSeparator = "·"
 	// GlyphFocus marks the start of the row the keys act on.
 	GlyphFocus = "▌"
+	// GlyphChecked and GlyphUnchecked are a setting that is on or off.
+	GlyphChecked   = "[" + GlyphPass + "]"
+	GlyphUnchecked = "[ ]"
+	// GlyphUpDown and GlyphLeftRight name the arrow keys in a line of help.
+	GlyphUpDown    = "↑↓"
+	GlyphLeftRight = "← →"
 )
 
 // MarkPass is a check that passed or a step that finished.

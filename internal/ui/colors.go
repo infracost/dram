@@ -29,7 +29,20 @@ const (
 	hexMutedLight   = "#4A4845" // fg.muted
 	hexTextLight    = "#171512" // fg
 
-	// The label on a brand-filled surface, which is dark in both modes.
+	// Dram's own marks, from its site and not the design system: the amber,
+	// the ink set on it, the tint behind a key or the focused row, and the two
+	// grays a hairline runs through. The amber and the grays draw marks and
+	// rules, never text, so they are not held to the text contrast the
+	// entries above meet.
+	hexAccentDark   = "#FFB433"
+	hexAccentLight  = "#C47710"
+	hexOnAccent     = "#14150D"
+	hexBandDark     = "#33323B"
+	hexBandLight    = "#DCDFE8"
+	hexRuleDark     = "#A9A8A4"
+	hexRuleLight    = "#67687A"
+	hexRuleMidDark  = "#4C4C53"
+	hexRuleMidLight = "#C6C5CA"
 )
 
 const (
@@ -52,6 +65,7 @@ var (
 	brandCode   string
 	infoCode    string
 	mutedCode   string
+	accentCode  string
 )
 
 var (
@@ -108,6 +122,7 @@ func applyPalette() {
 	}
 	failCode, warnCode, successCode = fg(fail), fg(warn), fg(success)
 	brandCode, infoCode, mutedCode = fg(brand), fg(info), fg(muted)
+	accentCode = fg(AccentHex())
 	// Without this lipgloss re-probes, so AdaptiveColor ignores the override
 	// INFRACOST_TERMINAL_BACKGROUND was set to apply.
 	lipgloss.SetHasDarkBackground(darkBackground)
@@ -130,10 +145,9 @@ func wrap(code, s string) string {
 	return code + s + reset
 }
 
-// Spirit returns text in the amber of the measure in Dram's glass. It is the
-// warning amber, the palette's one amber, used here as a color and not a
-// state.
-func Spirit(s string) string { return wrap(warnCode, s) }
+// Spirit returns text in Dram's amber, the color of the measure in its glass.
+// It is a color and not a state: a warning has its own.
+func Spirit(s string) string { return wrap(accentCode, s) }
 
 // Brand returns text in the brand color.
 func Brand(s string) string { return wrap(brandCode, s) }
@@ -181,6 +195,12 @@ func TextHex() string { return hexFor(hexTextDark, hexTextLight) }
 
 // MutedHex is the muted entry, for renderers that take a color.
 func MutedHex() string { return hexFor(hexMutedDark, hexMutedLight) }
+
+// AccentHex is Dram's amber, for renderers that take a color.
+func AccentHex() string { return hexFor(hexAccentDark, hexAccentLight) }
+
+// BandHex is the tint behind a keycap and behind the focused row of a list.
+func BandHex() string { return hexFor(hexBandDark, hexBandLight) }
 
 // hexFor picks the entry for the background the palette was built for.
 func hexFor(dark, light string) string {

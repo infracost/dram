@@ -49,7 +49,7 @@ func TestLogoMark(t *testing.T) {
 		walls := []rune(tc.walls)
 		glass := string(walls[0]) + tc.whisky + string(walls[1])
 		colorDisabled.Store(false)
-		for dark, ink := range map[bool]string{true: "#ffb433", false: "#cf7100"} {
+		for dark, ink := range map[bool]string{true: hexAccentDark, false: hexAccentLight} {
 			darkBackground = dark
 			want := strings.Replace(plain, glass, string(walls[0])+wrap(fg(ink), tc.whisky)+string(walls[1]), 1)
 			if got := logoMark(80, label); got == plain || got != want {

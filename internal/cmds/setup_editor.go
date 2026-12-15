@@ -199,7 +199,7 @@ func (m *setupEditor) frequency(width int, focused bool) string {
 	if !focused {
 		return line
 	}
-	hint := paint.bold("← →") + paint.plain(" ") + paint.muted("Change frequency")
+	hint := paint.bold(ui.GlyphLeftRight) + paint.plain(" ") + paint.muted("Change frequency")
 	if gap := width - lipgloss.Width(line) - lipgloss.Width(hint); gap >= 3 {
 		return line + paint.plain(strings.Repeat(" ", gap)) + hint
 	}
@@ -211,9 +211,9 @@ func (m *setupEditor) frequency(width int, focused bool) string {
 func (m *setupEditor) optionLines(i, w int) []string {
 	row, focused := m.rows[i], i == m.cursor
 	paint := paintFor(focused)
-	check := "[ ]"
+	check := ui.GlyphUnchecked
 	if row.on {
-		check = "[✓]"
+		check = ui.GlyphChecked
 	}
 	const indent = 5
 	var lines []string
@@ -331,7 +331,7 @@ func (m *setupEditor) View() string {
 
 func editorHelp(width int) string {
 	hint := func(k, action string, primary bool) string { return ui.Keycap(k, primary) + " " + ui.Muted(action) }
-	keys := []string{hint("↑↓", "Move", false), hint("Space", "Toggle", false), hint("Enter", "Review changes", true), hint("Esc", "Cancel", false)}
+	keys := []string{hint(ui.GlyphUpDown, "Move", false), hint("Space", "Toggle", false), hint("Enter", "Review changes", true), hint("Esc", "Cancel", false)}
 	if row := strings.Join(keys, "    "); lipgloss.Width(row) <= width {
 		return row
 	}

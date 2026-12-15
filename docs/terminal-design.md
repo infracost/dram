@@ -105,6 +105,21 @@ The copy is `plugin/hooks/views/palette.ts`.
 `TestThePluginFillsMatchThePaletteAndMeetAA` fails if it drifts from
 `colors.go` or a fill drops below AA under its label.
 
+## Dram's marks
+
+Five entries in `colors.go` come from Dram's site and not the design system:
+
+| Entry | Dark | Light | Draws |
+| --- | --- | --- | --- |
+| accent | `#FFB433` | `#C47710` | the logo's fill, the spinner, bullets, the focus marker, the end of a hairline |
+| on accent | `#14150D` | `#14150D` | the label on the Enter key, which is filled with the dark accent on either background |
+| band | `#33323B` | `#DCDFE8` | the fill behind a key and behind the focused row |
+| rule | `#A9A8A4` | `#67687A` | where a hairline starts |
+| rule mid | `#4C4C53` | `#C6C5CA` | a hairline's quiet middle |
+
+The accent and the rules draw marks and lines, never text, so
+`TestPaletteMeetsAA` does not cover them. The light accent is 3.5:1 on white.
+
 ## Glyphs
 
 One mark per state, with its color bound to it, in `internal/ui/glyphs.go`.

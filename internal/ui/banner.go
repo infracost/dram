@@ -49,10 +49,7 @@ func logoMark(width int, label string) string {
 	if width < columns+ansi.StringWidth(label) {
 		return Bold("Dram") + label
 	}
-	amber := fg("#cf7100")
-	if DarkBackground() {
-		amber = fg("#ffb433")
-	}
+	amber := fg(AccentHex())
 	if drawsOctants() {
 		return " 𜷓𜴆𜴆𜴆𜶿   █𜵰🮅🮅▆𜶻\n" +
 			"▗𜵊   𜶘▖  █▌  𜺫█▌▐█𜵯𜴍𜷓𜷥🮅🮅𜷥█ █𜷤🮅🮅𜷤𜷡🮅🮅𜷤▖\n" +
