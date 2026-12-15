@@ -364,7 +364,7 @@ func turnedOff(c setupChoices) []string {
 func standingNotes(c setupChoices) []string {
 	notes := []string{"Reviews send excerpts to your agents’ models and count against your budget."}
 	if c.Telemetry {
-		notes = append(notes, "By default, Infracost (the maker of Dram) receives agent names and review times, but never your prompts or code.")
+		notes = append(notes, "By default, Infracost (makers of Dram) receives anonymous telemetry, but never your prompts or code.")
 	}
 	return notes
 }
