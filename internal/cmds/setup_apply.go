@@ -197,9 +197,6 @@ func applyPlugin(ctx context.Context, c, before setupChoices) (inPlace, restart 
 			ui.Success("Updated the Dram plugin in " + where)
 			restart = true
 		}
-		if r.ReplacedMarketplace != "" {
-			ui.Hint(5, ui.Muted("Replaced the dram marketplace from "+r.ReplacedMarketplace))
-		}
 		if r.Disabled {
 			ui.Warn("The Dram plugin is turned off in " + where)
 			ui.Hint(5, "Turn it on with "+ui.Code(prefix+"claude plugin enable "+claudeplugin.ID))
