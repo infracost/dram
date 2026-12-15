@@ -793,3 +793,17 @@ func TestSetupEndingSaysToRestartClaudeCode(t *testing.T) {
 		assert.NotContains(t, ansi.Strip(setupEnding(saved, true, !saved, false, 76)), "restart")
 	}
 }
+
+// With no telemetry answer saved, nothing is sent, so a rerun shows telemetry
+// as off and saves nothing until the person turns it on.
+func TestSetupRerunShowsUnansweredTelemetryAsOff(t *testing.T) {
+	m := newSetupMachine(t, 'c', 'q')
+	mustExecute(t, m.state, "setup", "--yes")
+	editChoices = func(c *setupChoices) error {
+		require.True(t, c.Saved, "not a rerun: %+v", c)
+		require.False(t, c.Telemetry, "unanswered telemetry shown as on: %+v", c)
+		require.Contains(t, turnedOff(*c), "telemetry")
+		return nil
+	}
+	mustExecute(t, m.state, "setup")
+}

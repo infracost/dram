@@ -178,7 +178,9 @@ func findChoices(ctx context.Context, g *globals, saved bool) (before, proposed 
 		return c, c, nil, err
 	}
 	status := telemetry.Resolve(settings.Telemetry, os.Getenv)
-	c.Telemetry = status.Mode != telemetry.Off
+	// With no answer saved, nothing is sent. A first run proposes on, which
+	// Enter then saves; a rerun shows what is true, which is off.
+	c.Telemetry = status.Mode == telemetry.On || (!saved && status.Mode == telemetry.Unanswered)
 	if status.Mode == telemetry.Off && status.Reason != "telemetry" {
 		c.TelemetryEnv = status.Reason
 	}
