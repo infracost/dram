@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +18,8 @@ import (
 	"github.com/infracost/dram/internal/schedule"
 	"github.com/infracost/dram/internal/sessions"
 	"github.com/infracost/dram/internal/ui"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // twoAgents is a first run's choices on a machine with Claude Code and Codex.
@@ -49,27 +50,21 @@ func TestSetupScreenOnAFirstRun(t *testing.T) {
 	previous := -1
 	for _, part := range []string{"Sessions to review", "Claude Code", "Codex", "Dram will", "Claude Code", "first review", "every 6 hours", "Infracost", "Set up Dram", "Change settings", "Quit"} {
 		index := strings.Index(got[previous+1:], part)
-		if index < 0 {
-			t.Fatalf("missing or misplaced %q:\n%s", part, got)
-		}
+		require.GreaterOrEqual(t, index, 0, "missing or misplaced %q:\n%s", part, got)
 		previous += index + 1
 	}
 	// No frame: three rules, the sections' two and the one over the keys.
-	if strings.ContainsAny(got, "│╭╰") || strings.Count(got, "\n  ─") != 3 || strings.Count(got, "✓") != 2 {
-		t.Fatal(got)
-	}
+	require.False(t, strings.ContainsAny(got, "│╭╰"), got)
+	require.Equal(t, 3, strings.Count(got, "\n  ─"), got)
+	require.Equal(t, 2, strings.Count(got, "✓"), got)
 }
 
 func TestSetupHeader(t *testing.T) {
 	mark := "top\nmid\nend"
 	wide := setupHeader(mark, "Title", "Description", 76)
-	if !strings.Contains(wide, "end\n  \n  Title") {
-		t.Fatal(wide)
-	}
+	require.Contains(t, wide, "end\n  \n  Title", wide)
 	narrow := setupHeader(mark, "Title", "Description", 32)
-	if strings.Index(narrow, "Title") < strings.Index(narrow, "end") {
-		t.Fatal(narrow)
-	}
+	require.GreaterOrEqual(t, strings.Index(narrow, "Title"), strings.Index(narrow, "end"), narrow)
 }
 
 func TestSetupWidths(t *testing.T) {
@@ -77,31 +72,45 @@ func TestSetupWidths(t *testing.T) {
 	a := &c.Plan.Agents[0]
 	a.Locations = append(a.Locations, sessions.LocationActivity{Source: "claude", Root: "/home/user/" + strings.Repeat("folder", 15), Recent: 1})
 	c.Logins[a.Locations[0].Root] = strings.Repeat("user", 12) + "@example.com"
-	for _, w := range []int{28, 36, 48, 60, 76, 84} {
-		screen := setupScreen(c, w)
-		for _, line := range strings.Split(screen, "\n") {
-			if ansi.StringWidth(line) > w+2 {
-				t.Errorf("width %d exceeded by %q", w, line)
+	tests := []struct {
+		name  string
+		width int
+	}{
+		{"28 columns", 28},
+		{"36 columns", 36},
+		{"48 columns", 48},
+		{"60 columns", 60},
+		{"76 columns", 76},
+		{"84 columns", 84},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			screen := setupScreen(c, tt.width)
+			for _, line := range strings.Split(screen, "\n") {
+				assert.LessOrEqual(t, ansi.StringWidth(line), tt.width+2, "width %d exceeded by %q", tt.width, line)
 			}
-		}
+		})
 	}
 }
 
 func TestSetupEnding(t *testing.T) {
-	for _, tc := range []struct {
+	tests := []struct {
+		name                     string
 		saved, plugin, reviewing bool
 		want, avoid              string
 	}{
-		{false, true, true, "let you know in Claude Code", "minutes"},
-		{false, false, true, "dram recommendations", "/dram"},
-		{true, true, false, "/dram", "when the review finishes"},
-		{false, true, false, "\n", "/dram"},
-		{false, false, false, "\n", "recommendations"},
-	} {
-		got := ansi.Strip(setupEnding(tc.saved, tc.plugin, tc.reviewing, 76))
-		if !strings.Contains(got, tc.want) || strings.Contains(got, tc.avoid) {
-			t.Errorf("%+v: %q", tc, got)
-		}
+		{"first run with the plugin and a review running", false, true, true, "let you know in Claude Code", "minutes"},
+		{"first run without the plugin and a review running", false, false, true, "dram recommendations", "/dram"},
+		{"rerun with the plugin and no review", true, true, false, "/dram", "when the review finishes"},
+		{"first run with the plugin and no review", false, true, false, "\n", "/dram"},
+		{"first run without the plugin and no review", false, false, false, "\n", "recommendations"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := ansi.Strip(setupEnding(tt.saved, tt.plugin, tt.reviewing, 76))
+			assert.Contains(t, got, tt.want)
+			assert.NotContains(t, got, tt.avoid)
+		})
 	}
 }
 
@@ -119,9 +128,7 @@ func TestSetupScreenListsEachProfile(t *testing.T) {
 		"40 sessions",
 		"in Claude Code (1 profile)",
 	} {
-		if !strings.Contains(got, want) {
-			t.Fatalf("missing %q in:\n%s", want, got)
-		}
+		require.Contains(t, got, want, "missing %q in:\n%s", want, got)
 	}
 }
 
@@ -130,14 +137,10 @@ func TestSetupScreenNamesWhatIsTurnedOff(t *testing.T) {
 	c.Plugin, c.Reviews, c.Telemetry, c.TelemetryEnv = false, false, false, "DO_NOT_TRACK"
 	got := screenText(c)
 	for _, want := range []string{"Off: the Claude Code plugin, automatic reviews, telemetry", "DO_NOT_TRACK"} {
-		if !strings.Contains(got, want) {
-			t.Fatalf("missing %q in:\n%s", want, got)
-		}
+		require.Contains(t, got, want, "missing %q in:\n%s", want, got)
 	}
 	for _, not := range []string{"Install the Dram plugin", "Infracost", "every 6 hours"} {
-		if strings.Contains(got, not) {
-			t.Fatalf("still says %q:\n%s", not, got)
-		}
+		require.NotContains(t, got, not, "still says %q:\n%s", not, got)
 	}
 }
 
@@ -155,13 +158,9 @@ func TestSetupScreenSaysHowToIncludeAnAgentItCantUse(t *testing.T) {
 		"To include Claude Code, update it with claude update",
 		"Show results with dram recommendations",
 	} {
-		if !strings.Contains(got, want) {
-			t.Fatalf("missing %q in:\n%s", want, got)
-		}
+		require.Contains(t, got, want, "missing %q in:\n%s", want, got)
 	}
-	if strings.Contains(got, "Off:") {
-		t.Fatalf("a plugin that can't be added is not a choice turned off:\n%s", got)
-	}
+	require.NotContains(t, got, "Off:", "a plugin that can't be added is not a choice turned off:\n%s", got)
 }
 
 func TestSetupScreenOnARerunShowsCurrentChoices(t *testing.T) {
@@ -169,17 +168,25 @@ func TestSetupScreenOnARerunShowsCurrentChoices(t *testing.T) {
 	c.Saved = true
 	got := screenText(c)
 	for _, want := range []string{"Dram will", "Show your budget and recommendations in Claude Code", "Automatically review new sessions every 6 hours", "[Enter] Save settings"} {
-		if !strings.Contains(got, want) {
-			t.Fatalf("missing %q in:\n%s", want, got)
-		}
+		require.Contains(t, got, want, "missing %q in:\n%s", want, got)
 	}
 }
 
 func TestEveryPhrase(t *testing.T) {
-	for d, want := range map[time.Duration]string{6 * time.Hour: "every 6 hours", time.Hour: "every hour", 24 * time.Hour: "every day", 30 * time.Minute: "every 30 minutes"} {
-		if got := everyPhrase(d); got != want {
-			t.Errorf("%v: got %q, want %q", d, got, want)
-		}
+	tests := []struct {
+		name  string
+		every time.Duration
+		want  string
+	}{
+		{"six hours", 6 * time.Hour, "every 6 hours"},
+		{"one hour", time.Hour, "every hour"},
+		{"one day", 24 * time.Hour, "every day"},
+		{"thirty minutes", 30 * time.Minute, "every 30 minutes"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, everyPhrase(tt.every))
+		})
 	}
 }
 
@@ -208,25 +215,18 @@ func newSetupMachine(t *testing.T, keys ...rune) *setupMachine {
 		_ = os.Unsetenv(name)
 	}
 	session := filepath.Join(base, ".claude", "projects", "p", "s.jsonl")
-	if err := os.MkdirAll(filepath.Dir(session), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(session, []byte(`{"type":"user","uuid":"u1","sessionId":"s","message":{"role":"user","content":"Fix the importer"}}`+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.MkdirAll(filepath.Dir(session), 0o700))
+	require.NoError(t, os.WriteFile(session, []byte(`{"type":"user","uuid":"u1","sessionId":"s","message":{"role":"user","content":"Fix the importer"}}`+"\n"), 0o600))
 	m := &setupMachine{state: filepath.Join(base, "state")}
 	bin := filepath.Join(base, "bin")
 	script := "#!/bin/sh\ncase \"$*\" in *--version*) echo '2.1.345 (Claude Code)'; exit 0;; *--help*) echo '--model --output-format --safe-mode --no-session-persistence --tools --json-schema'; exit 0;; esac\nexit 1\n"
-	if err := os.MkdirAll(bin, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(script), 0o700); err != nil { // #nosec G306 -- a test stand-in that must run
-		t.Fatal(err)
-	}
+	require.NoError(t, os.MkdirAll(bin, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "claude"), []byte(script), 0o700)) // #nosec G306 -- a test stand-in that must run
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+"/usr/bin"+string(os.PathListSeparator)+"/bin")
 
 	installed := false
-	saved := []any{atTerminal, runProgram, editChoices, scheduleOn, startReview, schedulerStatus}
+	savedTerminal, savedRun, savedEdit := atTerminal, runProgram, editChoices
+	savedOn, savedStart, savedStatus := scheduleOn, startReview, schedulerStatus
 	savedBundle, savedInstall, savedRemove, savedEnabled := pluginBundle, installPlugin, removePlugin, pluginEnabled
 	savedOff, savedSelf := scheduleOff, installSelf
 	scheduleOff = func(context.Context, string) (*collected.ScheduleOffResult, error) {
@@ -237,11 +237,9 @@ func newSetupMachine(t *testing.T, keys ...rune) *setupMachine {
 	installSelf = func(context.Context) (schedule.SelfInstall, error) { return schedule.SelfInstall{}, nil }
 	t.Cleanup(func() {
 		scheduleOff, installSelf = savedOff, savedSelf
-		atTerminal, runProgram, editChoices = saved[0].(func() bool), saved[1].(func(*setupProgram) error), saved[2].(func(*setupChoices) error)
+		atTerminal, runProgram, editChoices = savedTerminal, savedRun, savedEdit
 		pluginBundle, installPlugin, removePlugin, pluginEnabled = savedBundle, savedInstall, savedRemove, savedEnabled
-		startReview = saved[4].(func(string) error)
-		scheduleOn = saved[3].(func(context.Context, string, time.Duration) (*collected.ScheduleOnResult, error))
-		schedulerStatus = saved[5].(func(context.Context, string) *collected.ScheduleStatus)
+		scheduleOn, startReview, schedulerStatus = savedOn, savedStart, savedStatus
 	})
 	atTerminal = func() bool { return true }
 	// In place of a terminal: feed the test's keys to the program and run
@@ -270,7 +268,7 @@ func newSetupMachine(t *testing.T, keys ...rune) *setupMachine {
 			case len(waiting) > 0:
 				msg, waiting = waiting[0], waiting[1:]
 			case len(keys) == 0:
-				t.Fatal("setup asked for more keys than the test gave")
+				require.FailNow(t, "setup asked for more keys than the test gave")
 			default:
 				msg = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{keys[0]}}
 				switch keys[0] {
@@ -286,7 +284,7 @@ func newSetupMachine(t *testing.T, keys ...rune) *setupMachine {
 		}
 		return nil
 	}
-	editChoices = func(*setupChoices) error { t.Fatal("the change form opened"); return nil }
+	editChoices = func(*setupChoices) error { require.FailNow(t, "the change form opened"); return nil }
 	pluginBundle = func() (string, error) { return "/bundle", nil }
 	installPlugin = func(ctx context.Context, _, _, bundle string) (*collected.PluginInstallResult, error) {
 		m.claude = append(m.claude, "install "+bundle)
@@ -326,18 +324,12 @@ func (m *setupMachine) setting(t *testing.T, key string) string {
 func TestSetupAppliesTheDefaultsOnEnter(t *testing.T) {
 	m := newSetupMachine(t, keyEnter)
 	mustExecute(t, m.state, "setup")
-	if got := m.setting(t, "agents.claude.locations"); !strings.HasSuffix(got, string(filepath.Separator)+".claude") {
-		t.Fatalf("locations = %q", got)
-	}
-	if got := m.setting(t, "telemetry"); got != "on" {
-		t.Fatalf("telemetry = %q", got)
-	}
-	if !slices.Contains(m.claude, "install /bundle") {
-		t.Fatalf("plugin calls: %v", m.claude)
-	}
-	if m.schedule != 1 || m.reviews != 1 {
-		t.Fatalf("schedule on %d times, reviews started %d", m.schedule, m.reviews)
-	}
+	got := m.setting(t, "agents.claude.locations")
+	require.True(t, strings.HasSuffix(got, string(filepath.Separator)+".claude"), "locations = %q", got)
+	require.Equal(t, "on", m.setting(t, "telemetry"), "telemetry")
+	require.Contains(t, m.claude, "install /bundle", "plugin calls")
+	require.Equal(t, 1, m.schedule, "schedule on %d times, reviews started %d", m.schedule, m.reviews)
+	require.Equal(t, 1, m.reviews, "reviews started")
 }
 
 // launchd starts a job as it loads it, so setup starts no second review.
@@ -347,17 +339,17 @@ func TestSetupLeavesTheFirstReviewToLaunchd(t *testing.T) {
 		return &collected.ScheduleOnResult{Platform: "darwin", ExecutableOnPath: true}, nil
 	}
 	mustExecute(t, m.state, "setup")
-	if m.reviews != 0 {
-		t.Fatalf("started %d reviews beside launchd's", m.reviews)
-	}
+	require.Zero(t, m.reviews, "started reviews beside launchd's")
 }
 
 func TestSetupChangesNothingOnQuit(t *testing.T) {
 	m := newSetupMachine(t, 'x', 'q')
 	mustExecute(t, m.state, "setup")
-	if _, err := os.Stat(filepath.Join(m.state, config.SettingsFile)); err == nil || len(m.claude) != 0 || m.schedule != 0 || m.reviews != 0 {
-		t.Fatalf("quit changed something: settings %v, claude %v, schedule %d, reviews %d", err, m.claude, m.schedule, m.reviews)
-	}
+	_, err := os.Stat(filepath.Join(m.state, config.SettingsFile))
+	require.Error(t, err, "quit saved the settings")
+	require.Empty(t, m.claude, "quit called claude")
+	require.Zero(t, m.schedule, "quit turned the schedule on")
+	require.Zero(t, m.reviews, "quit started a review")
 }
 
 // What the form turns off is not done, and telemetry is saved as off.
@@ -368,15 +360,10 @@ func TestSetupAppliesWhatTheFormChanged(t *testing.T) {
 		return nil
 	}
 	mustExecute(t, m.state, "setup")
-	if got := m.setting(t, "telemetry"); got != "off" {
-		t.Fatalf("telemetry = %q", got)
-	}
-	if len(m.claude) != 0 || m.schedule != 0 {
-		t.Fatalf("claude %v, schedule %d", m.claude, m.schedule)
-	}
-	if m.reviews != 1 {
-		t.Fatalf("a first run reviews once even with automatic reviews off; started %d", m.reviews)
-	}
+	require.Equal(t, "off", m.setting(t, "telemetry"), "telemetry")
+	require.Empty(t, m.claude, "plugin calls")
+	require.Zero(t, m.schedule, "schedule on")
+	require.Equal(t, 1, m.reviews, "a first run reviews once even with automatic reviews off")
 }
 
 // A rerun opens on what is in place. Keeping it starts no review; turning
@@ -385,57 +372,54 @@ func TestSetupRerunStartsFromWhatIsInPlace(t *testing.T) {
 	m := newSetupMachine(t, keyEnter, keyEnter, 'c', keyEnter)
 	mustExecute(t, m.state, "setup")
 	mustExecute(t, m.state, "setup")
-	if m.schedule != 1 || m.reviews != 1 {
-		t.Fatalf("keeping the choices: schedule on %d times, reviews %d", m.schedule, m.reviews)
-	}
+	require.Equal(t, 1, m.schedule, "keeping the choices: schedule on %d times, reviews %d", m.schedule, m.reviews)
+	require.Equal(t, 1, m.reviews, "keeping the choices: reviews started")
 	editChoices = func(c *setupChoices) error {
-		if !c.Saved || !c.Plugin || !c.Reviews || !c.Telemetry {
-			t.Fatalf("the rerun did not start from what is in place: %+v", c)
-		}
+		require.True(t, c.Saved && c.Plugin && c.Reviews && c.Telemetry, "the rerun did not start from what is in place: %+v", c)
 		c.Plugin, c.Reviews = false, false
 		return nil
 	}
 	m.claude = nil
 	mustExecute(t, m.state, "setup")
-	if !slices.Contains(m.claude, "remove") {
-		t.Fatalf("plugin calls: %v", m.claude)
-	}
-	if m.reviews != 1 || m.offs != 1 {
-		t.Fatalf("turning things off: reviews started %d, schedule off %d times", m.reviews, m.offs)
-	}
+	require.Contains(t, m.claude, "remove", "plugin calls")
+	require.Equal(t, 1, m.reviews, "turning things off: reviews started %d, schedule off %d times", m.reviews, m.offs)
+	require.Equal(t, 1, m.offs, "turning things off: schedule off")
 }
 
 func TestSetupWithNoSessionsSaysSoAndSavesNothing(t *testing.T) {
 	m := newSetupMachine(t)
 	home, _ := os.UserHomeDir()
-	if err := os.RemoveAll(filepath.Join(home, ".claude")); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := execute(t, m.state, "setup"); err != ErrReported {
-		t.Fatalf("err = %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(m.state, config.SettingsFile)); err == nil {
-		t.Fatal("settings were saved")
-	}
+	require.NoError(t, os.RemoveAll(filepath.Join(home, ".claude")))
+	_, err := execute(t, m.state, "setup")
+	require.ErrorIs(t, err, ErrReported)
+	_, err = os.Stat(filepath.Join(m.state, config.SettingsFile))
+	require.Error(t, err, "settings were saved")
 }
 
 // The rules, the rows and the notes share one width, so the right edge is one
 // line down the screen. The notes run on as one paragraph.
 func TestSetupScreenKeepsOneWidth(t *testing.T) {
 	c := twoAgents()
-	for _, width := range []int{76, 104} {
-		screen := ansi.Strip(setupScreen(c, width))
-		for _, line := range strings.Split(screen, "\n") {
-			if strings.HasPrefix(line, "  ─") && ansi.StringWidth(line) != 74 {
-				t.Fatalf("a rule of another width: %q", line)
+	tests := []struct {
+		name  string
+		width int
+	}{
+		{"76 columns", 76},
+		{"104 columns", 104},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			screen := ansi.Strip(setupScreen(c, tt.width))
+			for _, line := range strings.Split(screen, "\n") {
+				if strings.HasPrefix(line, "  ─") {
+					require.Equal(t, 74, ansi.StringWidth(line), "a rule of another width: %q", line)
+				}
+				require.LessOrEqual(t, ansi.StringWidth(line), 74, "a row past the rules: %q", line)
 			}
-			if ansi.StringWidth(line) > 74 {
-				t.Fatalf("a row past the rules: %q", line)
-			}
-		}
-		if !strings.Contains(screen, "\n  Dram will\n  ─") || !strings.Contains(screen, "\n  Reviews send excerpts") || !strings.Contains(screen, "budget. By default, Infracost") {
-			t.Fatal(screen)
-		}
+			require.Contains(t, screen, "\n  Dram will\n  ─", screen)
+			require.Contains(t, screen, "\n  Reviews send excerpts", screen)
+			require.Contains(t, screen, "budget. By default, Infracost", screen)
+		})
 	}
 }
 
@@ -448,19 +432,15 @@ func TestSetupChangesInstalledInterval(t *testing.T) {
 	}
 	install := scheduleOn
 	scheduleOn = func(ctx context.Context, path string, every time.Duration) (*collected.ScheduleOnResult, error) {
-		if every != time.Hour {
-			t.Fatalf("scheduler received %v", every)
-		}
+		require.Equal(t, time.Hour, every, "scheduler received")
 		return install(ctx, path, every)
 	}
 	mustExecute(t, m.state, "setup")
-	if got := m.setting(t, "schedule.every"); got != "1h" || m.schedule != 2 || m.reviews != 1 {
-		t.Fatalf("saved %q, installs %d, reviews %d", got, m.schedule, m.reviews)
-	}
+	require.Equal(t, "1h", m.setting(t, "schedule.every"), "saved interval")
+	require.Equal(t, 2, m.schedule, "installs")
+	require.Equal(t, 1, m.reviews, "reviews")
 	editChoices = func(c *setupChoices) error {
-		if c.Every != time.Hour {
-			t.Fatalf("rerun showed %v", c.Every)
-		}
+		require.Equal(t, time.Hour, c.Every, "rerun showed")
 		c.Every = 24 * time.Hour
 		return nil
 	}
@@ -468,9 +448,7 @@ func TestSetupChangesInstalledInterval(t *testing.T) {
 		return nil, os.ErrPermission
 	}
 	mustExecute(t, m.state, "setup")
-	if got := m.setting(t, "schedule.every"); got != "1h" {
-		t.Fatalf("failed install saved %q", got)
-	}
+	require.Equal(t, "1h", m.setting(t, "schedule.every"), "failed install saved")
 }
 
 // Ctrl+C while the plugin is being added stops setup there: what finished is
@@ -482,36 +460,27 @@ func TestSetupStopsOnCtrlCAndFinishesOnTheNextRun(t *testing.T) {
 		m.program.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
 		return ctx.Err()
 	}
-	if _, err := execute(t, m.state, "setup"); err != ErrReported {
-		t.Fatalf("err = %v", err)
-	}
+	_, err := execute(t, m.state, "setup")
+	require.ErrorIs(t, err, ErrReported)
 	said := ansi.Strip(m.program.said)
 	previous := -1
 	for _, part := range []string{"Setup stopped", "✓  Saved your settings", "!  Stopped while adding the Dram plugin to Claude Code", "○  Automatic reviews not turned on", "○  First review not started", "Run dram setup to finish."} {
 		index := strings.Index(said[previous+1:], part)
-		if index < 0 {
-			t.Fatalf("missing or misplaced %q:\n%s", part, said)
-		}
+		require.GreaterOrEqual(t, index, 0, "missing or misplaced %q:\n%s", part, said)
 		previous += index + 1
 	}
-	if m.schedule != 0 || m.reviews != 0 {
-		t.Fatalf("steps ran after the stop: schedule %d, reviews %d", m.schedule, m.reviews)
-	}
-	if loadStopped(m.state) == nil {
-		t.Fatal("the confirmed choices were not kept")
-	}
+	require.Zero(t, m.schedule, "steps ran after the stop: schedule %d, reviews %d", m.schedule, m.reviews)
+	require.Zero(t, m.reviews, "steps ran after the stop: reviews")
+	require.NotNil(t, loadStopped(m.state), "the confirmed choices were not kept")
 
 	m.installing = nil
 	mustExecute(t, m.state, "setup")
-	if m.program.before.Saved {
-		t.Fatal("a first run stopped partway came back as a rerun")
-	}
-	if m.schedule != 1 || m.reviews != 1 || !strings.Contains(m.program.said, "What's next") {
-		t.Fatalf("the next run did not finish: schedule %d, reviews %d\n%s", m.schedule, m.reviews, m.program.said)
-	}
-	if loadStopped(m.state) != nil {
-		t.Fatal("the stop record outlived the setup that finished it")
-	}
+	require.False(t, m.program.before.Saved, "a first run stopped partway came back as a rerun")
+	const unfinished = "the next run did not finish: schedule %d, reviews %d\n%s"
+	require.Equal(t, 1, m.schedule, unfinished, m.schedule, m.reviews, m.program.said)
+	require.Equal(t, 1, m.reviews, unfinished, m.schedule, m.reviews, m.program.said)
+	require.Contains(t, m.program.said, "What's next", unfinished, m.schedule, m.reviews, m.program.said)
+	require.Nil(t, loadStopped(m.state), "the stop record outlived the setup that finished it")
 }
 
 // A stop keeps choices the person changed, so the next run doesn't fall back
@@ -528,21 +497,20 @@ func TestSetupStoppedRerunKeepsTheChangedChoices(t *testing.T) {
 		m.program.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
 		return ctx.Err()
 	}
-	if _, err := execute(t, m.state, "setup"); err != ErrReported {
-		t.Fatalf("err = %v", err)
-	}
-	if said := ansi.Strip(m.program.said); !strings.Contains(said, "Stopped while removing the Dram plugin from Claude Code") || !strings.Contains(said, "Review interval not changed") {
-		t.Fatal(said)
-	}
+	_, err := execute(t, m.state, "setup")
+	require.ErrorIs(t, err, ErrReported)
+	said := ansi.Strip(m.program.said)
+	require.Contains(t, said, "Stopped while removing the Dram plugin from Claude Code", said)
+	require.Contains(t, said, "Review interval not changed", said)
 	removePlugin = remove
-	editChoices = func(*setupChoices) error { t.Fatal("the change form opened"); return nil }
+	editChoices = func(*setupChoices) error { require.FailNow(t, "the change form opened"); return nil }
 	mustExecute(t, m.state, "setup")
-	if c := m.program.choices; !c.Saved || c.Plugin || c.Every != time.Hour {
-		t.Fatalf("the rerun lost the choices: %+v", c)
-	}
-	if got := m.setting(t, "schedule.every"); got != "1h" || !slices.Contains(m.claude, "remove") {
-		t.Fatalf("interval %q, plugin calls %v", got, m.claude)
-	}
+	c := m.program.choices
+	require.True(t, c.Saved, "the rerun lost the choices: %+v", c)
+	require.False(t, c.Plugin, "the rerun lost the choices: %+v", c)
+	require.Equal(t, time.Hour, c.Every, "the rerun lost the choices: %+v", c)
+	require.Equal(t, "1h", m.setting(t, "schedule.every"), "interval")
+	require.Contains(t, m.claude, "remove", "plugin calls")
 }
 
 // A rerun saves only what the person changed. Telemetry turned off for one
@@ -552,16 +520,13 @@ func TestSetupRerunLeavesTelemetryAloneWhenTheEnvironmentTurnsItOff(t *testing.T
 	mustExecute(t, m.state, "setup")
 	t.Setenv("DO_NOT_TRACK", "1")
 	editChoices = func(c *setupChoices) error {
-		if c.Telemetry || c.TelemetryEnv != "DO_NOT_TRACK" {
-			t.Fatalf("the environment was not read: %+v", c)
-		}
+		require.False(t, c.Telemetry, "the environment was not read: %+v", c)
+		require.Equal(t, "DO_NOT_TRACK", c.TelemetryEnv, "the environment was not read: %+v", c)
 		c.Every = time.Hour
 		return nil
 	}
 	mustExecute(t, m.state, "setup")
-	if got := m.setting(t, "telemetry"); got != "on" {
-		t.Fatalf("telemetry = %q", got)
-	}
+	require.Equal(t, "on", m.setting(t, "telemetry"), "telemetry")
 }
 
 // Ctrl+C ends setup from the settings too, with nothing changed.
@@ -572,22 +537,17 @@ func TestSetupCtrlCInTheSettingsEndsSetup(t *testing.T) {
 	editChoices = nil
 	t.Cleanup(func() { editChoices = saved })
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}})
-	if p.view != viewEditor {
-		t.Fatal("the settings did not open")
-	}
+	require.Equal(t, viewEditor, p.view, "the settings did not open")
 	p.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
-	if !p.finished || p.said != nothingChanged {
-		t.Fatalf("finished %v, said %q", p.finished, p.said)
-	}
+	require.True(t, p.finished, "finished %v, said %q", p.finished, p.said)
+	require.Equal(t, nothingChanged, p.said)
 }
 
 // What the settings file's own code has to say during a step shows under that
 // step, with the steps' warning mark.
 func TestSetupStepCollectsSettingsWarnings(t *testing.T) {
 	state := t.TempDir()
-	if err := os.WriteFile(filepath.Join(state, config.SettingsFile), []byte(`{"settings":{"name":"Pat","work":{"exclude_paths":"/home/pat/personal"}}}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.WriteFile(filepath.Join(state, config.SettingsFile), []byte(`{"settings":{"name":"Pat","work":{"exclude_paths":"/home/pat/personal"}}}`), 0o600))
 	p := newSetupProgram(context.Background(), nil, twoAgents(), twoAgents(), nil)
 	p.steps = []setupStep{{label: "Saving your settings", run: func(context.Context) error {
 		return config.UpdateSettings(state, func(s *config.Settings) error { s.Telemetry = "on"; return nil })
@@ -595,9 +555,10 @@ func TestSetupStepCollectsSettingsWarnings(t *testing.T) {
 	p.out, p.pending, p.ran = make([]string, 1), make([]bool, 1), make([]bool, 1)
 	_, cmd := p.nextStep()
 	done, ok := cmd().(stepDoneMsg)
-	if said := ansi.Strip(done.said); !ok || !strings.HasPrefix(said, "  !  ") || !strings.Contains(said, "work.exclude_paths") {
-		t.Fatalf("%+v", done)
-	}
+	require.True(t, ok, "%+v", done)
+	said := ansi.Strip(done.said)
+	require.True(t, strings.HasPrefix(said, "  !  "), "%+v", done)
+	require.Contains(t, said, "work.exclude_paths", "%+v", done)
 }
 
 // With several profiles a message names the folder, and a command reaches a
@@ -606,16 +567,14 @@ func TestPluginAtNamesTheProfile(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	where, prefix := pluginAt(filepath.Join(home, ".claude"), false)
-	if where != "Claude Code" || prefix != "" {
-		t.Fatalf("%q, %q", where, prefix)
-	}
+	require.Equal(t, "Claude Code", where)
+	require.Empty(t, prefix)
 	where, prefix = pluginAt(filepath.Join(home, ".claude-personal"), true)
-	if where != "Claude Code (~/.claude-personal)" || prefix != "CLAUDE_CONFIG_DIR=~/.claude-personal " {
-		t.Fatalf("%q, %q", where, prefix)
-	}
-	if where, prefix = pluginAt(filepath.Join(home, ".claude"), true); where != "Claude Code (~/.claude)" || prefix != "" {
-		t.Fatalf("%q, %q", where, prefix)
-	}
+	require.Equal(t, "Claude Code (~/.claude-personal)", where)
+	require.Equal(t, "CLAUDE_CONFIG_DIR=~/.claude-personal ", prefix)
+	where, prefix = pluginAt(filepath.Join(home, ".claude"), true)
+	require.Equal(t, "Claude Code (~/.claude)", where)
+	require.Empty(t, prefix)
 }
 
 // One profile failing doesn't stop the next, and its warning and hint name
@@ -655,25 +614,19 @@ func TestPluginFailureInOneProfileLeavesTheOthersTried(t *testing.T) {
 	}
 
 	got, added := said(func() bool { return applyPlugin(context.Background(), c, setupChoices{}) })
-	if added || !slices.Equal(tried, []string{work, personal}) {
-		t.Fatalf("added %v, tried %v", added, tried)
-	}
+	require.False(t, added, "added")
+	require.Equal(t, []string{work, personal}, tried, "tried")
 	for _, part := range []string{"couldn't be added to Claude Code (~/.claude): marketplace not found", "claude plugin marketplace add /bundle and then claude plugin install dram@dram", "Added the Dram plugin to Claude Code (~/.claude-personal)"} {
-		if !strings.Contains(got, part) {
-			t.Fatalf("missing %q:\n%s", part, got)
-		}
+		require.Contains(t, got, part, "missing %q:\n%s", part, got)
 	}
 
 	tried, c.Plugin = nil, false
 	got, left := said(func() bool { return applyPlugin(context.Background(), c, setupChoices{Plugin: true}) })
-	if !left || !slices.Equal(tried, []string{work, personal}) {
-		t.Fatalf("left %v, tried %v", left, tried)
-	}
+	require.True(t, left, "left")
+	require.Equal(t, []string{work, personal}, tried, "tried")
 	// A reason too long to read as one is left out; the hint's command shows it.
 	for _, part := range []string{"couldn't be removed from Claude Code (~/.claude)\n", "Removed the Dram plugin from Claude Code (~/.claude-personal)", "CLAUDE_CONFIG_DIR=~/.claude-personal"} {
-		if strings.Contains(got, part) != (part != "CLAUDE_CONFIG_DIR=~/.claude-personal") {
-			t.Fatalf("%q:\n%s", part, got)
-		}
+		require.Equal(t, part != "CLAUDE_CONFIG_DIR=~/.claude-personal", strings.Contains(got, part), "%q:\n%s", part, got)
 	}
 }
 
@@ -683,14 +636,10 @@ func TestPluginGoesToTheDefaultFolderWhenClaudeHasNone(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	a := &setupAgent{Presence: agent.Presence{Agent: config.Claude, Installed: true, Compatible: true}}
-	if got := pluginRoots(a); len(got) != 1 || got[0] != filepath.Join(home, ".claude") {
-		t.Fatalf("roots = %v", got)
-	}
+	require.Equal(t, []string{filepath.Join(home, ".claude")}, pluginRoots(a))
 	// A folder the environment names is the one Claude Code will make.
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "work-claude"))
-	if got := pluginRoots(a); len(got) != 1 || got[0] != filepath.Join(home, "work-claude") {
-		t.Fatalf("roots = %v", got)
-	}
+	require.Equal(t, []string{filepath.Join(home, "work-claude")}, pluginRoots(a))
 }
 
 // A first setup stopped partway may have added the plugin and the schedule.
@@ -708,21 +657,16 @@ func TestSetupAfterAStoppedFirstRunRemovesWhatItSwitchesOff(t *testing.T) {
 	mustExecute(t, m.state, "setup")
 	// The stop arrived during the last step, which runs to its end, so the
 	// first setup finished. Leave a record as a stop one step earlier would.
-	if err := saveStopped(m.state, m.program.choices, setupChoices{}); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, saveStopped(m.state, m.program.choices, setupChoices{}))
 	editChoices = func(c *setupChoices) error {
-		if c.Saved || !c.Plugin || !c.Reviews {
-			t.Fatalf("the stopped first run came back as %+v", c)
-		}
+		require.True(t, !c.Saved && c.Plugin && c.Reviews, "the stopped first run came back as %+v", c)
 		c.Plugin, c.Reviews = false, false
 		return nil
 	}
 	m.claude = nil
 	mustExecute(t, m.state, "setup")
-	if !slices.Contains(m.claude, "remove") || m.offs != 1 {
-		t.Fatalf("plugin calls %v, schedule off %d times", m.claude, m.offs)
-	}
+	require.Contains(t, m.claude, "remove", "plugin calls")
+	require.Equal(t, 1, m.offs, "schedule off")
 }
 
 // Stopping a check of what is installed keeps no record, since there are no
@@ -735,20 +679,13 @@ func TestSetupStopRecordDoesNotOutliveItsUse(t *testing.T) {
 		m.program.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
 		return ctx.Err()
 	}
-	if _, err := execute(t, m.state, "setup"); err != ErrReported {
-		t.Fatalf("err = %v", err)
-	}
-	if loadStopped(m.state) != nil {
-		t.Fatal("a stopped check left a record")
-	}
+	_, err := execute(t, m.state, "setup")
+	require.ErrorIs(t, err, ErrReported)
+	require.Nil(t, loadStopped(m.state), "a stopped check left a record")
 	m.installing = nil
-	if err := saveStopped(m.state, m.program.choices, m.program.before); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, saveStopped(m.state, m.program.choices, m.program.before))
 	mustExecute(t, m.state, "setup")
-	if loadStopped(m.state) != nil {
-		t.Fatal("a setup that changed nothing left the record in place")
-	}
+	require.Nil(t, loadStopped(m.state), "a setup that changed nothing left the record in place")
 }
 
 // Taking the defaults with --yes replaces a setup stopped partway.
@@ -758,11 +695,9 @@ func TestSetupYesClearsTheStopRecord(t *testing.T) {
 		m.program.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
 		return ctx.Err()
 	}
-	if _, err := execute(t, m.state, "setup"); err != ErrReported || loadStopped(m.state) == nil {
-		t.Fatalf("err = %v", err)
-	}
+	_, err := execute(t, m.state, "setup")
+	require.ErrorIs(t, err, ErrReported)
+	require.NotNil(t, loadStopped(m.state), "the stop kept no record")
 	mustExecute(t, m.state, "setup", "--yes")
-	if loadStopped(m.state) != nil {
-		t.Fatal("--yes left the record in place")
-	}
+	require.Nil(t, loadStopped(m.state), "--yes left the record in place")
 }
