@@ -23,7 +23,7 @@ const selectedRec = atom({ plugin: 'dram', key: 'selectedRec' } as const, null)
 const TODO_ONLY = { todo: true, fixed: false, snoozed: false, dismissed: false } as const
 const listFilters = atom({ plugin: 'dram', key: 'listFilters' } as const, TODO_ONLY)
 const hint = atom({ plugin: 'dram', key: 'hint' } as const, null)
-const recNews = atom({ plugin: 'dram', key: 'recNews' } as const, { count: 0, isFirst: false })
+const recNews = atom({ plugin: 'dram', key: 'recNews' } as const, { count: 0, isFirst: false, isReviewing: false })
 
 export function readSnapshot($: EngineInterface) {
   return read($, snapshot)

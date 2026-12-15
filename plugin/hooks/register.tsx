@@ -13,7 +13,7 @@ import { loadReport, type Opener } from './reader/report'
 import { isSpendReadDue, loadSpend, newSpendReads, type SpendReads } from './reader/spend'
 import { summaryText } from './report/summary'
 import { units } from './text'
-import { background, COMMAND, ENFORCE_WAIT_MS, REFILL_DELAY_MS, settingsFrom, SUMMARY_PANE, SUMMARY_TITLE, TOOL, type Settings } from './state'
+import { background, COMMAND, ENFORCE_WAIT_MS, REFILL_DELAY_MS, REVIEW_POLL_MS, settingsFrom, SUMMARY_PANE, SUMMARY_TITLE, TOOL, type Settings } from './state'
 import { newStatusTracker, refresh, type TurnNote } from './status'
 import { readIsSpendFailed, readRecs, readReplacing, readSpend, readRecNews, resetListFilters, writeHeld, writeHint, writePaneTab, writeSelectedRec } from './store'
 import { aboveBand } from './views/bands'
@@ -52,7 +52,7 @@ export const register: Register = (on, options) => {
     before = await $.session.usage()
     await refresh($, null, before, settings)
     readSpendIfDue($, settings, latest, new Date(await $.clock.now()))
-    background($, 'reading the recommendations', () => loadRecs($, settings))
+    background($, 'reading the recommendations', () => readRecsUntilReviewed($, settings))
     return started
   })
 
@@ -178,18 +178,33 @@ function newsText({ count, isFirst }: RecNews): string | null {
 }
 
 /**
- * A status's Show button. On the latest answer with recommendations the person hasn't seen, it opens them. An
+ * A status's Show button. On the latest answer, while the first review runs, the line says so and Show stays
+ * quiet. On the latest answer with recommendations the person hasn't seen, it opens them. An
  * answer whose Show did that keeps its line as it was, so the line doesn't change under the press. Every
  * other answer's opens the summary as `/dram` does.
  */
 async function showFor($: EngineInterface, settings: Settings, note: TurnNote, latest: TurnNote | null): Promise<Show> {
-  const news = note.shownNews ?? (note === latest ? newsText(await readRecNews($)) : null)
+  const recNews = note === latest ? await readRecNews($) : null
+  const news = note.shownNews ?? (recNews ? newsText(recNews) : null)
   return {
     news,
+    isReviewing: news === null && recNews?.isReviewing === true,
     onPress: () => {
       if (news) note.shownNews = news
       background($, 'opening the summary', () => (news ? openRecs($, settings) : openSummary($, settings, 'command')))
     },
+  }
+}
+
+/**
+ * Reads the recommendations, and while the first review is running reads them again every REVIEW_POLL_MS, so
+ * the latest status goes from saying a review is running to naming what it found without waiting for a prompt.
+ */
+async function readRecsUntilReviewed($: EngineInterface, settings: Settings) {
+  await loadRecs($, settings)
+  $.ui.invalidate('ui.render')
+  if ((await readRecNews($)).isReviewing) {
+    $.clock.after(REVIEW_POLL_MS, () => background($, 'reading the recommendations', () => readRecsUntilReviewed($, settings)))
   }
 }
 

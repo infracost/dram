@@ -57,8 +57,9 @@ export async function loadRecs($: EngineInterface, settings: Settings): Promise<
 const SEEN_RECS = 'seenRecs'
 
 /**
- * Counts the open recommendations the person hasn't seen listed, which the status names. A list read while
- * the Recommendations tab is open counts as seen, whatever each item's status, so one reopened later isn't news.
+ * Counts the open recommendations the person hasn't seen listed, which the status names, and notes whether
+ * the first review is still running. A list read while the Recommendations tab is open counts as seen,
+ * whatever each item's status, so one reopened later isn't news.
  */
 async function countUnseen($: EngineInterface, state: RecsState) {
   if (state.kind !== 'saved') return
@@ -71,7 +72,9 @@ async function countUnseen($: EngineInterface, state: RecsState) {
     await $.store.set(SEEN_RECS, [...seen])
   }
   const count = state.list.items.filter(rec => rec.status === REC_STATUS.open && !seen.has(refOf(rec))).length
-  await writeRecNews($, { count, isFirst: isFirst && !isShown })
+  // Only the first review says it is running: later ones work without a word.
+  const isReviewing = state.list.reviewing === true && state.list.refreshed_at === null
+  await writeRecNews($, { count, isFirst: isFirst && !isShown, isReviewing })
 }
 
 /**

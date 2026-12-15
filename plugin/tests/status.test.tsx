@@ -227,3 +227,29 @@ test('past the budget threshold only the budget warns, with the warning sign; th
   expect(warned[0]).toBe('⚠️ Budget $300, used up, this turn $0.00')
   expect(await closingLine($, 'line-1')).toContain('⚠️ Budget $300, used up, this turn $0.00 · context 20k')
 })
+
+test('while the first review runs, the latest answer says so, dim, until the review ends and its recommendations are ready', async ($, on) => {
+  const recs: ReturnType<typeof RECS> & { reviewing?: boolean } = { ...RECS(), refreshed_at: null as never, items: [], reviewing: true }
+  const { clock } = engine(on, { usage: () => usageAt(20000), infracost: { recs } })
+  await start($, clock)
+
+  await turn($, 't1')
+  await closingLine($, 'line-1')
+  await turn($, 't2')
+  expect(await closingLine($, 'line-2')).toContain('⏳ Dram is reviewing your sessions · ')
+  expect(await showColor($, 'line-2')).toBe('subtle')
+  expect(await closingLine($, 'line-1')).not.toContain('reviewing')
+
+  Object.assign(recs, RECS(), { reviewing: false })
+  await clock.advance(30 * 1000)
+  await clock.settle()
+  expect(await closingLine($, 'line-2')).toContain('● 4 recommendations ready · ')
+  expect(await closingLine($, 'line-2')).not.toContain('reviewing')
+})
+
+test('a later review runs without the status saying so', async ($, on) => {
+  const { clock } = engine(on, { usage: () => usageAt(20000), infracost: { recs: { ...RECS(), reviewing: true } } })
+  await start($, clock)
+  await turn($, 't1')
+  expect(await closingLine($, 'line-1')).not.toContain('reviewing')
+})
