@@ -4,11 +4,29 @@
 history and recommends changes that make your AI use faster or cheaper. It
 does not depend on or modify an installed `infracost`.
 
-## Getting started
+## Install
 
-To install a release, follow the
-[installation guide](https://www.infracost.io/docs/dram/). To build from
-source, follow [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md).
+Homebrew (macOS and Linux):
+
+```sh
+brew install infracost/tap/dram
+```
+
+Install script (macOS and Linux):
+
+```sh
+curl -fsSL https://releases.infracost.io/dram/install.sh | sh
+```
+
+Go (the executable only, without the Claude Code plugin):
+
+```sh
+go install github.com/infracost/dram/cmd/dram@latest
+```
+
+Then run `dram setup`. For platform downloads, checksums and plugin setup,
+see the [installation guide](https://www.infracost.io/docs/dram/). To build
+from source, follow [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md).
 
 ## Use
 
