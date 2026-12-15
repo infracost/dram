@@ -1,8 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 
 import { engine } from './fixtures/engine'
-import { usageAt } from './fixtures/report'
-import { closingLine, message, submit, turn, turnEnd } from './fixtures/sites'
+import { RECS, usageAt } from './fixtures/report'
+import { closingLine, message, paneButtons, start, submit, turn, turnEnd, type Site } from './fixtures/sites'
 
 test('each answer keeps its own figures', async ($, on) => {
   let tokens = 30000
@@ -128,4 +128,55 @@ test("a closing line drawn while the turn is still being measured gets that turn
   await turn($, 't2')
   expect(await closingLine($, 'line-2')).toContain('context 30k')
   expect(await closingLine($, 'line-1')).toContain('context 20k')
+})
+
+const lineSite = (id: string): Site => ({ plugin: 'dram', surface: 'desktop', component: 'TurnDuration', requestId: id, props: { word: 'Baked', durationMs: 1000 } })
+
+/** Presses Show on a closing line, then lets what it started finish. */
+async function pressShow($: Parameters<typeof closingLine>[0], clock: { settle: () => Promise<unknown> }, id: string) {
+  const ui = await $.ui.mount(lineSite(id))
+  await ui.press({ key: `show/${id}` })
+  await ui.unmount()
+  await clock.settle()
+}
+
+test('recommendations not yet looked at are offered on the latest answer, and Show opens them', async ($, on) => {
+  const { clock, opened } = engine(on, { usage: () => usageAt(20000), infracost: { recs: RECS() } })
+  await start($, clock)
+
+  await turn($, 't1')
+  await closingLine($, 'line-1')
+  await turn($, 't2')
+  expect(await closingLine($, 'line-2')).toContain('● 4 recommendations ready · ')
+  expect(await closingLine($, 'line-2')).toContain('Show')
+  expect(await closingLine($, 'line-1')).not.toContain('ready')
+
+  await pressShow($, clock, 'line-2')
+  expect(opened).toEqual(['summary'])
+  expect(await paneButtons($)).toContain('todo 5')
+  expect(await closingLine($, 'line-2')).not.toContain('ready')
+})
+
+test('recommendations looked at in an earlier session are not offered again until a refresh', async ($, on) => {
+  const recs = RECS()
+  const { clock, store } = engine(on, { usage: () => usageAt(20000), infracost: { recs } })
+  store.set('seenRefresh', recs.refreshed_at)
+  await start($, clock)
+  await turn($, 't1')
+  expect(await closingLine($, 'line-1')).not.toContain('ready')
+
+  recs.refreshed_at = '2026-10-26T11:00:00+00:00'
+  await clock.advance(16 * 60 * 1000)
+  await turn($, 't2')
+  await clock.settle()
+  expect(await closingLine($, 'line-2')).toContain('● 4 recommendations ready')
+})
+
+test('with no open recommendations, the status offers nothing', async ($, on) => {
+  const recs = RECS()
+  for (const item of recs.items) item.status = 'fixed'
+  const { clock } = engine(on, { usage: () => usageAt(20000), infracost: { recs } })
+  await start($, clock)
+  await turn($, 't1')
+  expect(await closingLine($, 'line-1')).not.toContain('ready')
 })

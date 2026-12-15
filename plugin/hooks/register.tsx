@@ -2,7 +2,7 @@
  * Dram inside Claude Code: a status after each answer, bands above the prompt, an enforced
  * budget's held prompts, and a summary pane. See README.md.
  */
-import type { EngineInterface, Register, RenderElement, RenderNode, SessionUsage } from 'claude-code'
+import type { ElementTable, EngineInterface, Register, RenderElement, RenderNode, SessionUsage } from 'claude-code'
 
 import type { Rec, Spend } from '../types'
 import { spentBeforeOf } from './budget'
@@ -14,9 +14,9 @@ import { isSpendReadDue, loadSpend, newSpendReads, type SpendReads } from './rea
 import { summaryText } from './report/summary'
 import { background, COMMAND, ENFORCE_WAIT_MS, REFILL_DELAY_MS, settingsFrom, SUMMARY_PANE, SUMMARY_TITLE, TOOL, type Settings } from './state'
 import { newStatusTracker, refresh, type TurnNote } from './status'
-import { readIsSpendFailed, readRecs, readReplacing, readSpend, resetListFilters, writeHeld, writeHint, writePaneTab, writeSelectedRec } from './store'
+import { readIsSpendFailed, readRecs, readReplacing, readSpend, readUnseenRecs, resetListFilters, writeHeld, writeHint, writePaneTab, writeSelectedRec } from './store'
 import { aboveBand } from './views/bands'
-import { statusRow, type Ui } from './views/kit'
+import { statusRow, type Ready } from './views/kit'
 import { summaryPane } from './views/pane'
 
 const TOOL_DESCRIPTION =
@@ -51,6 +51,7 @@ export const register: Register = (on, options) => {
     before = await $.session.usage()
     await refresh($, null, before, settings)
     readSpendIfDue($, settings, latest, new Date(await $.clock.now()))
+    background($, 'reading the recommendations', () => loadRecs($, settings))
     return started
   })
 
@@ -134,7 +135,7 @@ export const register: Register = (on, options) => {
     const engine = await next(e)
     const note = status.lineNote(e.requestId)
     if (!note?.status || e.props.isExpanded) return engine
-    return withStatus($.ui.resolve(e), engine, note, 2)
+    return withStatus($.ui.resolve(e), engine, note, 2, e.requestId, await readyFor($, settings, note, status.openNote))
   })
 
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
@@ -142,7 +143,7 @@ export const register: Register = (on, options) => {
     if (e.surface === 'terminal') return engine
     const note = status.messageNote(e.requestId, e.props.isSummary ?? false)
     if (!note?.status) return engine
-    return withStatus($.ui.resolve(e), engine, note, 0)
+    return withStatus($.ui.resolve(e), engine, note, 0, e.requestId, await readyFor($, settings, note, status.openNote))
   })
 
   on('session.measure', async ($, e, next) => {
@@ -167,6 +168,13 @@ export const register: Register = (on, options) => {
     $.ui.invalidate('ui.render')
     return completed
   })
+}
+
+/** What the status offers to show: only the latest answer's does, so an earlier one keeps its plain status. */
+async function readyFor($: EngineInterface, settings: Settings, note: TurnNote, latest: TurnNote | null): Promise<Ready | undefined> {
+  if (note !== latest) return undefined
+  const count = await readUnseenRecs($)
+  return count > 0 ? { count, onShow: () => background($, 'opening the recommendations', () => openRecs($, settings)) } : undefined
 }
 
 /** Whether `command` is Claude Code's own, such as /clear or /model: housekeeping, not a request for work. */
@@ -198,20 +206,24 @@ async function openSummary($: EngineInterface, settings: Settings, openedBy: Ope
   return state
 }
 
-/** Opens the summary on the Recommendations tab with `rec`'s card shown. */
-async function openHinted($: EngineInterface, settings: Settings, rec: Rec) {
+/** Opens the summary on the Recommendations tab. */
+async function openRecs($: EngineInterface, settings: Settings) {
   await writePaneTab($, 'recs')
   await openSummary($, settings, 'command')
+}
+
+/** Opens the summary on the Recommendations tab with `rec`'s card shown. */
+async function openHinted($: EngineInterface, settings: Settings, rec: Rec) {
+  await openRecs($, settings)
   await selectRec($, refOf(rec))
 }
 
 /** Reads the month's spend, then redraws the latest status; an open summary reads the report and recommendations again too. */
 async function readSpendAndRedraw($: EngineInterface, settings: Settings, latest: Latest) {
   const spent = await loadSpend($, settings)
-  if (await isSummaryOpen($)) {
-    await loadReport($, settings)
-    await loadRecs($, settings)
-  }
+  if (await isSummaryOpen($)) await loadReport($, settings)
+  // Read with every spend read, open summary or not, so the status learns of a refresh that finished since.
+  await loadRecs($, settings)
   await refresh($, latest.note(), latest.before(), settings, spent)
   $.ui.invalidate('ui.render')
   return spent
@@ -229,12 +241,12 @@ function readSpendIfDue($: EngineInterface, settings: Settings, latest: Latest, 
 }
 
 /** The engine's own element with a turn's status under it. */
-function withStatus(t: Ui, engine: RenderNode, note: TurnNote, indent: number): RenderElement {
+function withStatus(t: Pick<ElementTable, 'Box' | 'Text' | 'Button'>, engine: RenderNode, note: TurnNote, indent: number, id: string, ready: Ready | undefined): RenderElement {
   const { Box } = t
   return (
     <Box flexDirection="column">
       {engine}
-      {statusRow(t, note, indent)}
+      {statusRow(t, note, indent, id, ready)}
     </Box>
   )
 }

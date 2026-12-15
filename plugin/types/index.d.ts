@@ -145,6 +145,8 @@ declare module 'claude-code' {
       listFilters: Record<ListFilter, boolean>
       /** The open recommendation the latest prompt looks related to, shown above the prompt until the next one. */
       hint: Rec | null
+      /** How many open recommendations came from a refresh the person hasn't opened the Recommendations tab on. */
+      unseenRecs: number
     }
   }
 }

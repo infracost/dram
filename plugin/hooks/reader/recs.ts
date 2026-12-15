@@ -3,7 +3,7 @@ import type { EngineInterface, RenderSurface } from 'claude-code'
 import type { PaneTab, Rec, RecList, RecsState } from '../../types'
 import { type Settings, SUMMARY_PANE, SUMMARY_TITLE } from '../state'
 import { backIn, REC_STATUS } from '../report/recs'
-import { endRecsRefresh, readRecs, startRecsRefresh, writePaneTab, writeRecs, writeReplacing, writeSelectedRec } from '../store'
+import { endRecsRefresh, readPaneTab, readRecs, startRecsRefresh, writePaneTab, writeRecs, writeReplacing, writeSelectedRec, writeUnseenRecs } from '../store'
 import { runCli, spawnCli } from './cli'
 import { loadReport } from './report'
 
@@ -49,7 +49,25 @@ export async function loadRecs($: EngineInterface, settings: Settings): Promise<
     $.ui.log(`dram recommendations exited ${run.exitCode}: ${run.stderr.trim()}`)
   }
   await writeRecs($, state)
+  await countUnseen($, state)
   return state
+}
+
+/** The store's key for the refresh whose recommendations the person last had open, kept across sessions. */
+const SEEN_REFRESH = 'seenRefresh'
+
+/**
+ * Counts the open recommendations of a refresh the person hasn't looked at, which the status offers to
+ * show. A list read while the Recommendations tab is open counts as looked at.
+ */
+async function countUnseen($: EngineInterface, state: RecsState) {
+  const list = state.kind === 'saved' ? state.list : null
+  const refreshedAt = list?.refreshed_at ?? null
+  if (!list || !refreshedAt) return writeUnseenRecs($, 0)
+  const isShown = (await readPaneTab($)) === 'recs' && (await $.ui.panes()).some(pane => pane.id === SUMMARY_PANE)
+  if (isShown) await $.store.set(SEEN_REFRESH, refreshedAt)
+  const seen = isShown ? refreshedAt : await $.store.get(SEEN_REFRESH)
+  await writeUnseenRecs($, seen === refreshedAt ? 0 : list.items.filter(rec => rec.status === REC_STATUS.open).length)
 }
 
 /**

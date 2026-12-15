@@ -1,8 +1,12 @@
 import type { ElementTable, RenderElement } from 'claude-code'
 
 import type { TurnNote } from '../status'
+import { units } from '../text'
 
 export type Ui = Pick<ElementTable, 'Box' | 'Text'>
+
+/** Recommendations the person hasn't looked at yet, and what Show does about them. */
+export type Ready = { count: number; onShow: () => void }
 
 /** The pane's right padding in cells, one more than its left so it sits off the edge. */
 export const PANE_PADDING_RIGHT = 2
@@ -10,14 +14,24 @@ export const PANE_PADDING_RIGHT = 2
 /** The pane's width, in columns, past which tables keep their figures in columns. */
 export const WIDE_COLUMNS = 64
 
-/** A turn's status: in the terminal indented under the closing line, on the desktop flush under the last message. */
-export function statusRow({ Box, Text }: Ui, note: TurnNote, indent: number): RenderElement {
+/**
+ * A turn's status: in the terminal indented under the closing line, on the desktop flush under the last message.
+ * With `ready`, it opens by saying recommendations are ready and ends with a Show button; `id` keys that button.
+ */
+export function statusRow({ Box, Text, Button }: Ui & Pick<ElementTable, 'Button'>, note: TurnNote, indent: number, id: string, ready?: Ready): RenderElement {
   return (
-    <Box paddingLeft={indent}>
+    <Box paddingLeft={indent} flexDirection="row" gap="sm">
       <Text size="caption" color={note.isWarning ? 'warning' : 'subtle'}>
+        {ready && <Text color="suggestion">{`● ${units(ready.count, 'recommendation')} ready`}</Text>}
+        {ready && ' · '}
         {note.isWarning ? '◐ ' : ''}
         {note.status}
       </Text>
+      {ready && (
+        <Button key={`show/${id}`} plain onPress={ready.onShow}>
+          <Text size="caption" color="suggestion">Show</Text>
+        </Button>
+      )}
     </Box>
   )
 }

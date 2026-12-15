@@ -23,6 +23,7 @@ const selectedRec = atom({ plugin: 'dram', key: 'selectedRec' } as const, null)
 const TODO_ONLY = { todo: true, fixed: false, snoozed: false, dismissed: false } as const
 const listFilters = atom({ plugin: 'dram', key: 'listFilters' } as const, TODO_ONLY)
 const hint = atom({ plugin: 'dram', key: 'hint' } as const, null)
+const unseenRecs = atom({ plugin: 'dram', key: 'unseenRecs' } as const, 0)
 
 export function readSnapshot($: EngineInterface) {
   return read($, snapshot)
@@ -138,4 +139,11 @@ export function toggleListFilter($: EngineInterface, filter: ListFilter) {
 }
 export function resetListFilters($: EngineInterface) {
   return update($, listFilters, () => ({ ...TODO_ONLY }))
+}
+
+export function readUnseenRecs($: EngineInterface) {
+  return read($, unseenRecs)
+}
+export function writeUnseenRecs($: EngineInterface, count: number) {
+  return update($, unseenRecs, () => count)
 }
