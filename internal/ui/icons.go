@@ -101,9 +101,9 @@ func renderIcon(w io.Writer, slug string) error {
 
 // brandColors maps an icon slug to its brand color.
 var brandColors = map[string]string{
-	"claude":  "201;100;66", // #C96442 Anthropic coral
-	"copilot": "137;87;229", // #8957E5 GitHub purple
-	"codex":   "16;163;127", // #10A37F OpenAI green
+	"claude":  "#C96442", // Anthropic coral
+	"copilot": "#8957E5", // GitHub purple
+	"codex":   "#10A37F", // OpenAI green
 }
 
 // Branded colors text in slug's brand color, or returns it unchanged

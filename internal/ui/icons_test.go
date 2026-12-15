@@ -97,3 +97,12 @@ func TestRenderIconKittyEmitsHeader(t *testing.T) {
 		t.Fatalf("expected Kitty image header prefix, got %q", buf.String()[:min(40, buf.Len())])
 	}
 }
+
+func TestBrandedUsesTheBrandColor(t *testing.T) {
+	was := colorDisabled.Load()
+	colorDisabled.Store(false)
+	t.Cleanup(func() { colorDisabled.Store(was) })
+	if got, want := Branded("claude", "Claude Code"), "\x1b[38;2;201;100;66mClaude Code"+reset; got != want {
+		t.Fatalf("Branded = %q, want %q", got, want)
+	}
+}
