@@ -14,6 +14,10 @@ links. Each archive holds the Claude Code plugin with the executable in its
 `bin` folder, the marketplace that lists it and an example managed settings
 file, laid out by `scripts/stage_release.sh`.
 
+The `version` job stops if `https://www.infracost.io/docs/dram/` does not
+return HTTP 200. To release before the docs page is live, set
+`skip-docs-check`.
+
 The publish jobs run in the `prod` environment and need these repository
 secrets: `AWS_ASSET_PUBLICATION_ROLE`, `AWS_REGION`, `AWS_ASSET_BUCKET` and
 `AWS_ASSET_CLOUDFRONT_DISTRIBUTION_ID`. The role's trust policy must allow
