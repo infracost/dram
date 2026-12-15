@@ -13,8 +13,8 @@ export type StatusPart = { text: string; isWarning?: boolean }
 export type TurnNote = {
   /** The status's parts, in order. Only a part with something to say is a warning; the rest draw dim. */
   parts: StatusPart[]
-  /** How many recommendations this answer's status offered when its Show was pressed, so the line stays as it was. */
-  shownRecs?: number
+  /** What this answer's status said was new when its Show was pressed, so the line stays as it was. */
+  shownNews?: string
 }
 
 /**

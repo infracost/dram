@@ -3,7 +3,7 @@ import type { EngineInterface, RenderSurface } from 'claude-code'
 import type { PaneTab, Rec, RecList, RecsState } from '../../types'
 import { type Settings, SUMMARY_PANE, SUMMARY_TITLE } from '../state'
 import { backIn, REC_STATUS } from '../report/recs'
-import { endRecsRefresh, readPaneTab, readRecs, startRecsRefresh, writePaneTab, writeRecs, writeReplacing, writeSelectedRec, writeUnseenRecs } from '../store'
+import { endRecsRefresh, readPaneTab, readRecs, startRecsRefresh, writePaneTab, writeRecs, writeReplacing, writeSelectedRec, writeRecNews } from '../store'
 import { runCli, spawnCli } from './cli'
 import { loadReport } from './report'
 
@@ -53,21 +53,25 @@ export async function loadRecs($: EngineInterface, settings: Settings): Promise<
   return state
 }
 
-/** The store's key for the refresh whose recommendations the person last had open, kept across sessions. */
-const SEEN_REFRESH = 'seenRefresh'
+/** The store's key for the recommendations the person has had listed in front of them, by ref, kept across sessions. */
+const SEEN_RECS = 'seenRecs'
 
 /**
- * Counts the open recommendations of a refresh the person hasn't looked at, which the status offers to
- * show. A list read while the Recommendations tab is open counts as looked at.
+ * Counts the open recommendations the person hasn't seen listed, which the status names. A list read while
+ * the Recommendations tab is open counts as seen, whatever each item's status, so one reopened later isn't news.
  */
 async function countUnseen($: EngineInterface, state: RecsState) {
-  const list = state.kind === 'saved' ? state.list : null
-  const refreshedAt = list?.refreshed_at ?? null
-  if (!list || !refreshedAt) return writeUnseenRecs($, 0)
+  if (state.kind !== 'saved') return
+  const stored: unknown = await $.store.get(SEEN_RECS)
+  const isFirst = !Array.isArray(stored)
+  const seen = new Set<string>(isFirst ? [] : (stored as string[]))
   const isShown = (await readPaneTab($)) === 'recs' && (await $.ui.panes()).some(pane => pane.id === SUMMARY_PANE)
-  if (isShown) await $.store.set(SEEN_REFRESH, refreshedAt)
-  const seen = isShown ? refreshedAt : await $.store.get(SEEN_REFRESH)
-  await writeUnseenRecs($, seen === refreshedAt ? 0 : list.items.filter(rec => rec.status === REC_STATUS.open).length)
+  if (isShown) {
+    for (const rec of state.list.items) seen.add(refOf(rec))
+    await $.store.set(SEEN_RECS, [...seen])
+  }
+  const count = state.list.items.filter(rec => rec.status === REC_STATUS.open && !seen.has(refOf(rec))).length
+  await writeRecNews($, { count, isFirst: isFirst && !isShown })
 }
 
 /**

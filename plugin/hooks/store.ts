@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
-import type { ListFilter, PaneTab, Rec, RecsState, ReportState, Snapshot, Spend } from '../types'
+import type { ListFilter, PaneTab, Rec, RecNews, RecsState, ReportState, Snapshot, Spend } from '../types'
 import { isRefreshRunning } from './state'
 
 // Every value the plugin keeps lives here: the engine reads and writes an atom through the one const
@@ -23,7 +23,7 @@ const selectedRec = atom({ plugin: 'dram', key: 'selectedRec' } as const, null)
 const TODO_ONLY = { todo: true, fixed: false, snoozed: false, dismissed: false } as const
 const listFilters = atom({ plugin: 'dram', key: 'listFilters' } as const, TODO_ONLY)
 const hint = atom({ plugin: 'dram', key: 'hint' } as const, null)
-const unseenRecs = atom({ plugin: 'dram', key: 'unseenRecs' } as const, 0)
+const recNews = atom({ plugin: 'dram', key: 'recNews' } as const, { count: 0, isFirst: false })
 
 export function readSnapshot($: EngineInterface) {
   return read($, snapshot)
@@ -141,9 +141,9 @@ export function resetListFilters($: EngineInterface) {
   return update($, listFilters, () => ({ ...TODO_ONLY }))
 }
 
-export function readUnseenRecs($: EngineInterface) {
-  return read($, unseenRecs)
+export function readRecNews($: EngineInterface) {
+  return read($, recNews)
 }
-export function writeUnseenRecs($: EngineInterface, count: number) {
-  return update($, unseenRecs, () => count)
+export function writeRecNews($: EngineInterface, value: RecNews) {
+  return update($, recNews, () => value)
 }

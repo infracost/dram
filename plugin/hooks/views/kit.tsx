@@ -1,15 +1,14 @@
 import type { ElementTable, RenderElement } from 'claude-code'
 
 import type { TurnNote } from '../status'
-import { units } from '../text'
 
 export type Ui = Pick<ElementTable, 'Box' | 'Text'>
 
 /** The mark on a figure past its threshold. */
 export const WARNING_MARK = '⚠️'
 
-/** A status's Show button: how many recommendations the person hasn't looked at yet, none for a quiet button, and what a press does. */
-export type Show = { unseenRecs: number; onPress: () => void }
+/** A status's Show button: what is new to show, or null for a quiet button, and what a press does. */
+export type Show = { news: string | null; onPress: () => void }
 
 /** The pane's right padding in cells, one more than its left so it sits off the edge. */
 export const PANE_PADDING_RIGHT = 2
@@ -21,14 +20,14 @@ export const WIDE_COLUMNS = 64
  * A turn's status: in the terminal indented under the closing line, on the desktop flush under the last message.
  * Its parts are dim and separated by dots; a part past its threshold alone takes the warning color and mark.
  * Every status ends with a Show button, keyed by `id`. It is dim, and takes the line's one accent color only while
- * there are recommendations the person hasn't looked at, which the line then opens by saying.
+ * there is something new to show, which the line then opens by saying.
  */
 export function statusRow({ Box, Text, Button }: Ui & Pick<ElementTable, 'Button'>, note: TurnNote, indent: number, id: string, show: Show): RenderElement {
-  const hasNews = show.unseenRecs > 0
+  const hasNews = show.news !== null
   return (
     <Box paddingLeft={indent} flexDirection="row" gap="sm">
       <Text size="caption" color="subtle">
-        {hasNews && <Text color="suggestion">{`● ${units(show.unseenRecs, 'recommendation')} ready`}</Text>}
+        {hasNews && <Text color="suggestion">{`● ${show.news}`}</Text>}
         {note.parts.flatMap((part, index) => [
           index > 0 || hasNews ? ' · ' : '',
           part.isWarning ? <Text color="warning">{`${WARNING_MARK} ${part.text}`}</Text> : part.text,

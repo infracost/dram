@@ -174,7 +174,7 @@ test('recommendations not yet looked at are named on the latest answer in the ac
 test('every status ends with a dim Show that opens the summary as /dram does', async ($, on) => {
   const recs = RECS()
   const { clock, opened, store } = engine(on, { usage: () => usageAt(20000), infracost: { recs } })
-  store.set('seenRefresh', recs.refreshed_at)
+  store.set('seenRecs', recs.items.map(item => item.item_id))
   await turn($, 't1')
   expect(await closingLine($, 'line-1')).toContain('Show')
   expect(await showColor($, 'line-1')).toBe('subtle')
@@ -184,19 +184,26 @@ test('every status ends with a dim Show that opens the summary as /dram does', a
   expect(await paneButtons($)).not.toContain('todo 5')
 })
 
-test('recommendations looked at in an earlier session are not offered again until a refresh', async ($, on) => {
+test('after the first, only recommendations not seen before are named, and a review that finds none says nothing', async ($, on) => {
   const recs = RECS()
   const { clock, store } = engine(on, { usage: () => usageAt(20000), infracost: { recs } })
-  store.set('seenRefresh', recs.refreshed_at)
+  store.set('seenRecs', recs.items.map(item => item.item_id))
   await start($, clock)
   await turn($, 't1')
-  expect(await closingLine($, 'line-1')).not.toContain('ready')
+  expect(await closingLine($, 'line-1')).not.toContain('recommendation')
 
   recs.refreshed_at = '2026-10-26T11:00:00+00:00'
   await clock.advance(16 * 60 * 1000)
   await turn($, 't2')
   await clock.settle()
-  expect(await closingLine($, 'line-2')).toContain('● 4 recommendations ready')
+  expect(await closingLine($, 'line-2')).not.toContain('recommendation')
+
+  recs.items.push({ ...recs.items[1]!, item_id: 'r-new', name: 'Cache the test fixtures' })
+  await clock.advance(16 * 60 * 1000)
+  await turn($, 't3')
+  await clock.settle()
+  expect(await closingLine($, 'line-3')).toContain('● 1 new recommendation · ')
+  expect(await showColor($, 'line-3')).toBe('suggestion')
 })
 
 test('with no open recommendations, the status offers nothing', async ($, on) => {

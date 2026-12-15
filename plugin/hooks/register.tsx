@@ -4,7 +4,7 @@
  */
 import type { ElementTable, EngineInterface, Register, RenderElement, RenderNode, SessionUsage } from 'claude-code'
 
-import type { Rec, Spend } from '../types'
+import type { Rec, RecNews, Spend } from '../types'
 import { spentBeforeOf } from './budget'
 import { isOnFallback } from './exception'
 import { clearHint, newHints, startHint } from './reader/hint'
@@ -12,9 +12,10 @@ import { loadRecs, refOf, ROW_PREFIX, selectRec } from './reader/recs'
 import { loadReport, type Opener } from './reader/report'
 import { isSpendReadDue, loadSpend, newSpendReads, type SpendReads } from './reader/spend'
 import { summaryText } from './report/summary'
+import { units } from './text'
 import { background, COMMAND, ENFORCE_WAIT_MS, REFILL_DELAY_MS, settingsFrom, SUMMARY_PANE, SUMMARY_TITLE, TOOL, type Settings } from './state'
 import { newStatusTracker, refresh, type TurnNote } from './status'
-import { readIsSpendFailed, readRecs, readReplacing, readSpend, readUnseenRecs, resetListFilters, writeHeld, writeHint, writePaneTab, writeSelectedRec } from './store'
+import { readIsSpendFailed, readRecs, readReplacing, readSpend, readRecNews, resetListFilters, writeHeld, writeHint, writePaneTab, writeSelectedRec } from './store'
 import { aboveBand } from './views/bands'
 import { statusRow, type Show } from './views/kit'
 import { summaryPane } from './views/pane'
@@ -170,18 +171,24 @@ export const register: Register = (on, options) => {
   })
 }
 
+/** What the status says is new: every open recommendation after the first review, and only the new ones after that. */
+function newsText({ count, isFirst }: RecNews): string | null {
+  if (count === 0) return null
+  return isFirst ? `${units(count, 'recommendation')} ready` : `${count} new ${count === 1 ? 'recommendation' : 'recommendations'}`
+}
+
 /**
- * A status's Show button. On the latest answer with recommendations not yet looked at, it opens them. An
+ * A status's Show button. On the latest answer with recommendations the person hasn't seen, it opens them. An
  * answer whose Show did that keeps its line as it was, so the line doesn't change under the press. Every
  * other answer's opens the summary as `/dram` does.
  */
 async function showFor($: EngineInterface, settings: Settings, note: TurnNote, latest: TurnNote | null): Promise<Show> {
-  const unseenRecs = note.shownRecs ?? (note === latest ? await readUnseenRecs($) : 0)
+  const news = note.shownNews ?? (note === latest ? newsText(await readRecNews($)) : null)
   return {
-    unseenRecs,
+    news,
     onPress: () => {
-      if (unseenRecs > 0) note.shownRecs = unseenRecs
-      background($, 'opening the summary', () => (unseenRecs > 0 ? openRecs($, settings) : openSummary($, settings, 'command')))
+      if (news) note.shownNews = news
+      background($, 'opening the summary', () => (news ? openRecs($, settings) : openSummary($, settings, 'command')))
     },
   }
 }
