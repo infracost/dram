@@ -5,6 +5,9 @@ import { units } from '../text'
 
 export type Ui = Pick<ElementTable, 'Box' | 'Text'>
 
+/** The mark on a figure past its threshold. */
+export const WARNING_MARK = '⚠️'
+
 /** A status's Show button: how many recommendations the person hasn't looked at yet, none for a quiet button, and what a press does. */
 export type Show = { unseenRecs: number; onPress: () => void }
 
@@ -16,6 +19,7 @@ export const WIDE_COLUMNS = 64
 
 /**
  * A turn's status: in the terminal indented under the closing line, on the desktop flush under the last message.
+ * Its parts are dim and separated by dots; a part past its threshold alone takes the warning color and mark.
  * Every status ends with a Show button, keyed by `id`. It is dim, and takes the line's one accent color only while
  * there are recommendations the person hasn't looked at, which the line then opens by saying.
  */
@@ -23,11 +27,12 @@ export function statusRow({ Box, Text, Button }: Ui & Pick<ElementTable, 'Button
   const hasNews = show.unseenRecs > 0
   return (
     <Box paddingLeft={indent} flexDirection="row" gap="sm">
-      <Text size="caption" color={note.isWarning ? 'warning' : 'subtle'}>
+      <Text size="caption" color="subtle">
         {hasNews && <Text color="suggestion">{`● ${units(show.unseenRecs, 'recommendation')} ready`}</Text>}
-        {hasNews && ' · '}
-        {note.isWarning ? '◐ ' : ''}
-        {note.status}
+        {note.parts.flatMap((part, index) => [
+          index > 0 || hasNews ? ' · ' : '',
+          part.isWarning ? <Text color="warning">{`${WARNING_MARK} ${part.text}`}</Text> : part.text,
+        ])}
       </Text>
       <Button key={`show/${id}`} plain onPress={show.onPress}>
         <Text size="caption" color={hasNews ? 'suggestion' : 'subtle'}>Show</Text>

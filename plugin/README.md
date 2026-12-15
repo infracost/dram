@@ -2,7 +2,7 @@
 
 The Claude Code plugin that shows Dram while you work. It reads everything through the `dram` executable on the same machine. If telemetry is on, opening the summary is counted.
 
-- **After each answer**, a status under the turn: your budget and what this turn added, and the context size, in the warning color past the budget's threshold. When a refresh has open recommendations you haven't looked at, the latest answer's status opens with "● 3 recommendations ready" in the accent color. Every status ends with a Show button. It is dim and opens the summary as `/dram` does; while recommendations are waiting it takes the accent color and opens the Recommendations tab. The answer whose Show you pressed keeps its line as it was. Later answers go back to the plain status until the next refresh, and so do new sessions.
+- **After each answer**, a status under the turn: your budget, what this turn added, and the context size, dim and separated by dots. Past the budget's threshold the budget alone takes the warning color and a ⚠️. When a refresh has open recommendations you haven't looked at, the latest answer's status opens with "● 3 recommendations ready" in the accent color. Every status ends with a Show button. It is dim and opens the summary as `/dram` does; while recommendations are waiting it takes the accent color and opens the Recommendations tab. The answer whose Show you pressed keeps its line as it was. Later answers go back to the plain status until the next refresh, and so do new sessions.
 - **Above the prompt**, a band when the budget crosses its threshold. You can open the summary, snooze it to a later threshold, or dismiss it.
 - **While a prompt runs**, a line above the prompt when the prompt looks related to one of your open recommendations: "Recommendation: … · related to this prompt". It stays until your next typed prompt; a task notification or another plugin's prompt leaves it. Show opens the Recommendations tab on its card, Snooze hides it for 7 days, and Hide clears the line. The check runs `dram recommendations match` in the background, so the prompt never waits for it. The check makes no model call, and the prompt goes to it on stdin only. Each recommendation hints at most once a session, Claude Code's own commands such as `/clear` clear the line but never hint, a prompt the budget holds clears it too, and the budget band takes precedence.
 - **When your organization enforces the budget** and it's used up, a new prompt is held as a draft, and the band says who grants exceptions.
@@ -46,7 +46,7 @@ What an enforced budget can and can't do:
 | Option | Default | What it does |
 | --- | --- | --- |
 | `monthly_budget_usd` | none | The monthly budget, which takes precedence over an organization's spend limit. Plan usage limits are shown beside it, never in its place |
-| `budget_warn_percent` | 80 | Past this share, the status turns to the warning color and a band appears |
+| `budget_warn_percent` | 80 | Past this share, the status's budget turns to the warning color and a band appears |
 | `budget_level` | `suggest` | `monitor`: status only. `suggest`: also the band. `enforce`: also hold new prompts at 100% |
 | `budget_owner` | your admin | Who to ask for an exception, named when a prompt is held |
 | `budget_fallback_model` | `sonnet` | Past an enforced budget, prompts on this model still go through, and a held prompt offers "Send on" it. `none` holds every model |

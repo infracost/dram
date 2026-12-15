@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { engine } from './fixtures/engine'
-import { RECS, usageAt } from './fixtures/report'
+import { RECS, SPEND, usageAt } from './fixtures/report'
 import { closingLine, message, paneButtons, start, submit, turn, turnEnd, type Site } from './fixtures/sites'
 
 test('each answer keeps its own figures', async ($, on) => {
@@ -14,7 +14,7 @@ test('each answer keeps its own figures', async ($, on) => {
   tokens = 120000
   await turn($, 't2')
   expect(await closingLine($, 'line-2')).toContain('context 120k')
-  expect(await closingLine($, 'line-2')).not.toContain('◐')
+  expect(await closingLine($, 'line-2')).not.toContain('⚠️')
   expect(await closingLine($, 'line-1')).toContain('context 30k')
 })
 
@@ -28,7 +28,7 @@ test("a line drawn before the turn ends gets that turn's figures", async ($, on)
   await closingLine($, 'line-2')
   weekly = 17
   await $.turn.complete(turnEnd('t2'))
-  expect(await closingLine($, 'line-2')).toContain('Weekly plan 17% used, +3% this turn')
+  expect(await closingLine($, 'line-2')).toContain('Weekly plan 17% used · +3% this turn')
 })
 
 test("figures that arrive after the turn ends update that turn's status, not the next one's", async ($, on) => {
@@ -63,7 +63,7 @@ test('a plan limit moves against the same window, not whichever was fullest befo
     { kind: 'seven_day', percentUsed: 22 },
   ]
   await $.turn.complete(turnEnd('t2'))
-  expect(await closingLine($, 'line-2')).toContain('Weekly plan 22% used, +2% this turn')
+  expect(await closingLine($, 'line-2')).toContain('Weekly plan 22% used · +2% this turn')
 })
 
 test('a slash command between turns does not hand the next status to an older line', async ($, on) => {
@@ -206,4 +206,17 @@ test('with no open recommendations, the status offers nothing', async ($, on) =>
   await start($, clock)
   await turn($, 't1')
   expect(await closingLine($, 'line-1')).not.toContain('ready')
+})
+
+test('past the budget threshold only the budget warns, with the warning sign; the rest stays dim', { options: { monthly_budget_usd: 300 } }, async ($, on) => {
+  const { clock } = engine(on, { usage: () => usageAt(20000), infracost: { spend: SPEND } })
+  await start($, clock)
+  await turn($, 't1')
+  const ui = await $.ui.mount(lineSite('line-1'))
+  const texts = await ui.findAll({ type: 'Text' })
+  await ui.unmount()
+  const warned = texts.filter(text => text.props.color === 'warning').map(text => text.text)
+  expect(warned).toHaveLength(1)
+  expect(warned[0]).toMatch(/^⚠️ Budget /)
+  expect(await closingLine($, 'line-1')).toMatch(/⚠️ Budget .* · this turn \$0\.00 · context 20k/)
 })

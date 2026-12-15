@@ -134,7 +134,7 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'TurnDuration' }, async ($, e, next) => {
     const engine = await next(e)
     const note = status.lineNote(e.requestId)
-    if (!note?.status || e.props.isExpanded) return engine
+    if (!note?.parts.length || e.props.isExpanded) return engine
     return withStatus($.ui.resolve(e), engine, note, 2, e.requestId, await showFor($, settings, note, status.openNote))
   })
 
@@ -142,7 +142,7 @@ export const register: Register = (on, options) => {
     const engine = await next(e)
     if (e.surface === 'terminal') return engine
     const note = status.messageNote(e.requestId, e.props.isSummary ?? false)
-    if (!note?.status) return engine
+    if (!note?.parts.length) return engine
     return withStatus($.ui.resolve(e), engine, note, 0, e.requestId, await showFor($, settings, note, status.openNote))
   })
 
