@@ -1,5 +1,5 @@
 // Package claudeplugin installs the Claude Code plugin from the release
-// bundle that holds the running dram.
+// bundle that holds the running dram, and removes it.
 package claudeplugin
 
 import (
@@ -14,10 +14,23 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/infracost/dram/internal/agent"
 	"github.com/infracost/dram/internal/collected"
+	"github.com/infracost/dram/internal/config"
 	"github.com/infracost/dram/internal/fsutil"
 )
+
+// Claude is one Claude Code and the folder it keeps its settings in. The zero
+// value is the claude on PATH with the folder the environment gives it.
+type Claude struct {
+	// Binary is the claude executable; empty means the one on PATH.
+	Binary string
+	// ConfigDir is the Claude Code folder to act on, for a person with more
+	// than one profile; empty leaves the environment as it is.
+	ConfigDir string
+}
 
 type marketplace struct {
 	Name string `json:"name"`
@@ -33,9 +46,16 @@ type installed struct {
 	Version string `json:"version"`
 }
 
+// ID is the plugin as Claude Code names it: the plugin, then the marketplace
+// that lists it.
+const ID = "dram@dram"
+
 const (
 	marketplaceName = "dram"
-	pluginID        = "dram@dram"
+	pluginID        = ID
+	// commandTimeout bounds one claude command, so a Claude Code that hangs
+	// can't hold its caller for good.
+	commandTimeout = 2 * time.Minute
 )
 
 // ErrNoBundle means the running dram is not part of a release bundle.
@@ -51,8 +71,9 @@ var brewOpts = []string{
 }
 
 // FindBundle returns the release bundle root for the running dram: the
-// folder whose plugin/bin holds it, else an installed bundle whose copy has
-// the same contents, for a dram copied onto PATH by install.sh or schedule on.
+// folder whose plugin/bin holds it, a clone of the repository whose bin holds
+// it, else an installed bundle whose copy has the same contents, for a dram
+// copied onto PATH by install.sh or schedule on.
 func FindBundle() (string, error) {
 	self, err := executable()
 	if err != nil {
@@ -70,6 +91,9 @@ func FindBundle() (string, error) {
 				return opt, nil
 			}
 		}
+		return root, nil
+	}
+	if root := filepath.Dir(bin); filepath.Base(bin) == "bin" && isBundle(root) {
 		return root, nil
 	}
 	for _, root := range Installed() {
@@ -93,46 +117,48 @@ func Installed() []string {
 
 // Install adds bundle as the dram marketplace, replacing one with another
 // source, then installs the plugin or updates it.
-func Install(ctx context.Context, bundle string) (*collected.PluginInstallResult, error) {
-	if _, err := exec.LookPath("claude"); err != nil {
-		return nil, errors.New("claude is not on PATH; install Claude Code, then run this again")
+func (c Claude) Install(ctx context.Context, bundle string) (*collected.PluginInstallResult, error) {
+	if c.Binary == "" {
+		if _, err := exec.LookPath("claude"); err != nil {
+			return nil, errors.New("claude is not on PATH; install Claude Code, then run this again")
+		}
 	}
 	r := &collected.PluginInstallResult{Bundle: bundle}
 	// Read before the marketplace step: removing a marketplace uninstalls its plugin.
-	prev, err := userInstall(ctx)
+	prev, err := c.userInstall(ctx)
 	if err != nil {
 		return nil, err
 	}
 	before := prev.Version
 	r.PreviousVersion = before
 	var markets []marketplace
-	if err := claudeJSON(ctx, &markets, "plugin", "marketplace", "list", "--json"); err != nil {
+	if err := c.claudeJSON(ctx, &markets, "plugin", "marketplace", "list", "--json"); err != nil {
 		return nil, err
 	}
 	switch old := findMarketplace(markets); {
 	case old == nil:
-		if err := claude(ctx, "plugin", "marketplace", "add", bundle); err != nil {
+		if err := c.claude(ctx, "plugin", "marketplace", "add", bundle); err != nil {
 			return nil, err
 		}
 	case sameDir(old.Path, bundle):
-		if err := claude(ctx, "plugin", "marketplace", "update", marketplaceName); err != nil {
+		if err := c.claude(ctx, "plugin", "marketplace", "update", marketplaceName); err != nil {
 			return nil, err
 		}
 	default:
 		r.ReplacedMarketplace = cmp.Or(old.Path, old.Repo, old.URL, "another source")
 		// Only the user scope: an organization's managed or project marketplace stays.
-		if err := claude(ctx, "plugin", "marketplace", "remove", marketplaceName, "--scope", "user"); err != nil {
+		if err := c.claude(ctx, "plugin", "marketplace", "remove", marketplaceName, "--scope", "user"); err != nil {
 			return nil, err
 		}
-		if err := claude(ctx, "plugin", "marketplace", "add", bundle); err != nil {
-			restore := "Run dram plugin install again."
+		if err := c.claude(ctx, "plugin", "marketplace", "add", bundle); err != nil {
+			restore := "Run dram setup again."
 			if src := cmp.Or(old.Path, old.Repo, old.URL); src != "" {
 				restore = "Restore it with:\n  claude plugin marketplace add " + src + "\n  claude plugin install " + pluginID
 			}
 			return nil, fmt.Errorf("%w\nThe old dram marketplace was removed, which uninstalled the plugin. %s", err, restore)
 		}
 	}
-	now, err := userInstall(ctx)
+	now, err := c.userInstall(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -140,10 +166,10 @@ func Install(ctx context.Context, bundle string) (*collected.PluginInstallResult
 	if now.Version != "" {
 		action = "update"
 	}
-	if err := claude(ctx, "plugin", action, pluginID, "--scope", "user"); err != nil {
+	if err := c.claude(ctx, "plugin", action, pluginID, "--scope", "user"); err != nil {
 		return nil, err
 	}
-	after, err := userInstall(ctx)
+	after, err := c.userInstall(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -161,6 +187,22 @@ func Install(ctx context.Context, bundle string) (*collected.PluginInstallResult
 		r.Action = collected.PluginUpdated
 	}
 	return r, nil
+}
+
+// Remove uninstalls the plugin at user scope. A plugin that isn't installed
+// there is no error.
+func (c Claude) Remove(ctx context.Context) error {
+	p, err := c.userInstall(ctx)
+	if err != nil || p.ID == "" {
+		return err
+	}
+	return c.claude(ctx, "plugin", "uninstall", pluginID, "--scope", "user")
+}
+
+// Enabled reports whether the plugin is installed at user scope and turned on.
+func (c Claude) Enabled(ctx context.Context) bool {
+	p, err := c.userInstall(ctx)
+	return err == nil && p.ID != "" && p.Enabled
 }
 
 func isBundle(root string) bool {
@@ -212,9 +254,9 @@ func findMarketplace(markets []marketplace) *marketplace {
 }
 
 // userInstall is the user-scope dram@dram row, or a zero row when there is none.
-func userInstall(ctx context.Context) (installed, error) {
+func (c Claude) userInstall(ctx context.Context) (installed, error) {
 	var plugins []installed
-	if err := claudeJSON(ctx, &plugins, "plugin", "list", "--json"); err != nil {
+	if err := c.claudeJSON(ctx, &plugins, "plugin", "list", "--json"); err != nil {
 		return installed{}, err
 	}
 	for _, p := range plugins {
@@ -226,15 +268,19 @@ func userInstall(ctx context.Context) (installed, error) {
 	return installed{}, nil
 }
 
-func claude(ctx context.Context, args ...string) error {
-	_, err := run(ctx, args...)
+func (c Claude) claude(ctx context.Context, args ...string) error {
+	_, err := c.run(ctx, args...)
 	return err
 }
 
-func claudeJSON(ctx context.Context, out any, args ...string) error {
-	b, err := run(ctx, args...)
+func (c Claude) claudeJSON(ctx context.Context, out any, args ...string) error {
+	b, err := c.run(ctx, args...)
 	if err != nil {
 		return err
+	}
+	// Claude Code may print a notice before the list.
+	if i := bytes.IndexByte(b, '['); i > 0 {
+		b = b[i:]
 	}
 	if err := json.Unmarshal(b, out); err != nil {
 		return fmt.Errorf("read claude %s: %w", strings.Join(args, " "), err)
@@ -242,12 +288,42 @@ func claudeJSON(ctx context.Context, out any, args ...string) error {
 	return nil
 }
 
-func run(ctx context.Context, args ...string) ([]byte, error) {
-	c := exec.CommandContext(ctx, "claude", args...) // #nosec G204 -- fixed claude subcommands; arguments are passed without a shell
+func (c Claude) run(ctx context.Context, args ...string) ([]byte, error) {
+	program := "claude"
+	if c.Binary != "" {
+		binary, prefix, err := agent.Executable(c.Binary)
+		if err != nil {
+			return nil, err
+		}
+		program, args = binary, append(prefix, args...)
+	}
+	ctx, cancel := context.WithTimeout(ctx, commandTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, program, args...) // #nosec G204 -- the claude executable and fixed subcommands; arguments are passed without a shell
+	cmd.Env = c.env()
+	// A child claude leaves behind can hold the output open after claude is
+	// stopped, and a stop or the timeout must not wait on it.
+	cmd.WaitDelay = time.Second
 	var stdout, stderr bytes.Buffer
-	c.Stdout, c.Stderr = &stdout, &stderr
-	if err := c.Run(); err != nil {
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
 		return nil, fmt.Errorf("claude %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()+stdout.String()))
 	}
 	return stdout.Bytes(), nil
+}
+
+// env is the environment that points claude at ConfigDir, or nil to keep this
+// process's. Claude Code finds its default folder with the variable unset and
+// keeps the login beside that folder, so the default is addressed by leaving
+// the variable out, whichever way its path is written.
+func (c Claude) env() []string {
+	if c.ConfigDir == "" {
+		return nil
+	}
+	name := agent.ConfigEnv[config.Claude]
+	env := slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, name+"=") })
+	if home, err := os.UserHomeDir(); err != nil || fsutil.Absolute(c.ConfigDir) != fsutil.Absolute(filepath.Join(home, ".claude")) {
+		env = append(env, name+"="+c.ConfigDir)
+	}
+	return env
 }
