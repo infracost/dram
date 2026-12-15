@@ -16,12 +16,13 @@ Mods run in Claude Code's terminal, the VS Code extension and the Desktop app's 
 
 ## Install it for yourself
 
-Each release archive is a folder holding this plugin, with `dram` in its `bin` folder, and a marketplace that lists it. Unpack it somewhere permanent, then:
+Each release archive is a folder holding this plugin, with `dram` in its `bin` folder, and a marketplace that lists it. Unpack it somewhere permanent, or install it with Homebrew or the installer, then:
 
 ```sh
-claude plugin marketplace add /path/to/dram
-claude plugin install dram@dram
+dram plugin install
 ```
+
+It adds the release folder as the `dram` marketplace and installs the plugin. Run it again after an upgrade to update the plugin. A `dram` marketplace from another folder is replaced.
 
 Claude Code installs a copy of the plugin folder, and the plugin runs the `dram` in its own `bin` folder, so there's nothing else to configure. Run `plugin/bin/dram setup` from the release folder once if you haven't, so there's a report to show.
 

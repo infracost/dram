@@ -188,6 +188,30 @@ func ScheduleOn(w io.Writer, r *collected.ScheduleOnResult) error {
 	})
 }
 
+// PluginInstall presents plugin install.
+func PluginInstall(w io.Writer, r *collected.PluginInstallResult) error {
+	return renderView(w, func(v *View) {
+		switch r.Action {
+		case collected.PluginCurrent:
+			v.Card("Claude Code plugin already current", "Version "+r.Version)
+		case collected.PluginUpdated:
+			v.Card("Claude Code plugin updated", r.PreviousVersion+" → "+r.Version)
+		default:
+			v.Card("Claude Code plugin installed", "Version "+r.Version)
+		}
+		v.Pair("Marketplace", r.Bundle)
+		if r.ReplacedMarketplace != "" {
+			v.Pair("Replaced", r.ReplacedMarketplace)
+		}
+		if r.Disabled {
+			v.Paragraph(v.paint(ui.GlyphWarn+" The plugin is turned off, so /dram does not load. Turn it on with: claude plugin enable dram@dram", ui.Caution))
+		}
+		if r.Action != collected.PluginCurrent {
+			v.Hint("Restart Claude Code to load it, then type /dram for a summary.")
+		}
+	})
+}
+
 // ScheduleOff presents schedule off.
 func ScheduleOff(w io.Writer, r *collected.ScheduleOffResult) error {
 	return renderView(w, func(v *View) {

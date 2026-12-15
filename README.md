@@ -23,13 +23,14 @@ dram setup                  # guided setup; --yes takes defaults
 dram run                    # build a new report now (reads logs, calls a model)
 dram recommendations        # changes worth making; show N has the sessions behind one
 dram schedule on|off        # install or remove the background run; no argument shows it
+dram plugin install         # install or update the Claude Code plugin from this release
 dram config list|get|set    # read and change settings
 dram doctor                 # check agents, logs, git, schedule and last run
 dram login|logout           # log in to Infracost Cloud; shared with the infracost CLI
 ```
 
-Only `setup`, `run`, `recommendations refresh` and `schedule` spend quota or
-change the system, apart from
+Only `setup`, `run`, `recommendations refresh`, `schedule` and `plugin install`
+spend quota or change the system, apart from
 `login` and `logout` writing the shared Infracost token. `run --preview` shows
 what would run first. `run` checks your logs against the installed packs,
 then, at most once a day, refreshes recommendations, which can call your
@@ -124,7 +125,9 @@ dram schedule off                    # stop background runs
 context and a summary of your spend and practices while you work, reading them
 through this executable. Every release archive holds both, with a marketplace
 that lists the plugin, so one folder installs them for one developer or for a
-whole organization through managed settings. See [its README](plugin/README.md).
+whole organization through managed settings. `dram plugin install` installs
+it for you, and run again after an upgrade it updates it. See
+[its README](plugin/README.md).
 
 ## Develop
 

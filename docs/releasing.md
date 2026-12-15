@@ -50,8 +50,8 @@ version.
 The installer needs only a POSIX shell, curl, tar and shasum or sha256sum.
 `DRAM_VERSION` selects a version. It installs the complete bundle and a
 separate CLI executable at the scheduler's stable path. It does not run setup
-or change preferences. Claude Code's cached plugin copy needs an explicit
-marketplace and plugin update after a reinstall.
+or change preferences. Claude Code caches the plugin by its version, so after
+a reinstall `dram plugin install` updates the marketplace and the plugin.
 
 ## Test distribution locally
 
