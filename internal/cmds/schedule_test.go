@@ -229,3 +229,24 @@ func TestScheduleOnKeepsTheIntervalWhenInstallFails(t *testing.T) {
 		t.Fatalf("schedule.every = %s after a failed install", got)
 	}
 }
+
+// A scheduled review in progress is reported on the list the Claude Code
+// plugin reads, until it ends or its time limit has passed.
+func TestAReviewInProgressIsReported(t *testing.T) {
+	state := t.TempDir()
+	if out := mustExecute(t, state, "recommendations", "--all", "--json"); strings.Contains(out, `"reviewing"`) {
+		t.Fatal(out)
+	}
+	done := markReviewRunning(state, time.Now(), 15*time.Minute)
+	if out := mustExecute(t, state, "recommendations", "--all", "--json"); !strings.Contains(out, `"reviewing":true`) {
+		t.Fatal(out)
+	}
+	done()
+	if reviewRunning(state) {
+		t.Fatal("still running after it ended")
+	}
+	markReviewRunning(state, time.Now().Add(-time.Hour), 15*time.Minute)
+	if reviewRunning(state) {
+		t.Fatal("a marker past its time limit still counts")
+	}
+}

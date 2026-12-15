@@ -42,6 +42,9 @@ type List struct {
 	Items  []Rec          `json:"items"`
 	// Calls are how the last proposal call for each account went.
 	Calls map[string]Call `json:"calls,omitempty"`
+	// Reviewing is set while a scheduled review is in progress, so the
+	// Claude Code plugin can say recommendations are on their way.
+	Reviewing bool `json:"reviewing,omitempty"`
 }
 
 // Listed joins a run's recommendations with the saved statuses. The run's

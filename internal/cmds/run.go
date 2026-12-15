@@ -237,6 +237,7 @@ func scheduledRun(cmd *cobra.Command, g *globals) error {
 		return failed(err)
 	}
 	defer p.Close()
+	defer markReviewRunning(w.Path, started, cfg.Duration)()
 	run, runErr := p.Check(ctx)
 	// The event is sent after the refresh, so it counts the refresh's calls.
 	var usage collected.RunUsage

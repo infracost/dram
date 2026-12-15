@@ -130,6 +130,7 @@ func recsLatest(g *globals) (propose.List, *store.Run, error) {
 	}
 	l := propose.Listed(run.Opportunities(), s, c.RefreshedAt, time.Now(), cfgs)
 	l.Calls = c.Calls
+	l.Reviewing = reviewRunning(state)
 	return l, run, nil
 }
 

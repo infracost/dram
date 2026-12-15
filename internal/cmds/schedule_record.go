@@ -3,6 +3,7 @@ package cmds
 import (
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"time"
@@ -31,6 +32,32 @@ func withRecordedRun(result *collected.ScheduleStatus, state string) *collected.
 		result.AgentPauses = append(result.AgentPauses, collected.AgentPause{Agent: p.Agent, ResetsAt: p.ResetsAt, Detail: p.Detail})
 	}
 	return result
+}
+
+// reviewMarker is the file a scheduled review leaves in the service directory
+// while it works. A reader probing the run lock would hold it for a moment,
+// and a review starting in that moment would skip its turn.
+const reviewMarker = "review-running.json"
+
+type runningReview struct {
+	StartedAt time.Time `json:"started_at"`
+	// ExpiresAt is when a marker left by a review that died stops counting.
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// markReviewRunning records that a review began and may take up to limit. The
+// returned func clears the record when the review ends.
+func markReviewRunning(state string, started time.Time, limit time.Duration) func() {
+	path := filepath.Join(config.ServiceDir(state), reviewMarker)
+	_ = fsutil.AtomicJSON(path, runningReview{StartedAt: started.UTC(), ExpiresAt: started.Add(limit + time.Minute).UTC()})
+	return func() { _ = os.Remove(path) }
+}
+
+// reviewRunning reports whether a scheduled review is in progress for the
+// state directory.
+func reviewRunning(state string) bool {
+	var r runningReview
+	return fsutil.ReadJSON(filepath.Join(config.ServiceDir(state), reviewMarker), &r) == nil && time.Now().Before(r.ExpiresAt)
 }
 
 // recordScheduledRun keeps a compact record of each scheduled run and a
