@@ -38,7 +38,7 @@ test("without dram, the status shows the session's cost and the summary says how
   const { clock } = engine(on, { usage: () => usageAt(20000) })
   await start($, clock)
   await turn($, 't1')
-  expect(await closingLine($, 'line-1')).toContain('This session $4.20 · this turn $0.00')
+  expect(await closingLine($, 'line-1')).toContain('This session $4.20, this turn $0.00')
   expect(await askForSummary($)).toContain("dram couldn't be run")
   const pane = await summaryPane($)
   expect(pane).toContain("dram couldn't be run")

@@ -28,7 +28,7 @@ test("a line drawn before the turn ends gets that turn's figures", async ($, on)
   await closingLine($, 'line-2')
   weekly = 17
   await $.turn.complete(turnEnd('t2'))
-  expect(await closingLine($, 'line-2')).toContain('Weekly plan 17% used · +3% this turn')
+  expect(await closingLine($, 'line-2')).toContain('Weekly plan 17% used, +3% this turn')
 })
 
 test("figures that arrive after the turn ends update that turn's status, not the next one's", async ($, on) => {
@@ -63,7 +63,7 @@ test('a plan limit moves against the same window, not whichever was fullest befo
     { kind: 'seven_day', percentUsed: 22 },
   ]
   await $.turn.complete(turnEnd('t2'))
-  expect(await closingLine($, 'line-2')).toContain('Weekly plan 22% used · +2% this turn')
+  expect(await closingLine($, 'line-2')).toContain('Weekly plan 22% used, +2% this turn')
 })
 
 test('a slash command between turns does not hand the next status to an older line', async ($, on) => {
@@ -224,6 +224,6 @@ test('past the budget threshold only the budget warns, with the warning sign; th
   await ui.unmount()
   const warned = texts.filter(text => text.props.color === 'warning').map(text => text.text)
   expect(warned).toHaveLength(1)
-  expect(warned[0]).toMatch(/^⚠️ Budget /)
-  expect(await closingLine($, 'line-1')).toMatch(/⚠️ Budget .* · this turn \$0\.00 · context 20k/)
+  expect(warned[0]).toBe('⚠️ Budget $300, used up, this turn $0.00')
+  expect(await closingLine($, 'line-1')).toContain('⚠️ Budget $300, used up, this turn $0.00 · context 20k')
 })
