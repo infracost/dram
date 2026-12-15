@@ -7,7 +7,12 @@ import { readIsSpendFailed, readSpend, writeBudgetRemindAt, writeIsBudgetDismiss
 import { dollars, thousands } from './text'
 
 /** What one turn's status says, kept per answer so earlier answers keep their own figures. */
-export type TurnNote = { status: string; isWarning: boolean }
+export type TurnNote = {
+  status: string
+  isWarning: boolean
+  /** How many recommendations this answer's status offered when its Show was pressed, so the line and its button stay as they were. */
+  shownRecs?: number
+}
 
 /**
  * The budget's level and this turn's movement, then the context. A set budget whose spend failed goes

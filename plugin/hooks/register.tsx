@@ -170,11 +170,21 @@ export const register: Register = (on, options) => {
   })
 }
 
-/** What the status offers to show: only the latest answer's does, so an earlier one keeps its plain status. */
+/**
+ * What the status offers to show. The latest answer's offers recommendations not yet looked at. An answer
+ * whose Show was pressed keeps its line and button as they were, so the line doesn't change under the
+ * click and the pane can be opened from it again.
+ */
 async function readyFor($: EngineInterface, settings: Settings, note: TurnNote, latest: TurnNote | null): Promise<Ready | undefined> {
-  if (note !== latest) return undefined
-  const count = await readUnseenRecs($)
-  return count > 0 ? { count, onShow: () => background($, 'opening the recommendations', () => openRecs($, settings)) } : undefined
+  const count = note.shownRecs ?? (note === latest ? await readUnseenRecs($) : 0)
+  if (count === 0) return undefined
+  return {
+    count,
+    onShow: () => {
+      note.shownRecs = count
+      background($, 'opening the recommendations', () => openRecs($, settings))
+    },
+  }
 }
 
 /** Whether `command` is Claude Code's own, such as /clear or /model: housekeeping, not a request for work. */

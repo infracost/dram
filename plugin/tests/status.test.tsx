@@ -140,7 +140,7 @@ async function pressShow($: Parameters<typeof closingLine>[0], clock: { settle: 
   await clock.settle()
 }
 
-test('recommendations not yet looked at are offered on the latest answer, and Show opens them', async ($, on) => {
+test('recommendations not yet looked at are offered on the latest answer; Show opens them and its line stays as it was', async ($, on) => {
   const { clock, opened } = engine(on, { usage: () => usageAt(20000), infracost: { recs: RECS() } })
   await start($, clock)
 
@@ -154,7 +154,12 @@ test('recommendations not yet looked at are offered on the latest answer, and Sh
   await pressShow($, clock, 'line-2')
   expect(opened).toEqual(['summary'])
   expect(await paneButtons($)).toContain('todo 5')
-  expect(await closingLine($, 'line-2')).not.toContain('ready')
+  expect(await closingLine($, 'line-2')).toContain('● 4 recommendations ready · ')
+  expect(await closingLine($, 'line-2')).toContain('Show')
+
+  await turn($, 't3')
+  expect(await closingLine($, 'line-3')).not.toContain('ready')
+  expect(await closingLine($, 'line-2')).toContain('Show')
 })
 
 test('recommendations looked at in an earlier session are not offered again until a refresh', async ($, on) => {
