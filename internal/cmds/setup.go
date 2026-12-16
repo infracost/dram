@@ -25,6 +25,7 @@ func setupCommand(g *globals) *cobra.Command {
 		Short: "Set up Dram, or change what you chose",
 		Long: "Find your coding agents and their sessions, show what Dram will do, and wait for Enter. Then add the plugin to Claude Code, turn on automatic reviews and start a review.\n" +
 			"Run it again to see your choices and change them.\n" +
+			"Without a terminal, print what setup found, the settings, and what is so on the machine now, as JSON, and change nothing. With --apply, save the settings handed back and make the machine match.\n" +
 			"With --yes, take the defaults without asking: every agent with recent sessions and automatic reviews on. It adds no plugin. On macOS, turning on automatic reviews also starts the first one.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -36,13 +37,17 @@ func setupCommand(g *globals) *cobra.Command {
 				}
 				return emitResult(cmd, result, render.Setup)
 			}
+			if from, _ := cmd.Flags().GetString("apply"); from != "" {
+				return applySetupDocument(cmd, g, from)
+			}
 			if asJSON(cmd) || !atTerminal() {
-				return fmt.Errorf("setup asks questions; run it in a terminal, or pass --yes to take the defaults")
+				return printSetupDocument(cmd, g)
 			}
 			return runSetup(cmd, g)
 		},
 	}
 	c.Flags().Bool("yes", false, "Take the defaults without asking")
+	c.Flags().String("apply", "", "Save the settings in this file (- for standard input) and make the machine match")
 	return c
 }
 

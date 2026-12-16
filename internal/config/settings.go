@@ -55,8 +55,15 @@ type Settings struct {
 		Fetch bool `key:"fetch" help:"Fetch local repositories before checking kept commits"`
 	} `key:"git"`
 	Schedule struct {
-		Every time.Duration `key:"every" help:"Time between background runs" main:"true"`
+		// Automatic is "on", "off" or "" before setup has recorded a choice.
+		// It says what setup should make so; the scheduler says what is so.
+		Automatic string        `key:"automatic" kind:"on|off" help:"Whether setup turns on background runs"`
+		Every     time.Duration `key:"every" help:"Time between background runs" main:"true"`
 	} `key:"schedule"`
+	// Plugin is "on", "off" or "" before setup has recorded a choice. It says
+	// whether setup adds the plugin to Claude Code; Claude Code says whether
+	// it is there.
+	Plugin string `key:"plugin" kind:"on|off" help:"Whether setup adds the Dram plugin to Claude Code"`
 	// Telemetry is "on", "off" or "" before the question is answered.
 	Telemetry string `key:"telemetry" kind:"on|off" help:"Send telemetry to Infracost" main:"true"`
 
@@ -131,6 +138,10 @@ func (s *Settings) check() error {
 		return fmt.Errorf("work.no_repo takes work, personal")
 	case s.Telemetry != "" && s.Telemetry != "on" && s.Telemetry != "off":
 		return fmt.Errorf("telemetry takes on, off")
+	case s.Plugin != "" && s.Plugin != "on" && s.Plugin != "off":
+		return fmt.Errorf("plugin takes on, off")
+	case s.Schedule.Automatic != "" && s.Schedule.Automatic != "on" && s.Schedule.Automatic != "off":
+		return fmt.Errorf("schedule.automatic takes on, off")
 	}
 	return nil
 }

@@ -35,6 +35,10 @@ func applySteps(g *globals, c, before setupChoices, agents []agent.Presence) ([]
 	// only what the person changed, so a setting they never saw stays as it is.
 	saveSelection := !before.Saved || !sameSelection(c.Plan, before.Plan)
 	saveTelemetry := c.TelemetryEnv == "" && (!before.Saved || c.Telemetry != before.Telemetry)
+	// Whether the plugin and automatic reviews are wanted is saved too, so
+	// the settings describe all of setup and a later setup can compare them
+	// with the machine.
+	saveSwitches := !before.Saved || c.Plugin != before.Plugin || c.Reviews != before.Reviews
 	pluginLabel, pluginUndone := "Adding the Dram plugin to Claude Code", "Dram plugin not added to Claude Code"
 	if !c.Plugin {
 		pluginLabel, pluginUndone = "Removing the Dram plugin from Claude Code", "Dram plugin not removed from Claude Code"
@@ -57,7 +61,7 @@ func applySteps(g *globals, c, before setupChoices, agents []agent.Presence) ([]
 	steps := []setupStep{
 		{
 			label: "Saving your settings", undone: "Settings not saved", done: "Saved your settings", atomic: true,
-			skip: func() bool { return !saveSelection && !saveTelemetry },
+			skip: func() bool { return !saveSelection && !saveTelemetry && !saveSwitches },
 			run: func(context.Context) error {
 				if saveSelection {
 					if _, err := saveSetup(w, c.Plan); err != nil {
@@ -75,7 +79,15 @@ func applySteps(g *globals, c, before setupChoices, agents []agent.Presence) ([]
 						return err
 					}
 				}
-				if before.Saved {
+				if saveSwitches {
+					if err := config.UpdateSettings(w.Path, func(s *config.Settings) error {
+						s.Plugin, s.Schedule.Automatic = onOff(c.Plugin), onOff(c.Reviews)
+						return nil
+					}); err != nil {
+						return err
+					}
+				}
+				if before.Saved && (saveSelection || saveTelemetry) {
 					ui.Success("Saved your settings")
 				}
 				return nil

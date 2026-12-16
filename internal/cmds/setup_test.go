@@ -165,9 +165,3 @@ func TestSetupStopsOnAnEarlierExclusionItCantRead(t *testing.T) {
 		t.Fatal(got)
 	}
 }
-
-func TestSetupNeedsATerminalOrYes(t *testing.T) {
-	if _, err := execute(t, t.TempDir(), "setup"); err == nil || !strings.Contains(err.Error(), "--yes") {
-		t.Fatal(err)
-	}
-}

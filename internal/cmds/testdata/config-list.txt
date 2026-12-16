@@ -7,5 +7,5 @@
   schedule.every         6h              Time between background runs
   telemetry              -               Send telemetry to Infracost
 
-  Showing 8 of 34 settings. dram config list --all shows every one.
+  Showing 8 of 36 settings. dram config list --all shows every one.
   Change one with dram config set KEY VALUE.
