@@ -3,6 +3,8 @@ package cmds
 import (
 	"context"
 	"fmt"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -228,4 +230,48 @@ func TestScheduleOnKeepsTheIntervalWhenInstallFails(t *testing.T) {
 	if got := strings.TrimSpace(mustExecute(t, state, "config", "get", "schedule.every")); got != "2h" {
 		t.Fatalf("schedule.every = %s after a failed install", got)
 	}
+}
+
+// A review in progress is reported on the list the Claude Code plugin reads,
+// until it ends or its time limit has passed.
+func TestAReviewInProgressIsReported(t *testing.T) {
+	list := func(t *testing.T, state string) string {
+		return mustExecute(t, state, "recommendations", "--all", "--json")
+	}
+	t.Run("no review", func(t *testing.T) {
+		assert.NotContains(t, list(t, t.TempDir()), `"reviewing"`)
+	})
+	t.Run("running, then ended", func(t *testing.T) {
+		state := t.TempDir()
+		done := markReviewRunning(state, time.Now(), 15*time.Minute)
+		assert.Contains(t, list(t, state), `"reviewing":true`)
+		done()
+		assert.NotContains(t, list(t, state), `"reviewing"`)
+	})
+	t.Run("only the first is reported as the first", func(t *testing.T) {
+		state := t.TempDir()
+		first := markReviewRunning(state, time.Now(), 15*time.Minute)
+		assert.Contains(t, list(t, state), `"first_review":true`)
+		first()
+		// The list has no refresh time, as after a review whose refresh failed.
+		second := markReviewRunning(state, time.Now(), 15*time.Minute)
+		defer second()
+		got := list(t, state)
+		assert.Contains(t, got, `"reviewing":true`)
+		assert.NotContains(t, got, `"first_review"`)
+	})
+	t.Run("past its time limit", func(t *testing.T) {
+		state := t.TempDir()
+		markReviewRunning(state, time.Now().Add(-time.Hour), 15*time.Minute)
+		assert.False(t, reviewRunning(state, time.Now()))
+	})
+	t.Run("one started inside another leaves the first's record", func(t *testing.T) {
+		state := t.TempDir()
+		now := time.Now()
+		outer := markReviewRunning(state, now, 15*time.Minute)
+		markReviewRunning(state, now.Add(time.Minute), 15*time.Minute)()
+		require.True(t, reviewRunning(state, now.Add(2*time.Minute)))
+		outer()
+		assert.False(t, reviewRunning(state, now.Add(2*time.Minute)))
+	})
 }

@@ -140,6 +140,9 @@ func runNow(cmd *cobra.Command, g *globals) (err error) {
 	var result *store.Run
 	var usage collected.RunUsage
 	started := time.Now()
+	if !asIs {
+		defer markReviewRunning(w.Path, started, cfg.Duration)()
+	}
 	defer func() {
 		g.track(runCompletedEvent(result, telemetry.TriggerManual, time.Since(started), err, usage))
 	}()
@@ -237,6 +240,7 @@ func scheduledRun(cmd *cobra.Command, g *globals) error {
 		return failed(err)
 	}
 	defer p.Close()
+	defer markReviewRunning(w.Path, started, cfg.Duration)()
 	run, runErr := p.Check(ctx)
 	// The event is sent after the refresh, so it counts the refresh's calls.
 	var usage collected.RunUsage

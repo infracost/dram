@@ -128,8 +128,12 @@ func recsLatest(g *globals) (propose.List, *store.Run, error) {
 	} else if err != nil {
 		return propose.List{}, nil, err
 	}
-	l := propose.Listed(run.Opportunities(), s, c.RefreshedAt, time.Now(), cfgs)
+	now := time.Now()
+	l := propose.Listed(run.Opportunities(), s, c.RefreshedAt, now, cfgs)
 	l.Calls = c.Calls
+	l.Reviewing = reviewRunning(state, now)
+	// A list refreshed before reviews left a record has had its first too.
+	l.FirstReview = l.Reviewing && c.RefreshedAt == nil && !hasReviewFinished(state)
 	return l, run, nil
 }
 
@@ -420,6 +424,7 @@ func recsRefreshCommand(g *globals) *cobra.Command {
 				return emitResult(cmd, es, render.RefreshEstimate)
 			}
 			started := time.Now()
+			defer markReviewRunning(w.Path, started, s.RunConfig().Duration)()
 			var usage collected.RunUsage
 			err = runAIProgress(cmd.Context(), cmd, "Finding recommendations in your last two weeks", func(ctx context.Context) error {
 				var err error

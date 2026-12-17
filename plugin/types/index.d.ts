@@ -112,10 +112,20 @@ export type RecList = {
   items: Rec[]
   /** The last proposal call for each account, by its key. */
   calls?: Record<string, RecCall>
+  /** Whether a scheduled review is running now. */
+  reviewing?: boolean
+  /** Whether that review is the first: none has finished before it. */
+  first_review?: boolean
 }
 
 /** The recommendations the CLI lists, unreadable when the plugin can't read them, or unavailable when dram can't run. */
 export type RecsState = { kind: 'saved'; list: RecList } | { kind: 'unavailable' } | { kind: 'unreadable' }
+
+/**
+ * How many open recommendations the person hasn't seen listed, and whether they have seen none before, as after
+ * the first review. While that first review is still running, `isReviewing` is set.
+ */
+export type RecNews = { count: number; isFirst: boolean; isReviewing: boolean }
 
 /** The pane's tabs. */
 export type PaneTab = 'summary' | 'recs'
@@ -145,6 +155,8 @@ declare module 'claude-code' {
       listFilters: Record<ListFilter, boolean>
       /** The open recommendation the latest prompt looks related to, shown above the prompt until the next one. */
       hint: Rec | null
+      /** The open recommendations the person hasn't had listed in front of them yet. */
+      recNews: RecNews
     }
   }
 }
