@@ -101,7 +101,7 @@ func TestSetupEnding(t *testing.T) {
 		want, avoid              string
 	}{
 		{"first run with the plugin and a review running", false, true, true, "let you know in Claude Code", "minutes"},
-		{"first run without the plugin and a review running", false, false, true, "dram recommendations", "/dram"},
+		{"first run without the plugin and a review running", false, false, true, "reviewing your sessions in the background", "/dram"},
 		{"rerun with the plugin and no review", true, true, false, "/dram", "when the review finishes"},
 		{"first run with the plugin and no review", false, true, false, "\n", "/dram"},
 		{"first run without the plugin and no review", false, false, false, "\n", "recommendations"},

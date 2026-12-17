@@ -383,11 +383,11 @@ func setupEnding(saved, plugin, reviewing, restart bool, width int) string {
 		return "\n"
 	}
 	if !plugin {
-		when := "Run "
-		if reviewing {
-			when = "After the review, run "
+		results := ui.Code(config.CommandName + " recommendations")
+		if !reviewing {
+			return "\n" + wrapped("Run "+results+" for results.", 2, width) + "\n\n"
 		}
-		return "\n" + wrapped(when+ui.Code(config.CommandName+" recommendations")+" for results.", 2, width) + "\n\n"
+		return "\n" + wrapped("Dram is reviewing your sessions in the background. This takes a few minutes; "+results+" shows the results when it's done.", 2, width) + "\n\n"
 	}
 	if saved {
 		ending := "\n" + wrapped("Your spending and recommendations are in "+ui.Code("/dram")+" in Claude Code.", 2, width) + "\n"

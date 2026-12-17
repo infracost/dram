@@ -54,6 +54,8 @@ func recommendations(w io.Writer, l propose.List, card func(*View, propose.Rec, 
 		case len(l.Items) > 0 && l.RefreshedAt != nil:
 			updated := "updated " + text.Ago(*l.RefreshedAt, now)
 			v.line(strings.Repeat(" ", max(0, v.width-2-ansi.StringWidth(updated))) + v.paint(updated, ui.Muted))
+		case l.RefreshedAt == nil && l.Reviewing:
+			v.Paragraph("Dram is reviewing your sessions in the background. This takes a few minutes; run " + cmd + " again when it's done.")
 		case l.RefreshedAt == nil:
 			v.Paragraph("No recommendations yet. " + cmd + " refresh reads your last two weeks and finds some.")
 		case l.Stale:
