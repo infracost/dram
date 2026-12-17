@@ -1,8 +1,23 @@
-import type { ElementTable, RenderElement } from 'claude-code'
+import type { ElementTable, RenderElement, RenderNode } from 'claude-code'
 
 import type { TurnNote } from '../status'
 
 export type Ui = Pick<ElementTable, 'Box' | 'Text'>
+
+/** The mark on a figure past its threshold. */
+export const WARNING_MARK = '⚠️'
+
+/** The mark on something still in progress. */
+export const IN_PROGRESS_MARK = '⏳'
+
+/** What the status says while the first review runs. */
+export const REVIEWING = `${IN_PROGRESS_MARK} Dram is reviewing your sessions`
+
+/**
+ * A status's Show button: what is new to show, or null for a quiet button, and what a press does. While the
+ * first review runs there is nothing to show yet, and the line opens by saying so.
+ */
+export type Show = { news: string | null; isReviewing?: boolean; onPress: () => void }
 
 /** The pane's right padding in cells, one more than its left so it sits off the edge. */
 export const PANE_PADDING_RIGHT = 2
@@ -10,14 +25,30 @@ export const PANE_PADDING_RIGHT = 2
 /** The pane's width, in columns, past which tables keep their figures in columns. */
 export const WIDE_COLUMNS = 64
 
-/** A turn's status: in the terminal indented under the closing line, on the desktop flush under the last message. */
-export function statusRow({ Box, Text }: Ui, note: TurnNote, indent: number): RenderElement {
+/**
+ * A turn's status: in the terminal indented under the closing line, on the desktop flush under the last message.
+ * Its parts are dim and separated by dots; a part past its threshold alone takes the warning color and mark.
+ * Every status ends with a Show button, keyed by `id`. It is dim, and takes the line's one accent color only while
+ * there is something new to show, which the line then opens by saying. While the first review runs the line
+ * opens with that instead, dim like the rest.
+ */
+export function statusRow({ Box, Text, Button }: Ui & Pick<ElementTable, 'Button'>, note: TurnNote, indent: number, id: string, show: Show): RenderElement {
+  const hasNews = show.news !== null
+  let lead: RenderNode = null
+  if (hasNews) lead = <Text color="suggestion">{`● ${show.news}`}</Text>
+  else if (show.isReviewing) lead = REVIEWING
   return (
-    <Box paddingLeft={indent}>
-      <Text size="caption" color={note.isWarning ? 'warning' : 'subtle'}>
-        {note.isWarning ? '◐ ' : ''}
-        {note.status}
+    <Box paddingLeft={indent} flexDirection="row" gap="sm">
+      <Text size="caption" color="subtle">
+        {lead}
+        {note.parts.flatMap((part, index) => [
+          index > 0 || lead !== null ? ' · ' : '',
+          part.isWarning ? <Text color="warning">{`${WARNING_MARK} ${part.text}`}</Text> : part.text,
+        ])}
       </Text>
+      <Button key={`show/${id}`} plain onPress={show.onPress}>
+        <Text size="caption" color={hasNews ? 'suggestion' : 'subtle'}>Show</Text>
+      </Button>
     </Box>
   )
 }

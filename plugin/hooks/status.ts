@@ -6,17 +6,25 @@ import { KEPT_NOTES, type Settings } from './state'
 import { readIsSpendFailed, readSpend, writeBudgetRemindAt, writeIsBudgetDismissed, writeSnapshot } from './store'
 import { dollars, thousands } from './text'
 
+/** One part of a status: a figure, and whether it is past its threshold. */
+export type StatusPart = { text: string; isWarning?: boolean }
+
 /** What one turn's status says, kept per answer so earlier answers keep their own figures. */
-export type TurnNote = { status: string; isWarning: boolean }
+export type TurnNote = {
+  /** The status's parts, in order. Only a part with something to say is a warning; the rest draw dim. */
+  parts: StatusPart[]
+  /** What this answer's status said was new when its Show was pressed, so the line stays as it was. */
+  shownNews?: string
+}
 
 /**
- * The budget's level and this turn's movement, then the context. A set budget whose spend failed goes
+ * The budget's level with this turn's movement, then the context: two parts, each joined inside by commas. A set budget whose spend failed goes
  * by this month's last reading and says so, or says it isn't measured when there is none. With no budget it shows the plan's fullest window, else the month's spend, or the
  * session's when that isn't known.
  */
-function noteFor(figures: Figures, { budget, plan, sessionUsd: session }: Snapshot, settings: Settings, now: Date): TurnNote {
+function noteFor(figures: Figures, { budget, plan, sessionUsd: session }: Snapshot, settings: Settings, now: Date): Pick<TurnNote, 'parts'> {
   const { usage, before, spentBefore } = figures
-  const parts: string[] = []
+  const spend: string[] = []
   const turn = `this turn ${dollars(session - sessionUsdOf(before))}`
   // A window's movement this turn, against the same window when the turn began.
   const moved = (kind: string, percent: number) => {
@@ -26,24 +34,26 @@ function noteFor(figures: Figures, { budget, plan, sessionUsd: session }: Snapsh
   }
   if (settings.monthlyBudgetUsd !== null && spentBefore !== null) {
     const lastReading = figures.isSpendFailed ? ['last reading (dram stats failed)'] : []
-    parts.push(`Budget ${monthlyRunway(spentBefore + session, settings.monthlyBudgetUsd, now)}`, ...lastReading, turn)
+    spend.push(`Budget ${monthlyRunway(spentBefore + session, settings.monthlyBudgetUsd, now)}`, ...lastReading, turn)
   } else if (settings.monthlyBudgetUsd !== null && figures.isSpendFailed) {
-    parts.push(`Budget not measured (dram stats failed), this session ${dollars(session)}`, turn)
+    spend.push(`Budget not measured (dram stats failed), this session ${dollars(session)}`, turn)
   } else if (budget) {
-    parts.push(`Spend limit ${Math.round(budget.percent)}% used`, ...moved(budget.kind, budget.percent))
+    spend.push(`Spend limit ${Math.round(budget.percent)}% used`, ...moved(budget.kind, budget.percent))
   } else if (plan) {
-    parts.push(`${plan.label} ${Math.round(plan.percent)}% used`, ...moved(plan.kind, plan.percent))
+    spend.push(`${plan.label} ${Math.round(plan.percent)}% used`, ...moved(plan.kind, plan.percent))
   } else if (spentBefore === null) {
-    parts.push(`This session ${dollars(session)}`, turn)
+    spend.push(`This session ${dollars(session)}`, turn)
   } else {
-    parts.push(`This month ${dollars(spentBefore + session)}`, turn)
+    spend.push(`This month ${dollars(spentBefore + session)}`, turn)
   }
-  parts.push(`context ${thousands(contextTokensOf(usage))}`)
+  // The budget and this turn's movement are one part, joined by commas, and it alone warns: the context stays dim beside it.
+  const parts: StatusPart[] = [{ text: spend.join(', '), isWarning: (budget?.percent ?? 0) >= settings.budgetWarnPercent }]
+  parts.push({ text: `context ${thousands(contextTokensOf(usage))}` })
   // Only when one is loaded: most people have no added packs, and a standing
   // indicator for them would be noise.
   const unverified = figures.unverifiedPacks
-  if (unverified.length > 0) parts.push(unverified.length === 1 ? `${unverified[0]} unverified` : `${unverified.length} unverified packs`)
-  return { status: parts.join(', '), isWarning: (budget?.percent ?? 0) >= settings.budgetWarnPercent }
+  if (unverified.length > 0) parts.push({ text: unverified.length === 1 ? `${unverified[0]} unverified` : `${unverified.length} unverified packs` })
+  return { parts }
 }
 
 /**
@@ -105,7 +115,7 @@ export function newStatusTracker() {
     },
     /** Pairs a new note with its line before the figures are read: the line may be drawn meanwhile. */
     turnAnswered(): TurnNote {
-      const note: TurnNote = { status: '', isWarning: false }
+      const note: TurnNote = { parts: [] }
       tracker.openNote = note
       if (lastMessage) remember(messageNotes, lastMessage, note)
       if (waitingLine) remember(lineNotes, waitingLine, note)

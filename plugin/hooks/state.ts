@@ -25,6 +25,8 @@ export const ENFORCE_WAIT_MS = 10 * 1000
 export const REFILL_DELAY_MS = 50
 /** How long a prompt's recommendation match may run before it is killed. */
 export const HINT_TIMEOUT_MS = 5 * 1000
+/** How often the recommendations are read again while the first review runs, so the status says when it ends. */
+export const REVIEW_POLL_MS = 30 * 1000
 /** How many turns' statuses are kept for redraws. */
 export const KEPT_NOTES = 200
 

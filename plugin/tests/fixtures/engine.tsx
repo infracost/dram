@@ -112,6 +112,9 @@ export function engine(on: On, { usage, hold, infracost = 'missing', model = () 
     yield { stream: 'stdout', text: JSON.stringify(infracost.recs ?? {}) }
     return { value: { code: 0, signal: null } }
   } as never)
+  const store = new Map<string, unknown>()
+  on('store.get', (_, e) => ({ value: store.get(e.key) }) as never)
+  on('store.set', (_, e) => (store.set(e.key, e.value), { value: undefined }) as never)
   on('ui.invalidate', () => ({ value: undefined }))
   on('ui.log', (_, e) => (logs.push(e.text), { value: undefined }))
   on('ui.toast', (_, e) => (toasts.push(e.text), { value: undefined }))
@@ -137,5 +140,5 @@ export function engine(on: On, { usage, hold, infracost = 'missing', model = () 
     const { Text } = $.ui.resolve(e)
     return <Text>{e.component === 'TurnDuration' ? 'Baked for 1s' : 'engine'}</Text>
   })
-  return { toasts, fills, opened, clock, runs, cwds, submits, copies, stdins, logs }
+  return { toasts, fills, opened, clock, runs, cwds, submits, copies, stdins, logs, store }
 }

@@ -3,7 +3,7 @@ import type { EngineInterface, RenderSurface } from 'claude-code'
 import type { PaneTab, Rec, RecList, RecsState } from '../../types'
 import { type Settings, SUMMARY_PANE, SUMMARY_TITLE } from '../state'
 import { backIn, REC_STATUS } from '../report/recs'
-import { endRecsRefresh, readRecs, startRecsRefresh, writePaneTab, writeRecs, writeReplacing, writeSelectedRec } from '../store'
+import { endRecsRefresh, readPaneTab, readRecs, startRecsRefresh, writePaneTab, writeRecs, writeReplacing, writeSelectedRec, writeRecNews } from '../store'
 import { runCli, spawnCli } from './cli'
 import { loadReport } from './report'
 
@@ -49,7 +49,38 @@ export async function loadRecs($: EngineInterface, settings: Settings): Promise<
     $.ui.log(`dram recommendations exited ${run.exitCode}: ${run.stderr.trim()}`)
   }
   await writeRecs($, state)
+  await countUnseen($, state)
   return state
+}
+
+/** The store's key for the recommendations the person has had listed in front of them, by ref, kept across sessions. */
+const SEEN_RECS = 'seenRecs'
+
+/**
+ * Counts the open recommendations the person hasn't seen listed, which the status names, and notes whether
+ * the first review is still running. A list read while the Recommendations tab is open counts as seen,
+ * whatever each item's status, so one reopened later isn't news. A list that can't be read clears both.
+ */
+async function countUnseen($: EngineInterface, state: RecsState) {
+  if (state.kind !== 'saved') {
+    // A list that can't be read is no grounds for a claim, so the status says nothing rather than what it last knew.
+    await writeRecNews($, { count: 0, isFirst: false, isReviewing: false })
+    return
+  }
+  const stored: unknown = await $.store.get(SEEN_RECS)
+  const seen = new Set<string>(Array.isArray(stored) ? (stored as string[]) : [])
+  // Seen none yet, not "none saved": the tab opened on an empty list saves an empty record.
+  const isFirst = seen.size === 0
+  const isShown = (await readPaneTab($)) === 'recs' && (await $.ui.panes()).some(pane => pane.id === SUMMARY_PANE)
+  if (isShown) {
+    for (const rec of state.list.items) seen.add(refOf(rec))
+    await $.store.set(SEEN_RECS, [...seen])
+  }
+  const count = state.list.items.filter(rec => rec.status === REC_STATUS.open && !seen.has(refOf(rec))).length
+  // Only the first review says it is running: later ones work without a word. The CLI says which is the
+  // first, since a list never refreshed can't: a refresh that fails leaves it that way.
+  const isReviewing = state.list.reviewing === true && state.list.first_review === true
+  await writeRecNews($, { count, isFirst: isFirst && !isShown, isReviewing })
 }
 
 /**
