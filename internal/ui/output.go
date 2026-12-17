@@ -2,11 +2,13 @@ package ui
 
 import (
 	"io"
-	"os"
 	"sync"
+
+	"github.com/infracost/cliux/out"
 )
 
-var output = &outputRouter{target: os.Stderr}
+// output is where status lines go: stderr, above a running spinner.
+var output = &outputRouter{target: out.Stderr}
 
 type outputRouter struct {
 	mu     sync.Mutex

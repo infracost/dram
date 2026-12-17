@@ -8,8 +8,8 @@ import (
 )
 
 func TestRuledKeepsContentAndWidth(t *testing.T) {
-	savedColor, savedDark := colorDisabled.Load(), darkBackground
-	t.Cleanup(func() { colorDisabled.Store(savedColor); darkBackground = savedDark })
+	savedColor := colorDisabled.Load()
+	t.Cleanup(func() { colorDisabled.Store(savedColor) })
 	sections := []RuledSection{
 		{Title: "Sessions to review", Aside: "Last 30 days", Lines: []string{"✓ 界"}},
 		{Title: "Dram will", Lines: []string{"• Install"}},
@@ -25,12 +25,9 @@ func TestRuledKeepsContentAndWidth(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 	colorDisabled.Store(false)
-	for _, dark := range []bool{false, true} {
-		darkBackground = dark
-		got := Ruled(34, sections...)
-		if ansi.Strip(got) != plain || strings.Count(got, "\x1b[38;2;") < 60 {
-			t.Fatalf("%q", got)
-		}
+	got := Ruled(34, sections...)
+	if ansi.Strip(got) != plain || strings.Count(got, "\x1b[38;2;") < 60 {
+		t.Fatalf("%q", got)
 	}
 }
 

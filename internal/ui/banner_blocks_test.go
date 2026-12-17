@@ -21,8 +21,8 @@ func TestLogoMark(t *testing.T) {
 	if got := ansi.Strip(logoMark(36+len(label), label)); got != "Dram"+label {
 		t.Fatalf("narrow mark = %q", got)
 	}
-	disabled, dark, octants := colorDisabled.Load(), darkBackground, drawsOctants
-	t.Cleanup(func() { colorDisabled.Store(disabled); darkBackground = dark; drawsOctants = octants })
+	disabled, octants := colorDisabled.Load(), drawsOctants
+	t.Cleanup(func() { colorDisabled.Store(disabled); drawsOctants = octants })
 	for _, tc := range []struct {
 		octants       bool
 		whisky, walls string
@@ -49,12 +49,9 @@ func TestLogoMark(t *testing.T) {
 		walls := []rune(tc.walls)
 		glass := string(walls[0]) + tc.whisky + string(walls[1])
 		colorDisabled.Store(false)
-		for dark, ink := range map[bool]string{true: hexAccentDark, false: hexAccentLight} {
-			darkBackground = dark
-			want := strings.Replace(plain, glass, string(walls[0])+wrap(fg(ink), tc.whisky)+string(walls[1]), 1)
-			if got := logoMark(80, label); got == plain || got != want {
-				t.Fatalf("unexpected whisky color on octants=%v dark=%v: %q", tc.octants, dark, got)
-			}
+		want := strings.Replace(plain, glass, string(walls[0])+wrap(fg(AccentHex()), tc.whisky)+string(walls[1]), 1)
+		if got := logoMark(80, label); got == plain || got != want {
+			t.Fatalf("unexpected whisky color on octants=%v: %q", tc.octants, got)
 		}
 	}
 }

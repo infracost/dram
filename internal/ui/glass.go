@@ -1,52 +1,13 @@
 package ui
 
 import (
-	"fmt"
-	"strconv"
-	"strings"
-
-	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/infracost/cliux/view"
 )
 
-type rgb [3]int
-
-// rgbOf reads a "#RRGGBB" palette entry.
-func rgbOf(hex string) rgb {
-	n, _ := strconv.ParseUint(strings.TrimPrefix(hex, "#"), 16, 32)
-	return rgb{int(n >> 16), int(n >> 8 & 0xff), int(n & 0xff)}
-}
-
-func (a rgb) blend(b rgb, t float64) string {
-	for i := range a {
-		a[i] += int(float64(b[i]-a[i]) * t)
-	}
-	return fmt.Sprintf("\x1b[38;2;%d;%d;%dm", a[0], a[1], a[2])
-}
-
-// GlassRule is a hairline across width columns, lit as the site's glass
-// frames are: a neutral highlight at the left, a quiet midpoint at 38%, and
-// an amber reflection at the right.
-func GlassRule(width int) string {
-	if width < 1 {
-		return ""
-	}
-	if !ColorEnabled() {
-		return strings.Repeat("─", width)
-	}
-	neutral, middle, amber := rgbOf(hexFor(hexRuleDark, hexRuleLight)), rgbOf(hexFor(hexRuleMidDark, hexRuleMidLight)), rgbOf(AccentHex())
-	var b strings.Builder
-	for x := range width {
-		t := float64(x) / float64(max(1, width-1))
-		if t < 0.38 {
-			b.WriteString(neutral.blend(middle, t/0.38))
-		} else {
-			b.WriteString(middle.blend(amber, (t-0.38)/0.62))
-		}
-		b.WriteString("─")
-	}
-	return b.String() + reset
-}
+// GlassRule is a hairline across width columns: a neutral highlight at the
+// left, a quiet middle, and Dram's amber at the right.
+func GlassRule(width int) string { return gate(view.Rule(width)) }
 
 // RuledSection is one titled part of a screen: a title with an optional note
 // at the right edge, a GlassRule under it, then its rows.
@@ -59,32 +20,26 @@ type RuledSection struct {
 // A title too long for the width is cut, and an aside that would crowd it is
 // left out.
 func Ruled(width int, sections ...RuledSection) string {
-	var lines []string
-	for i, s := range sections {
-		if i > 0 {
-			lines = append(lines, "")
-		}
-		title := ansi.Truncate(s.Title, width, "…")
-		head := Bold(title)
-		if gap := width - ansi.StringWidth(title) - ansi.StringWidth(s.Aside); s.Aside != "" && gap >= 2 {
-			head += strings.Repeat(" ", gap) + Muted(s.Aside)
-		}
-		lines = append(lines, head, GlassRule(width))
-		lines = append(lines, s.Lines...)
+	s := make(view.Sections, len(sections))
+	for i, r := range sections {
+		s[i] = view.Section{Title: r.Title, Aside: r.Aside, Lines: r.Lines}
 	}
-	return strings.Join(lines, "\n")
+	return gate(s.Render(width))
 }
 
 // Keycap draws a key the person can press, apart from the words that say
-// what pressing it does. The primary key is the one Enter stands for, and its
-// amber and ink are the same on either background.
+// what pressing it does. The primary key is the one Enter stands for.
 func Keycap(key string, primary bool) string {
 	if !ColorEnabled() {
 		return "[" + key + "]"
 	}
-	keycap := lipgloss.NewStyle().Bold(true).Padding(0, 1)
-	if primary {
-		return keycap.Foreground(lipgloss.Color(hexOnAccent)).Background(lipgloss.Color(hexAccentDark)).Render(key)
+	return view.Keycap(key, primary)
+}
+
+// gate drops the colors from s when color is off.
+func gate(s string) string {
+	if !ColorEnabled() {
+		return ansi.Strip(s)
 	}
-	return keycap.Foreground(lipgloss.Color(TextHex())).Background(lipgloss.Color(BandHex())).Render(key)
+	return s
 }
