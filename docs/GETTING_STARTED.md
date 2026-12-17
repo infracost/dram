@@ -8,6 +8,8 @@ You need:
 - The Go version in `go.mod`.
 - The Claude Code, Codex or Copilot CLI, with some history on this machine.
 - `$(go env GOPATH)/bin` on your PATH. `make install` links `dram` there.
+- Read access to `github.com/infracost/cliux`, a private Go module, and
+  `go env -w GOPRIVATE=github.com/infracost/*`.
 
 ## Install
 

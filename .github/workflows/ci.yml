@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
   pull-requests: read
+  # For the shared-deps token that reads private Go modules such as cliux.
+  id-token: write
+
+env:
+  GOPRIVATE: github.com/infracost/*
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -27,6 +32,11 @@ jobs:
         with:
           cache: false
           go-version-file: go.mod
+
+      - name: Set up access to private Go modules
+        uses: infracost/lib/.github/actions/setup-netrc@main
+        with:
+          identity: shared-deps
 
       - name: Build
         run: go build ./...
@@ -96,6 +106,11 @@ jobs:
           cache: false
           go-version-file: go.mod
 
+      - name: Set up access to private Go modules
+        uses: infracost/lib/.github/actions/setup-netrc@main
+        with:
+          identity: shared-deps
+
       - uses: golangci/golangci-lint-action@0a35821d5c230e903fcfe077583637dea1b27b47 # v9.0.0
         with:
           version: v2.12.2
@@ -110,6 +125,11 @@ jobs:
         with:
           cache: false
           go-version-file: go.mod
+
+      - name: Set up access to private Go modules
+        uses: infracost/lib/.github/actions/setup-netrc@main
+        with:
+          identity: shared-deps
 
       - name: Build with cgo
         env:
@@ -131,6 +151,11 @@ jobs:
         with:
           cache: false
           go-version-file: go.mod
+
+      - name: Set up access to private Go modules
+        uses: infracost/lib/.github/actions/setup-netrc@main
+        with:
+          identity: shared-deps
 
       # Build only: the tests build paths, file modes and goldens the POSIX
       # way, so running them here needs a port of its own.

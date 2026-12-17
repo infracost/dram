@@ -4,9 +4,12 @@ How the CLI's output is styled, and why it differs from
 `@infracost/design-system` where it does. That package is the source for
 color; this file records what the terminal changes about applying it.
 
-Everything here lives in `internal/ui`. Nothing outside that package should
-hold a hex, a glyph or an indent literal, except the plugin's copy of the
-fills (see [The plugin](#the-plugin)).
+Everything here lives in `internal/ui`, which draws with
+[cliux](https://github.com/infracost/cliux), the terminal UI Infracost's CLIs
+share. cliux holds the palette, the marks, the hairline and the keycaps;
+`internal/ui` sets Dram's accent and keeps the logo. Nothing outside
+`internal/ui` should hold a hex, a glyph or an indent literal, except the
+plugin's copy of the fills (see [The plugin](#the-plugin)).
 
 ## What the terminal changes
 
@@ -42,7 +45,7 @@ The light `solid` stops are the reason this rule exists rather than "use the
 token". Measured as text on white, `amber.500` is 3.73:1 and `red.500` is
 3.76:1 — both fail AA. They are correct as button fills and wrong as text.
 
-`TestPaletteMeetsAA` in `internal/ui/contrast_test.go` recomputes every entry
+`TestPaletteMeetsAA` in cliux's `theme/theme_test.go` recomputes every entry
 against both references, so the hexes cannot drift below AA unnoticed. It is
 the record; the table below is a reading aid.
 
@@ -102,12 +105,14 @@ roles. The desktop app draws no fill behind text, so there tags, the open tab
 and an on filter are text in their role's theme key, never a palette hex.
 
 The copy is `plugin/hooks/views/palette.ts`.
-`TestThePluginFillsMatchThePaletteAndMeetAA` fails if it drifts from
-`colors.go` or a fill drops below AA under its label.
+`TestThePluginFillsMatchThePaletteAndMeetAA` fails if it drifts from cliux's
+palette or a fill drops below AA under its label.
 
 ## Dram's marks
 
-Five entries in `colors.go` come from Dram's site and not the design system:
+Five entries come from Dram's site and not the design system. They are in
+cliux too: the accent is `theme.Amber`, which `internal/ui` sets, and the
+others are shared by every app that uses cliux.
 
 | Entry | Dark | Light | Draws |
 | --- | --- | --- | --- |
@@ -122,8 +127,8 @@ The accent and the rules draw marks and lines, never text, so
 
 ## Glyphs
 
-One mark per state, with its color bound to it, in `internal/ui/glyphs.go`.
-That file is the list: each `Mark` function names its glyph, its color and
+One mark per state, with its color bound to it. cliux's `view.Mark` binds them;
+`internal/ui/glyphs.go` names each one for Dram: each `Mark` function says
 what it means. A bare glyph literal anywhere else is a bug.
 
 Why each glyph, which the code does not say:
