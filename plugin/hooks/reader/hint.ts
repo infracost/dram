@@ -4,7 +4,7 @@ import type { Rec } from '../../types'
 import { background, HINT_TIMEOUT_MS, type Settings } from '../state'
 import { writeHint } from '../store'
 import { runCli } from './cli'
-import { errorLine, refOf } from './recs'
+import { cliRefOf, errorLine, refOf } from './recs'
 
 /**
  * The latest prompt's number, the recommendations whose hint was drawn this session, and what matched each
@@ -21,7 +21,7 @@ export type HintOutcome = 'shown' | 'opened' | 'hidden'
 /** Tells the CLI what became of `rec`'s hint, without waiting on it; a failure only loses the count. */
 export function recordHint($: EngineInterface, settings: Settings, hints: Hints, rec: Rec, outcome: HintOutcome) {
   const by = hints.by.get(refOf(rec))
-  background($, 'recording the hint', () => runCli($, settings, ['recommendations', 'hinted', refOf(rec), `--outcome=${outcome}`, ...(by ? [`--by=${by}`] : [])]))
+  background($, 'recording the hint', async () => runCli($, settings, ['recommendations', 'hinted', await cliRefOf($, rec), `--outcome=${outcome}`, ...(by ? [`--by=${by}`] : [])]))
 }
 
 /** Marks `rec`'s hint drawn, so it hints no more this session; the first draw is recorded as shown. */

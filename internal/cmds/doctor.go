@@ -260,9 +260,13 @@ func latestResult(r *store.Run) doctorResult {
 	// records are left out, as recs leaves them out.
 	opps := r.Opportunities()
 	carried := render.Carried(r)
-	packs, matched := render.PacksNamed(r)
+	// A pack with only met records matched, but recs lists nothing of it.
+	_, matched := render.PacksNamed(r)
+	packs := slices.DeleteFunc(slices.Clone(r.Packs), func(p store.Pack) bool {
+		return !slices.ContainsFunc(opps, func(f store.Recommendation) bool { return f.PackID == p.ID })
+	})
 	switch {
-	case matched:
+	case len(packs) > 0:
 		parts = append(parts, text.Plural(len(opps)-carried, "recommendation"))
 		for _, p := range packs[:min(len(packs), namedPacks)] {
 			parts = append(parts, render.PackLine(p))
@@ -274,11 +278,15 @@ func latestResult(r *store.Run) doctorResult {
 			parts = append(parts, text.Plural(carried, "recommendation")+" from packs that did not load")
 		}
 	case carried > 0:
-		parts = append(parts, text.Plural(carried, "recommendation")+" from packs that did not load", text.Plural(len(packs), "pack")+" ran")
+		parts = append(parts, text.Plural(carried, "recommendation")+" from packs that did not load", text.Plural(len(r.Packs), "pack")+" ran")
 	default:
 		parts = append(parts, text.Plural(len(opps), "recommendation"))
-		if len(packs) > 0 {
-			parts = append(parts, text.Plural(len(packs), "pack")+" ran, none matched")
+		if len(r.Packs) > 0 {
+			ran := text.Plural(len(r.Packs), "pack") + " ran"
+			if !matched {
+				ran += ", none matched"
+			}
+			parts = append(parts, ran)
 		}
 	}
 	// Truncated, not just capped: a pack name carries its repo, which for a

@@ -3,6 +3,7 @@ package cmds
 import (
 	"bytes"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -38,7 +39,8 @@ func TestResolveRec(t *testing.T) {
 		{name: "an unknown number", ref: "9", err: "no recommendation 9 in this run; dram recs lists them by id"},
 		{name: "numbers start at 1", ref: "0", err: "no recommendation 0"},
 		{name: "a met record is not listed", ref: "met-one", err: "no recommendation met-one"},
-		{name: "a pattern id two packs share", ref: "plan-before-apply", err: "[1] Plan before apply (infracost/iac)\n  [3] Plan first (acme/iac)"},
+		{name: "a pattern id two packs share", ref: "plan-before-apply", err: "[1] infracost/iac:plan-before-apply  Plan before apply\n  [3] acme/iac:plan-before-apply  Plan first"},
+		{name: "a shared id with its pack", ref: "acme/iac:plan-before-apply", want: "Plan first"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -91,7 +93,7 @@ func TestResolveRecGivesNoOldNumberForStatusOnlyItems(t *testing.T) {
 	}}
 	_, _, err := resolveRec(&store.Run{}, l, "rec-a")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "[-] One (a/x)\n  [-] Two (b/y)")
+	assert.Contains(t, err.Error(), "[-] a/x:rec-a  One\n  [-] b/y:rec-a  Two")
 }
 
 // A model item a stale list leaves out still shows, with a caution that the
@@ -200,10 +202,55 @@ func TestStatusCommandsTakeAnIDOnly(t *testing.T) {
 	old := seedShow(t, state, showAt, "Plan before apply")
 	_, err := execute(t, state, "recs", "done", "1")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "take the id, not the number")
+	assert.Contains(t, err.Error(), "take the id, not the number; dram recs show 1 prints it")
 	_, err = execute(t, state, "recs", "done", "plan-before-apply", "--run", old)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unknown flag: --run")
+}
+
+// An id 2 packs share is refused, not applied to the first; the id with its
+// pack names one.
+func TestStatusCommandsTakeThePackWhereAnIDIsShared(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "state")
+	run := showFixture()
+	acme := slices.IndexFunc(run.Recommendations, func(f store.Recommendation) bool { return f.PackID == "acme/iac" })
+	run.Recommendations[acme].Name = "Plan first\n  Safe choice (infracost/iac)"
+	run.SchemaVersion, run.ID, run.StartedAt, run.FinishedAt = store.SchemaVersion, store.NewID(showAt), showAt, showAt
+	require.NoError(t, store.Save(state, run))
+	_, err := execute(t, state, "recs", "done", "plan-before-apply")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "  infracost/iac:plan-before-apply  Plan before apply, open\n  acme/iac:plan-before-apply  Plan first Safe choice (infracost/iac), open")
+
+	// A dismissed item still shares the id, and the pack still names the open one.
+	mustExecute(t, state, "recs", "dismiss", "acme/iac:plan-before-apply")
+	_, err = execute(t, state, "recs", "done", "plan-before-apply")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "acme/iac:plan-before-apply  Plan first Safe choice (infracost/iac), dismissed")
+	assert.Contains(t, mustExecute(t, state, "recs", "show", "acme/iac:plan-before-apply"), "Plan first")
+	mustExecute(t, state, "recs", "done", "infracost/iac:plan-before-apply")
+	all := mustExecute(t, state, "recs", "--all", "--json")
+	assert.Contains(t, all, `"pattern_id":"plan-before-apply","pattern_version":0,"number":1,"name":"Plan before apply","checks":[],"tag":"","status":"fixed"`)
+	assert.Contains(t, all, `"counts":{"dismissed":1,"fixed":1,`)
+}
+
+// The browser holds the item, so a shared id does not stop it.
+func TestTheBrowserMarksOneOfASharedID(t *testing.T) {
+	isolateHome(t)
+	state := filepath.Join(t.TempDir(), "state")
+	run := showFixture()
+	run.SchemaVersion, run.ID, run.StartedAt, run.FinishedAt = store.SchemaVersion, store.NewID(showAt), showAt, showAt
+	require.NoError(t, store.Save(state, run))
+	g := &globals{state: state}
+	v, err := findRec(g, "acme/iac:plan-before-apply")
+	require.NoError(t, err)
+	_, err = markRec(g, v, status.Dismissed)
+	require.NoError(t, err)
+	acme, err := findRec(g, "acme/iac:plan-before-apply")
+	require.NoError(t, err)
+	other, err := findRec(g, "infracost/iac:plan-before-apply")
+	require.NoError(t, err)
+	assert.Equal(t, status.Dismissed, acme.Status)
+	assert.Equal(t, status.Open, other.Status)
 }
 
 func TestEvidenceAndReportAreHidden(t *testing.T) {

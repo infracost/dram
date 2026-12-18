@@ -208,6 +208,8 @@ the moment. The cases come from the saved run and quote your prompts, so
 `--json` leaves them out, as the list does. An item that only the status file
 still has shows no sessions. `--run ID` reads that saved run with today's
 statuses; the status commands act on the latest run only and take an id.
+Where 2 packs share an id, they refuse it and list each item as
+`pack:id`, such as `acme/iac:plan-before-apply`, which they and `show` take.
 `evidence` and `report` are hidden names for `show` and the run's report,
 kept for one release.
 

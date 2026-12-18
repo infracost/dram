@@ -113,7 +113,7 @@ func (v *View) recDetails(i propose.Rec, cases []store.Occurrence, now time.Time
 	if i.Evidence != nil || i.Signal != nil || len(cases) == 0 {
 		v.b.WriteString("\n")
 		v.hang("    ", v.paint("evidence", ui.Muted))
-		v.hang("    ", evidence(i.Recommendation))
+		v.hang("    ", oneLine(evidence(i.Recommendation)))
 	}
 	v.sessions(i, cases)
 	v.advice(i.Text[store.SlotAdvice])
@@ -132,7 +132,7 @@ const changeLines = 4
 func (v *View) recCard(i propose.Rec, lines int, now time.Time) {
 	tag := ""
 	if i.Tag != "" {
-		tag = " " + i.Tag + " "
+		tag = " " + oneLine(i.Tag) + " "
 	}
 	title := ansi.Wrap(Text(i.Name), max(10, v.width-6-ansi.StringWidth(tag)), "")
 	for n, line := range strings.Split(title, "\n") {

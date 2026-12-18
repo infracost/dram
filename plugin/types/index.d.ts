@@ -60,6 +60,7 @@ export type RecText = {
 
 /** One recommendation from `dram recommendations --all --json`, with its status. */
 export type Rec = {
+  pack_id: string
   /** The pattern that produced it, and the item within it when a model proposed several. */
   pattern_id: string
   item_id?: string

@@ -49,7 +49,10 @@ func (v *View) advice(body string) {
 	}
 	v.b.WriteString("\n")
 	v.hang("    ", v.paint("for that moment", ui.Muted))
-	for _, part := range strings.Split(body, "\n\n") {
+	for n, part := range strings.Split(body, "\n\n") {
+		if n > 0 {
+			v.b.WriteString("\n")
+		}
 		v.hang("    ", strings.Join(strings.Fields(part), " "))
 	}
 }
