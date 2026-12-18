@@ -169,8 +169,7 @@ bin/dram --help
 ```
 
 Use the Go version in go.mod. Build output is ignored under dist/.
-The terminal UI comes from `github.com/infracost/cliux`, a private module:
-set `GOPRIVATE=github.com/infracost/*`. See
+The terminal UI comes from `github.com/infracost/cliux`. See
 [docs/terminal-design.md](docs/terminal-design.md).
 Maintainers release with the steps in [docs/releasing.md](docs/releasing.md).
 

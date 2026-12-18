@@ -93,7 +93,6 @@ jobs:
     environment: prod
     permissions:
       contents: read
-      id-token: write
     strategy:
       matrix:
         # Keep targets in step with scripts/build_downloads.py and promote-latest.
@@ -114,14 +113,8 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.sum
 
-      - name: Set up access to private Go modules
-        uses: infracost/lib/.github/actions/setup-netrc@e390149b7df46efb51f1972d6e0993e5ba495ca7 # main
-        with:
-          identity: shared-deps
-
       - name: Build
         env:
-          GOPRIVATE: github.com/infracost/*
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
           # macOS notifications need cgo; every other target is pure Go.
