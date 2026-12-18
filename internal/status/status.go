@@ -36,10 +36,12 @@ var Order = []string{InProgress, Open, Snoozed, Fixed, Dismissed}
 // Entry is what the person did with one recommendation. It keeps the record,
 // so a dismissed or fixed one can still be shown once refreshes drop it.
 type Entry struct {
-	Status string               `json:"status"`
-	At     time.Time            `json:"at"`
-	Note   string               `json:"note,omitempty"`
-	Item   store.Recommendation `json:"item"`
+	Status string    `json:"status"`
+	At     time.Time `json:"at"`
+	Note   string    `json:"note,omitempty"`
+	// Confirmed is set only when a refresh closed the fix, never by a person.
+	Confirmed bool                 `json:"confirmed,omitempty"`
+	Item      store.Recommendation `json:"item"`
 }
 
 // UnmarshalJSON reads an entry written before the record was renamed, where

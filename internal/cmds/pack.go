@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	analytics "github.com/infracost/analytics-go"
 	"github.com/infracost/dram/internal/config"
 	"github.com/infracost/dram/internal/fsutil"
 	"github.com/infracost/dram/internal/pack"
@@ -473,10 +474,11 @@ func packTrustCommand(g *globals) *cobra.Command {
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			entry, err := trustEntry(g.state, args[0], all)
-			if err != nil {
-				return err
+			if err == nil {
+				err = saveTrust(g.state, entry)
 			}
-			if err := saveTrust(g.state, entry); err != nil {
+			g.packChanged(analytics.DramPackChangedAction_Trust, "", 1, err)
+			if err != nil {
 				return err
 			}
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "\nTrusted %s\n", entry)

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
+	analytics "github.com/infracost/analytics-go"
 	"github.com/infracost/dram/internal/agent"
 	"github.com/infracost/dram/internal/collected"
 	"github.com/infracost/dram/internal/config"
@@ -28,22 +29,31 @@ func setupCommand(g *globals) *cobra.Command {
 			"With --yes, take the defaults without asking: every agent with recent sessions and automatic reviews on. It adds no plugin. On macOS, turning on automatic reviews also starts the first one.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			yes, _ := cmd.Flags().GetBool("yes")
-			if yes {
-				result, err := setupDefaults(cmd.Context(), g)
-				if err != nil {
-					return err
-				}
-				return emitResult(cmd, result, render.Setup)
+			a := &setupAttempt{step: analytics.DramSetupFailedStep_Detect}
+			err := setupWith(cmd, g, a)
+			if err != nil && !a.completed {
+				a.interrupted = cmd.Context().Err() != nil
+				g.track(telemetry.Of(analytics.TrackDramSetupFailed, setupFailed(err, a)))
 			}
-			if asJSON(cmd) || !atTerminal() {
-				return fmt.Errorf("setup asks questions; run it in a terminal, or pass --yes to take the defaults")
-			}
-			return runSetup(cmd, g)
+			return err
 		},
 	}
 	c.Flags().Bool("yes", false, "Take the defaults without asking")
 	return c
+}
+
+func setupWith(cmd *cobra.Command, g *globals, a *setupAttempt) error {
+	if yes, _ := cmd.Flags().GetBool("yes"); yes {
+		result, err := setupDefaults(cmd.Context(), g, a)
+		if err != nil {
+			return err
+		}
+		return emitResult(cmd, result, render.Setup)
+	}
+	if asJSON(cmd) || !atTerminal() {
+		return setupFailure(analytics.DramSetupFailedReason_NotInteractive, errors.New("setup asks questions; run it in a terminal, or pass --yes to take the defaults"))
+	}
+	return runSetup(cmd, g, a)
 }
 
 // atTerminal reports whether a person can see setup's screen, which draws on
@@ -51,49 +61,55 @@ func setupCommand(g *globals) *cobra.Command {
 var atTerminal = ui.HasTerminal
 
 // setupDefaults is setup with every question answered by its default.
-func setupDefaults(ctx context.Context, g *globals) (*collected.SetupResult, error) {
+func setupDefaults(ctx context.Context, g *globals, a *setupAttempt) (*collected.SetupResult, error) {
 	w := g.stateDir()
 	s, err := config.LoadSettings(w.Path)
 	// The defaults would read all history, which the earlier settings may
 	// have limited, so the choices have to be made again by hand.
 	if stopped := (*config.LegacyError)(nil); errors.As(err, &stopped) {
-		return nil, errors.New("settings from an earlier version need choosing again; run " + config.CommandName + " setup (without --yes)")
+		return nil, setupFailure(analytics.DramSetupFailedReason_LegacySettings, errors.New("settings from an earlier version need choosing again; run "+config.CommandName+" setup (without --yes)"))
 	}
 	if err != nil {
-		return nil, err
+		return nil, setupFailure(analytics.DramSetupFailedReason_SettingsError, err)
 	}
 	_, savedErr := os.Stat(filepath.Join(w.Path, config.SettingsFile))
 	agents := agent.Detect(ctx, setupBinaries(s, savedErr == nil))
+	a.detected(agents)
 	plan := planSetup(agents, savedAndFoundLocations(s), savedSelection(s, savedErr == nil), savedOffered(s))
 	if len(plan.Selected()) == 0 {
 		if len(plan.Blocked()) > 0 {
-			return nil, errors.New("recent agent history was found, but no agent CLI that can review it; run " + config.CommandName + " doctor")
+			return nil, setupFailure(analytics.DramSetupFailedReason_AgentsBlocked, errors.New("recent agent history was found, but no agent CLI that can review it; run "+config.CommandName+" doctor"))
 		}
-		return nil, errors.New("no recent AI agent activity found")
+		return nil, setupFailure(analytics.DramSetupFailedReason_NoHistory, errors.New("no recent AI agent activity found"))
 	}
+	a.step = analytics.DramSetupFailedStep_Apply
 	result, err := saveSetup(w, plan)
 	if err != nil {
-		return nil, err
+		return nil, setupFailure(analytics.DramSetupFailedReason_SettingsError, err)
 	}
 	// Taking the defaults replaces whatever an earlier setup was stopped on.
 	if warning := clearStopped(w.Path); warning != "" {
 		_, _ = fmt.Fprint(os.Stderr, warning)
 	}
 	if result.Telemetry, err = telemetrySetting(w.Path); err != nil {
-		return nil, err
+		return nil, setupFailure(analytics.DramSetupFailedReason_SettingsError, err)
 	}
+	was := scheduleFileExists(w.Path)
 	installed, err := scheduleOn(ctx, w.Path, s.Schedule.Every)
+	g.scheduleChanged(was, analytics.DramScheduleChangedVia_Setup)
+	// Setup is complete once its settings are saved: a schedule that could
+	// not be turned on is not also a failure.
 	if errors.Is(err, schedule.ErrNoSystemd) {
-		g.track(setupCompleted(agents, false))
+		a.done(g, agents, false)
 		result.ScheduleSkipped = err.Error()
 		return result, nil
 	}
 	if err != nil {
-		g.track(setupCompleted(agents, false))
+		a.done(g, agents, false)
 		return nil, fmt.Errorf("settings saved, but the background run could not be turned on: %w", err)
 	}
 	result.Schedule = installed
-	g.track(setupCompleted(agents, true))
+	a.done(g, agents, true)
 	return result, nil
 }
 
@@ -140,8 +156,8 @@ func telemetrySetting(state string) (string, error) {
 
 // setupCompleted describes a finished setup: which agents can review and
 // whether the background run is on.
-func setupCompleted(agents []agent.Presence, scheduled bool) telemetry.SetupCompleted {
-	e := telemetry.SetupCompleted{ScheduleOn: scheduled}
+func setupCompleted(agents []agent.Presence, scheduled bool) analytics.DramSetupCompletedProperties {
+	e := analytics.DramSetupCompletedProperties{ScheduleOn: scheduled}
 	for _, a := range agents {
 		switch a.Agent {
 		case config.Claude:
@@ -181,6 +197,7 @@ func saveSetup(w *pipeline.StateDir, plan setupPlan) (*collected.SetupResult, er
 	if err := config.UpdateSettings(w.Path, change); err != nil {
 		return nil, err
 	}
+	markFirstSetup(w.Path)
 	return &collected.SetupResult{Configured: true, StateDir: w.Path, Name: s.Name, NextStep: config.CommandName + " run"}, nil
 }
 

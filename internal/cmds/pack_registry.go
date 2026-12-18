@@ -6,8 +6,10 @@ import (
 	"sort"
 	"strings"
 
+	analytics "github.com/infracost/analytics-go"
 	"github.com/infracost/dram/internal/pack"
 	"github.com/infracost/dram/internal/registry"
+	"github.com/infracost/dram/internal/telemetry"
 	"github.com/infracost/dram/internal/text"
 	"github.com/infracost/dram/internal/ui"
 	"github.com/infracost/dram/packs"
@@ -59,6 +61,7 @@ func registryAddCommand(g *globals) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ref, _ := cmd.Flags().GetString("ref")
 			r, err := registry.AddRegistry(cmd.Context(), g.state, args[0], ref)
+			g.packChanged(analytics.DramPackChangedAction_RegistryAdd, "", 1, err)
 			if err != nil {
 				return err
 			}
@@ -129,6 +132,7 @@ func registryRemoveCommand(g *globals) *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			gone, err := registry.RemoveRegistry(g.state, args[0])
+			g.packChanged(analytics.DramPackChangedAction_RegistryRemove, "", 1, err)
 			if err != nil {
 				return err
 			}
@@ -197,6 +201,9 @@ func packInstallCommand(g *globals) *cobra.Command {
 			out := cmd.OutOrStdout()
 			if len(args) == 0 {
 				got, err := registry.InstallProject(cmd.Context(), g.state, ".")
+				if len(got) > 0 || err != nil {
+					g.packChanged(analytics.DramPackChangedAction_Install, analytics.DramPackChangedPack_Pinned, max(len(got), 1), err)
+				}
 				if err != nil {
 					return err
 				}
@@ -212,10 +219,12 @@ func packInstallCommand(g *globals) *cobra.Command {
 			}
 			if trust, _ := cmd.Flags().GetBool("trust"); trust {
 				if err := trustOffered(g.state, args[0]); err != nil {
+					g.packChanged(analytics.DramPackChangedAction_Install, analytics.DramPackChangedPack_Installed, 1, err)
 					return err
 				}
 			}
 			i, err := registry.InstallPack(cmd.Context(), g.state, args[0], ref)
+			g.packChanged(analytics.DramPackChangedAction_Install, analytics.DramPackChangedPack_Installed, 1, err)
 			if err != nil {
 				return err
 			}
@@ -244,10 +253,12 @@ func packUninstallCommand(g *globals) *cobra.Command {
 		Short: "Remove an installed pack",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := registry.UninstallPack(g.state, args[0]); err != nil {
+			err := registry.UninstallPack(g.state, args[0])
+			g.packChanged(analytics.DramPackChangedAction_Uninstall, analytics.DramPackChangedPack_Installed, 1, err)
+			if err != nil {
 				return err
 			}
-			_, err := fmt.Fprintf(cmd.OutOrStdout(), "\nRemoved %s\n", args[0])
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "\nRemoved %s\n", args[0])
 			return err
 		},
 	}
@@ -287,6 +298,7 @@ func packUpdateCommand(g *globals) *cobra.Command {
 			// What did move is printed even when something else failed, so a
 			// share that is not mounted does not hide the rest.
 			moved, failed := registry.Update(cmd.Context(), g.state)
+			g.track(telemetry.Of(analytics.TrackDramPackChanged, analytics.DramPackChangedProperties{Action: analytics.DramPackChangedAction_Update, Pack: telemetry.Ptr(analytics.DramPackChangedPack_Installed), Count: len(moved), Failed: errorCount(failed)}))
 			if moved == nil {
 				moved = []registry.Change{}
 			}
@@ -464,4 +476,24 @@ func builtIn(installed []installedView) ([]installedView, error) {
 		}
 	}
 	return views, nil
+}
+
+// packChanged records tried packs or registries as changed, or as failed when
+// err is set.
+func (g *globals) packChanged(action analytics.DramPackChangedAction, kind analytics.DramPackChangedPack, tried int, err error) {
+	e := analytics.DramPackChangedProperties{Action: action, Pack: telemetry.Opt(kind), Count: tried}
+	if err != nil {
+		e.Count, e.Failed = 0, tried
+	}
+	g.track(telemetry.Of(analytics.TrackDramPackChanged, e))
+}
+
+func errorCount(err error) int {
+	if err == nil {
+		return 0
+	}
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		return len(joined.Unwrap())
+	}
+	return 1
 }

@@ -28,8 +28,14 @@ function nudgeBand(t: Kit, headline: string, percent: number, advice: string, ac
   ])
 }
 
+/**
+ * What the hint band tells its caller: its recommendation drawn, shown with Show, or hidden with Hide.
+ * Show and Snooze clear the band too, which is not hiding it.
+ */
+export type HintCalls = { drawn: (rec: Rec) => void; show: (rec: Rec) => void; hidden: (rec: Rec) => void }
+
 /** One line naming the recommendation a prompt looks related to: it describes the prompt, never the person. */
-function hintBand(t: Kit, $: EngineInterface, settings: Settings, rec: Rec, show: (rec: Rec) => void): RenderElement {
+function hintBand(t: Kit, $: EngineInterface, settings: Settings, rec: Rec, calls: HintCalls): RenderElement {
   const { Box, Text, Button } = t
   const hide = () => writeHint($, null)
   return (
@@ -43,9 +49,9 @@ function hintBand(t: Kit, $: EngineInterface, settings: Settings, rec: Rec, show
         <Text dimColor>Infracost</Text>
       </Box>
       <Box flexDirection="row" gap="sm">
-        <Button key="show" hotkey="1" variant="primary" label="1 Show" onPress={() => (show(rec), hide())} />
-        <Button key="snooze" hotkey="2" label="2 Snooze" onPress={() => background($, 'snoozing', async () => (await snoozeRec($, settings, rec)) && (await hide()))} />
-        <Button key="hide" role="dismiss" label="Hide" onPress={hide} />
+        <Button key="show" hotkey="1" variant="primary" label="1 Show" onPress={() => (calls.show(rec), hide())} />
+        <Button key="snooze" hotkey="2" label="2 Snooze" onPress={() => background($, 'snoozing', async () => (await snoozeRec($, settings, rec, true)) && (await hide()))} />
+        <Button key="hide" role="dismiss" label="Hide" onPress={() => (calls.hidden(rec), hide())} />
       </Box>
     </Box>
   )
@@ -53,15 +59,15 @@ function hintBand(t: Kit, $: EngineInterface, settings: Settings, rec: Rec, show
 
 /**
  * The band above the prompt, or null for none: a prompt held by an enforced budget, else the budget past
- * its warning, else a recommendation the latest prompt looks related to; `drawn` is told when that one is.
+ * its warning, else a recommendation the latest prompt looks related to; `hint` is told what becomes of that one.
  */
-export async function aboveBand($: EngineInterface, t: Kit, settings: Settings, openSummary: () => void, showRec: (rec: Rec) => void, drawn: (rec: Rec) => void): Promise<RenderElement | null> {
+export async function aboveBand($: EngineInterface, t: Kit, settings: Settings, openSummary: () => void, hint: HintCalls): Promise<RenderElement | null> {
   const { Box, Text, Button, Link } = t
-  const hint = await readHint($)
+  const hinted = await readHint($)
   const hintedBand = () => {
-    if (!hint || settings.hintLevel !== 'suggest') return null
-    drawn(hint)
-    return hintBand(t, $, settings, hint, showRec)
+    if (!hinted || settings.hintLevel !== 'suggest') return null
+    hint.drawn(hinted)
+    return hintBand(t, $, settings, hinted, hint)
   }
   const latest = await readSnapshot($)
   if (!latest) return hintedBand()

@@ -86,6 +86,7 @@ linters:
           allow:
             - $gostd
             - golang.org/x/oauth2
+            - github.com/infracost/analytics-go
             - github.com/infracost/dram/internal/fsutil
             - github.com/infracost/dram/internal/testutil
           deny:

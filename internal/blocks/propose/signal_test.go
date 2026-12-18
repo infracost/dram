@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/infracost/dram/internal/status"
 	"github.com/infracost/dram/internal/store"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -149,6 +150,63 @@ func TestConfirmLeavesAFixWhoseSignalCountsRunsOfWhatItChanges(t *testing.T) {
 		confirm(s, d, started.Add(30*24*time.Hour), shipped())
 		if s["a"].Status != tc.status || tc.status == status.InProgress && s["a"].Note != "by hand" {
 			t.Errorf("existing %q, signal %q: %+v", tc.existing, tc.value, s["a"])
+		}
+	}
+}
+
+func TestMeasureCountsEachAppliedFixAndJudgesNothing(t *testing.T) {
+	at := time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC)
+	prs := Signal{Type: signalShell, Value: "gh pr view"}
+	entry := func(id, st string, at time.Time) status.Entry {
+		return status.Entry{Status: st, At: at, Item: store.Recommendation{PackID: shipped().PackID, PatternID: shipped().PatternID, ItemID: id, AccountKey: account.Key, Signal: &prs, Rate: &Rate{Occurrences: 4, Sessions: 4}}}
+	}
+	theirs, other, none := entry("theirs", status.Fixed, at), entry("other", status.Fixed, at), entry("none", status.Fixed, at)
+	theirs.Item.PackID, theirs.Item.PatternID = "acme/tuned", "acme/tuned"
+	other.Item.AccountKey = "codex-1"
+	none.Item.Signal = &Signal{Type: SignalNone}
+	all := status.Statuses{
+		"fixed": entry("fixed", status.Fixed, at), "in-progress": entry("in-progress", status.InProgress, at),
+		"open": entry("open", status.Open, at), "dismissed": entry("dismissed", status.Dismissed, at),
+		"old":            entry("old", status.Fixed, now.Add(-MeasureFor-time.Hour)),
+		"just-confirmed": entry("just-confirmed", status.Fixed, now),
+		"theirs":         theirs, "other": other, "none": none,
+	}
+	s := maps.Clone(all)
+	// Two sessions since: too few for confirm, but still counted.
+	got := Measure(s, pollingHistory([]int{21, 22}, map[int]bool{22: true}), now, shipped())
+	keys := []string{}
+	for _, m := range got {
+		keys = append(keys, m.Key)
+		if m.Occurrences != 1 || m.Sessions != 2 || m.Config.FallsByPercent != shipped().FallsByPercent {
+			t.Errorf("%s: %+v", m.Key, m)
+		}
+	}
+	if fmt.Sprint(keys) != "[fixed in-progress]" {
+		t.Fatalf("measured %v", keys)
+	}
+	if !maps.EqualFunc(s, all, func(a, b status.Entry) bool { return a.Status == b.Status && a.Note == b.Note && a.At.Equal(b.At) }) {
+		t.Fatal("measuring changed the statuses")
+	}
+}
+
+// A person can type any note, so a note alone never says a refresh confirmed
+// a fix.
+func TestOnlyARefreshConfirmsAFix(t *testing.T) {
+	typed := NoteConfirmed + " I checked it myself"
+	for name, c := range map[string]struct {
+		entry status.Entry
+		want  bool
+	}{
+		"a fix in progress with a typed note":   {status.Entry{Status: status.InProgress, Note: typed}, false},
+		"a dismissal with a typed reason":       {status.Entry{Status: status.Dismissed, Note: typed}, false},
+		"marked fixed by hand":                  {status.Entry{Status: status.Fixed}, false},
+		"closed by a refresh":                   {status.Entry{Status: status.Fixed, Confirmed: true}, true},
+		"closed by a refresh before the field":  {status.Entry{Status: status.Fixed, Note: NoteConfirmed + " seen 0 times"}, true},
+		"reopened after a refresh confirmed it": {status.Entry{Status: status.InProgress, Confirmed: true}, false},
+	} {
+		if got := Confirmed(c.entry); got != c.want {
+			t.Errorf("%s: Confirmed = %v, want %v", name, got, c.want)
 		}
 	}
 }

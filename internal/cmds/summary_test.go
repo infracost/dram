@@ -56,7 +56,8 @@ func TestSummaryFlags(t *testing.T) {
 		{"recs needs json", []string{"recs", "--summary"}, "--summary needs --json"},
 		{"report needs json", []string{"report", "--summary"}, "--summary needs --json"},
 		{"no list flags", []string{"recs", "--summary", "--json", "--full"}, "--summary does not take --full"},
-		{"opened needs summary", []string{"recs", "--opened=agent"}, "--opened needs --summary"},
+		{"opened on the list is command, agent or hint", []string{"recs", "--opened=me"}, "--opened must be command, agent or hint"},
+		{"a hint opens the list, not the summary", []string{"recs", "--summary", "--json", "--opened=hint"}, "--opened must be command or agent"},
 		{"opened is command or agent", []string{"recs", "--summary", "--json", "--opened=me"}, "--opened must be command or agent"},
 		{"no saved run", []string{"recs", "--summary", "--json"}, "no saved report"},
 	}

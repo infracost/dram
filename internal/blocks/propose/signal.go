@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"iter"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -42,6 +43,16 @@ const (
 	signalCommandOnly          = "command-only"
 	signalRedo                 = "redo"
 )
+
+// SignalTypes are the signal types a proposal may name, and none.
+func SignalTypes() []string {
+	out := make([]string, 0, 1+len(signalTypes))
+	out = append(out, SignalNone)
+	for _, t := range signalTypes {
+		out = append(out, t.name)
+	}
+	return out
+}
 
 // valueKind is what a signal type takes as its value.
 type valueKind int
@@ -329,6 +340,18 @@ func jobRuns(d *history.Digest, s Signal) iter.Seq2[*history.Job, *history.JobRu
 	}
 }
 
+// What confirm's note starts with when it closes or reopens a fix.
+const (
+	NoteConfirmed = "confirmed:"
+	NoteNotFixed  = "not fixed yet:"
+)
+
+// Confirmed reports whether a refresh, not a person, closed e as fixed. An
+// entry saved before Entry.Confirmed existed is read by its note.
+func Confirmed(e status.Entry) bool {
+	return e.Status == status.Fixed && (e.Confirmed || strings.HasPrefix(e.Note, NoteConfirmed))
+}
+
 // confirm checks each fix in progress against a newer digest of its
 // account. Once the pattern's after_sessions sessions have run since it
 // started, a fix whose signal rate has fallen by the pattern's percentage is
@@ -339,27 +362,22 @@ func confirm(s status.Statuses, d *history.Digest, now time.Time, cfg Config) bo
 	changed := false
 	for id, e := range s {
 		i := e.Item
-		if e.Status != status.InProgress || !cfg.owns(i) || i.AccountKey != d.Account.Key || i.Signal == nil || i.Signal.Type == SignalNone || i.Rate == nil || i.Rate.Sessions == 0 || countsRunsOf(*i.Signal, i.Existing) {
+		if e.Status != status.InProgress || !judgeable(i, d, cfg) {
 			continue
 		}
-		sessions := sessionsFor(d, *i.Signal, e.At)
+		after, sessions := countSince(d, i, e.At, cfg)
 		if sessions < cfg.AfterSessions {
 			continue
-		}
-		after := 0
-		for _, o := range occurrencesOf(d, *i.Signal, cfg.Thresholds) {
-			if o.At.After(e.At) || i.Signal.Type == signalCommandOnly && history.DayEndsAfter(o.At, e.At) {
-				after++
-			}
 		}
 		// The rates after/sessions and occurrences/sessions-before, compared
 		// without dividing.
 		since, before := after*i.Rate.Sessions, i.Rate.Occurrences*sessions
 		switch {
 		case since*100 <= before*(100-cfg.FallsByPercent):
-			e.Status, e.Note = status.Fixed, fmt.Sprintf("confirmed: seen %s in %s since the fix, down from %s in %s before", text.Plural(after, "time"), text.Plural(sessions, "session"), text.Grouped(i.Rate.Occurrences), text.Grouped(i.Rate.Sessions))
+			e.Confirmed = true
+			e.Status, e.Note = status.Fixed, fmt.Sprintf(NoteConfirmed+" seen %s in %s since the fix, down from %s in %s before", text.Plural(after, "time"), text.Plural(sessions, "session"), text.Grouped(i.Rate.Occurrences), text.Grouped(i.Rate.Sessions))
 		case since >= before:
-			e.Status, e.Note = status.Open, fmt.Sprintf("not fixed yet: seen %s in %s since the fix, against %s in %s before", text.Plural(after, "time"), text.Plural(sessions, "session"), text.Grouped(i.Rate.Occurrences), text.Grouped(i.Rate.Sessions))
+			e.Status, e.Note = status.Open, fmt.Sprintf(NoteNotFixed+" seen %s in %s since the fix, against %s in %s before", text.Plural(after, "time"), text.Plural(sessions, "session"), text.Grouped(i.Rate.Occurrences), text.Grouped(i.Rate.Sessions))
 		default:
 			continue
 		}
@@ -368,4 +386,48 @@ func confirm(s status.Statuses, d *history.Digest, now time.Time, cfg Config) bo
 		changed = true
 	}
 	return changed
+}
+
+// judgeable reports whether cfg's signal can judge a fix of i from d.
+func judgeable(i store.Recommendation, d *history.Digest, cfg Config) bool {
+	return cfg.owns(i) && i.AccountKey == d.Account.Key && i.Signal != nil && i.Signal.Type != SignalNone &&
+		i.Rate != nil && i.Rate.Sessions > 0 && !countsRunsOf(*i.Signal, i.Existing)
+}
+
+func countSince(d *history.Digest, i store.Recommendation, at time.Time, cfg Config) (after, sessions int) {
+	for _, o := range occurrencesOf(d, *i.Signal, cfg.Thresholds) {
+		if o.At.After(at) || i.Signal.Type == signalCommandOnly && history.DayEndsAfter(o.At, at) {
+			after++
+		}
+	}
+	return after, sessionsFor(d, *i.Signal, at)
+}
+
+// MeasureFor is how long after a fix a refresh keeps counting its signal.
+const MeasureFor = 90 * 24 * time.Hour
+
+// Measurement is the count of an applied fix's signal since its last status
+// change, beside the counts the recommendation was made from.
+type Measurement struct {
+	Key                   string
+	Entry                 status.Entry
+	Occurrences, Sessions int
+	Config                Config
+}
+
+// Measure counts the signal of each fix in progress or fixed that cfg can
+// judge, until MeasureFor after its last status change. It changes nothing.
+// In key order.
+func Measure(s status.Statuses, d *history.Digest, now time.Time, cfg Config) []Measurement {
+	out := []Measurement{}
+	for _, key := range slices.Sorted(maps.Keys(s)) {
+		e := s[key]
+		// A status changed now, by this refresh's confirm, has nothing since.
+		if e.Status != status.InProgress && e.Status != status.Fixed || !e.At.Before(now) || now.Sub(e.At) > MeasureFor || !judgeable(e.Item, d, cfg) {
+			continue
+		}
+		after, sessions := countSince(d, e.Item, e.At, cfg)
+		out = append(out, Measurement{Key: key, Entry: e, Occurrences: after, Sessions: sessions, Config: cfg})
+	}
+	return out
 }
