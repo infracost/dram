@@ -231,6 +231,26 @@ func TestStatusCommandsTakeThePackWhereAnIDIsShared(t *testing.T) {
 	assert.Contains(t, all, `"counts":{"dismissed":1,"fixed":1,`)
 }
 
+// The browser holds the item, so a shared id does not stop it.
+func TestTheBrowserMarksOneOfASharedID(t *testing.T) {
+	isolateHome(t)
+	state := filepath.Join(t.TempDir(), "state")
+	run := showFixture()
+	run.SchemaVersion, run.ID, run.StartedAt, run.FinishedAt = store.SchemaVersion, store.NewID(showAt), showAt, showAt
+	require.NoError(t, store.Save(state, run))
+	g := &globals{state: state}
+	v, err := findRec(g, "acme/iac:plan-before-apply")
+	require.NoError(t, err)
+	_, err = markRec(g, v, status.Dismissed)
+	require.NoError(t, err)
+	acme, err := findRec(g, "acme/iac:plan-before-apply")
+	require.NoError(t, err)
+	other, err := findRec(g, "infracost/iac:plan-before-apply")
+	require.NoError(t, err)
+	assert.Equal(t, status.Dismissed, acme.Status)
+	assert.Equal(t, status.Open, other.Status)
+}
+
 func TestEvidenceAndReportAreHidden(t *testing.T) {
 	help := mustExecute(t, t.TempDir(), "--help")
 	assert.NotContains(t, help, "evidence")

@@ -53,7 +53,7 @@ func markRec(g *globals, v propose.Rec, want string) (propose.Rec, error) {
 	if run == nil || !slices.ContainsFunc(run.Opportunities(), func(r store.Recommendation) bool { return status.Key(r) == status.Key(v.Recommendation) }) {
 		return v, fmt.Errorf("%s is no longer in your history's recommendations, so it couldn't be restored", v.Ref())
 	}
-	return setRec(g, qualified(v), want, nil,recVia{view: analytics.DramRecommendationActionedView_Browser})
+	return setRec(g, qualified(v), want, nil, recVia{view: analytics.DramRecommendationActionedView_Browser})
 }
 
 // sendTargets are the sessions v's fix can be sent to: the item's own
