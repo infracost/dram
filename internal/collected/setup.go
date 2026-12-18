@@ -12,10 +12,13 @@ type Setup struct {
 }
 
 // Config is what one account or project sets up that a mechanism can be.
+// Managed names the managed policy source a Claude account's deny rules and
+// hooks include.
 type Config struct {
-	CI    []CIHit  `json:"ci,omitzero"`
-	Deny  []string `json:"deny,omitzero"`
-	Hooks []Hook   `json:"hooks,omitzero"`
+	CI      []CIHit  `json:"ci,omitzero"`
+	Deny    []string `json:"deny,omitzero"`
+	Hooks   []Hook   `json:"hooks,omitzero"`
+	Managed string   `json:"managed,omitempty"`
 }
 
 // Hook is one configured hook. Command is clipped and redacted.

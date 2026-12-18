@@ -84,12 +84,15 @@ func TestSnapshotKeepsDenyRulesHooksAndCIHitsOnly(t *testing.T) {
 	}
 
 	at := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
-	got := ReadSetup([]string{account}, []string{project, bare, home}).Snapshot([]string{"infracost"}, at)
+	s := ReadSetup([]string{account}, []string{project, bare, home})
+	s.Managed[account] = managedFiles
+	got := s.Snapshot([]string{"infracost"}, at)
 	want := &collected.Setup{
 		ReadAt: at,
 		Accounts: map[string]collected.Config{account: {
-			Deny:  []string{"Bash(terraform apply -auto-approve:*)"},
-			Hooks: []collected.Hook{{Command: "tf-guard.sh", Event: "PreToolUse", Matcher: "Bash"}},
+			Deny:    []string{"Bash(terraform apply -auto-approve:*)"},
+			Hooks:   []collected.Hook{{Command: "tf-guard.sh", Event: "PreToolUse", Matcher: "Bash"}},
+			Managed: managedFiles,
 		}},
 		Projects: map[string]collected.Config{
 			project: {
@@ -101,24 +104,5 @@ func TestSnapshotKeepsDenyRulesHooksAndCIHitsOnly(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v\nwant %+v", got, want)
-	}
-}
-
-func TestReadManagedReadsThePolicyFileAndItsDropIns(t *testing.T) {
-	dir := t.TempDir()
-	write(t, filepath.Join(dir, "managed-settings.json"), `{"permissions":{"deny":["Bash(terraform apply -auto-approve:*)"]}}`)
-	write(t, filepath.Join(dir, "managed-settings.d", "10-guard.json"), `{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"tf-guard.sh"}]}]}}`)
-	write(t, filepath.Join(dir, "managed-settings.d", ".hidden.json"), `{"permissions":{"deny":["Bash(rm:*)"]}}`)
-	write(t, filepath.Join(dir, "managed-settings.d", "notes.txt"), `{"permissions":{"deny":["Bash(ls:*)"]}}`)
-
-	inv := readManaged(dir)
-	if !reflect.DeepEqual(inv.Permissions.Deny, []string{"Bash(terraform apply -auto-approve:*)"}) {
-		t.Fatalf("deny %v", inv.Permissions.Deny)
-	}
-	if len(inv.Hooks) != 1 || inv.Hooks[0].Command != "tf-guard.sh" {
-		t.Fatalf("hooks %+v", inv.Hooks)
-	}
-	if got := readManaged(""); len(got.Permissions.Deny)+len(got.Hooks) != 0 {
-		t.Fatalf("no managed directory read something: %+v", got)
 	}
 }

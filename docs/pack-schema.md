@@ -131,11 +131,28 @@ reads it only when a loaded pattern names a mechanism this build runs.
 - A session's project is the git repository its working directory is in,
   else that directory. Its account is the agent config directory it was read
   from. Account settings apply only to sessions from that directory.
+- A Claude account's managed policy comes from the highest of these sources
+  that has a top-level key, as in Claude Code:
+  1. `server`: the server-managed settings cache, `remote-settings.json` in
+     the account's directory. dram reads only this local cache, and skips it
+     24 hours after it was last written, as Claude Code does.
+  2. `profile`: the macOS configuration profile
+     `/Library/Managed Preferences/<user>/com.anthropic.claudecode.plist`,
+     else the same file without `<user>`. `hklm`: the Windows
+     `HKLM\SOFTWARE\Policies\ClaudeCode` `Settings` value.
+  3. `files`: `managed-settings.json` and `managed-settings.d/*.json`.
+  4. `hkcu`: the Windows `HKCU\SOFTWARE\Policies\ClaudeCode` `Settings` value.
+
+  A source with only `env` keys still wins. If the winning source sets
+  `managedSourcesBehavior` to `"merge"` (Claude Code v2.1.242 or later),
+  every source's rules and hooks apply. If a present source cannot be read
+  or parsed before a winner is found, no managed policy applies. The
+  account's `managed` field in the snapshot names the source: `server`,
+  `profile`, `hklm`, `files`, `hkcu`, `merged` (the winning source asked
+  for merge) or `unreadable`. It is absent when no source has keys.
 - `permission_rule` reads Claude Code `permissions.deny` rules from account
-  and project settings, and from the machine's managed policy files
-  (`managed-settings.json` and `managed-settings.d/*.json`), which apply to
-  every Claude account. `hook_configured` reads hooks from the same files.
-  The plist, registry and server-managed policy sources are not read.
+  and project settings, and from the managed policy that applies to each
+  Claude account. `hook_configured` reads hooks from the same places.
   `matches` runs over a `Bash(...)` rule's command, with a trailing `:*` or
   ` *` removed, so `Bash(terraform apply:*)` is read as `terraform apply`.
   `Bash` and `Bash(*)` deny every command, so they always hold. Rules on

@@ -32,20 +32,25 @@ func ReadSetup(r *collected.Report, sets ...*pack.Set) {
 		}
 	}
 	setup := inventory.ReadSetup(roots, dirs)
-	withManaged(setup, claude, inventory.ReadManaged())
+	withManaged(setup, claude, inventory.ReadManaged().For)
 	r.Setup = setup.Snapshot(tools, time.Now())
 }
 
-// withManaged adds the machine's managed policy to every Claude account: it
-// applies on top of whatever the account's own settings say.
-func withManaged(s inventory.Setup, claude map[string]bool, managed inventory.Inventory) {
+// withManaged adds the managed policy that applies to each Claude account, on
+// top of whatever the account's own settings say, and records its source.
+// policy gives an account's policy and source by its config directory.
+func withManaged(s inventory.Setup, claude map[string]bool, policy func(root string) (inventory.Inventory, string)) {
 	for root, inv := range s.Accounts {
 		if !claude[root] {
 			continue
 		}
+		managed, from := policy(root)
 		inv.Permissions.Deny = slices.Concat(inv.Permissions.Deny, managed.Permissions.Deny)
 		inv.Hooks = slices.Concat(inv.Hooks, managed.Hooks)
 		s.Accounts[root] = inv
+		if from != "" {
+			s.Managed[root] = from
+		}
 	}
 }
 

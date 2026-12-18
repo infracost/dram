@@ -238,13 +238,17 @@ type hookGroup struct {
 	} `json:"hooks"`
 }
 
-// readClaudeSettings reads one settings file. Each setting is read on its
-// own, so one the person wrote in an unexpected shape loses only itself.
+// readClaudeSettings reads one settings file.
 func (inv *Inventory) readClaudeSettings(r reader, path string) {
 	var raw map[string]json.RawMessage
-	if !r.json(path, &raw) {
-		return
+	if r.json(path, &raw) {
+		inv.addClaudeSettings(raw)
 	}
+}
+
+// addClaudeSettings adds one parsed settings document. Each setting is read on
+// its own, so one the person wrote in an unexpected shape loses only itself.
+func (inv *Inventory) addClaudeSettings(raw map[string]json.RawMessage) {
 	field := func(key string, out any) bool { return raw[key] != nil && json.Unmarshal(raw[key], out) == nil }
 	for _, k := range compactionSettings {
 		if v, ok := raw[k]; ok {
