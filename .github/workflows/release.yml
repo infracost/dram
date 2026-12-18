@@ -93,6 +93,8 @@ jobs:
     environment: prod
     permissions:
       contents: read
+      # For the OIDC token that assumes AWS_ASSET_PUBLICATION_ROLE.
+      id-token: write
     strategy:
       matrix:
         # Keep targets in step with scripts/build_downloads.py and promote-latest.
@@ -110,8 +112,8 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
+          cache: false
           go-version-file: go.mod
-          cache-dependency-path: go.sum
 
       - name: Build
         env:
