@@ -6,8 +6,6 @@ not depend on or change an installed `infracost`.
 
 ![dram recommendations lists 4 changes and shows each one in full](docs/recording/recommendations.gif)
 
-<sub>Sample data.</sub>
-
 ## Install
 
 Choose 1 of these options, then run `dram setup`.
