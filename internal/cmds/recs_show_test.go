@@ -200,10 +200,22 @@ func TestStatusCommandsTakeAnIDOnly(t *testing.T) {
 	old := seedShow(t, state, showAt, "Plan before apply")
 	_, err := execute(t, state, "recs", "done", "1")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "take the id, not the number")
+	assert.Contains(t, err.Error(), "take the id, not the number; dram recs show 1 prints it")
 	_, err = execute(t, state, "recs", "done", "plan-before-apply", "--run", old)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unknown flag: --run")
+}
+
+// An id 2 packs share is refused, not applied to the first.
+func TestStatusCommandsRefuseASharedID(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "state")
+	run := showFixture()
+	run.SchemaVersion, run.ID, run.StartedAt, run.FinishedAt = store.SchemaVersion, store.NewID(showAt), showAt, showAt
+	require.NoError(t, store.Save(state, run))
+	_, err := execute(t, state, "recs", "done", "plan-before-apply")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "Plan before apply (infracost/iac)\n  Plan first (acme/iac)")
+	assert.Contains(t, mustExecute(t, state, "recs", "--all"), "Plan first")
 }
 
 func TestEvidenceAndReportAreHidden(t *testing.T) {

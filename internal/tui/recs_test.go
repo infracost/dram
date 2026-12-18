@@ -121,6 +121,15 @@ func TestTheDetailNamesTheIDAndHowToSeeTheSessions(t *testing.T) {
 	}
 }
 
+func TestTheDetailShowsTheAdvice(t *testing.T) {
+	m := browser(t, 1)
+	m.items[0].Text[store.SlotAdvice] = "Stop and ask for the plan."
+	got := m.detail(m.items[0])
+	if !strings.Contains(got, "for that moment") || !strings.Contains(got, "Stop and ask for the plan.") {
+		t.Fatalf("no advice:\n%s", got)
+	}
+}
+
 // The browser names a local pack in the item's detail, as the list does.
 func TestTheDetailNamesALocalPack(t *testing.T) {
 	m := browser(t, 1)

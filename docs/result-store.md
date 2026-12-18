@@ -184,7 +184,7 @@ what ran.
 
 The full `report --json` and every saved run now hold the person's prompt
 text in `asked`, redacted and clipped: up to 20 prompts per check across the
-30 runs kept. `report --json --summary` and `recommendations --json` leave
+30 runs kept. `recommendations --json --summary` and `recommendations --json` leave
 `occurrences` out, so no `asked` text goes to the plugin, and a saved
 status keeps an item's counts without its cases. The `dram-evidence-viewed` event carries no
 text, only whether the reference resolved.
@@ -225,7 +225,8 @@ yet.
 
 ## The plugin summary
 
-`report --json --summary` emits the subset the Claude Code plugin reads:
+`recommendations --json --summary` emits the subset the Claude Code plugin
+reads (the hidden `report --json --summary` prints the same until `report` goes):
 `schema_version`, `finished_at`, `window`, `sessions`, `packs`, and `findings`,
 which is always an empty array. The plugin lists recommendations from
 `recs --json`, and it saves the summary to disk, so the summary carries no

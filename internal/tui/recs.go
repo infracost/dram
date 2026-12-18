@@ -492,27 +492,29 @@ func (m *recs) footer() string {
 }
 
 // detail is the item under the cursor: its name, what it saves, then its
-// problem, change and fix prompt as Markdown.
+// problem, change and advice as Markdown. The fix prompt, built from the
+// problem and change, shows only on the confirm screen. The sessions stay in
+// recs show, which its last line names.
 func (m *recs) detail(one propose.Rec) string {
 	var b strings.Builder
-	b.WriteString(ui.BoldBrand(one.Name) + "\n")
+	b.WriteString(ui.BoldBrand(visible(one.Name)) + "\n")
 	if line := summary(one, time.Now()); line != "" {
 		b.WriteString(ui.Muted(line) + "\n")
 	}
 	if note := one.PackNote(); note != "" {
-		b.WriteString(ui.Caution(note) + "\n")
+		b.WriteString(ui.Caution(visible(note)) + "\n")
 	}
 	width := max(20, m.width-2)
 	for _, part := range []struct{ label, body string }{
 		{"problem", one.Text[store.SlotReport]},
 		{"change", one.Text[store.SlotNextStep]},
-		{"prompt", one.Text[store.SlotFixPrompt]},
+		{"for that moment", one.Text[store.SlotAdvice]},
 	} {
 		if strings.TrimSpace(part.body) == "" {
 			continue
 		}
 		b.WriteString("\n" + ui.Muted(part.label) + "\n")
-		b.WriteString(Markdown(part.body, width) + "\n")
+		b.WriteString(Markdown(visible(part.body), width) + "\n")
 	}
 	b.WriteString("\n" + ui.Muted(visible(one.Ref())+" · "+config.CommandName+" recs show "+visible(one.Ref())+" has the sessions") + "\n")
 	return b.String()

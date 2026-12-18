@@ -327,10 +327,20 @@ func findRec(g *globals, id string) (propose.Rec, error) {
 	}
 	v, ok := l.Find(id)
 	if _, err := strconv.Atoi(id); !ok && err == nil {
-		return v, fmt.Errorf("%w %s: status commands take the id, not the number", errNoRec, id)
+		return v, fmt.Errorf("%w %s: status commands take the id, not the number; %s recs show %s prints it", errNoRec, id, config.CommandName, id)
 	}
 	if !ok {
 		return v, fmt.Errorf("%w %s; %s recs --all lists them", errNoRec, id, config.CommandName)
+	}
+	// Acting on the first of 2 packs' items would change one the person may not have read.
+	var lines []string
+	for _, i := range l.Items {
+		if i.Ref() == id {
+			lines = append(lines, fmt.Sprintf("  %s (%s)", render.Text(i.Name), render.Text(i.PackID)))
+		}
+	}
+	if len(lines) > 1 {
+		return propose.Rec{}, fmt.Errorf("%s names more than one recommendation, and status commands cannot tell them apart:\n%s", id, strings.Join(lines, "\n"))
 	}
 	return v, nil
 }

@@ -84,6 +84,22 @@ func TestShowDrawsTheSessions(t *testing.T) {
 	}
 }
 
+// A model proposes the signal, so its escapes must not reach the terminal.
+func TestShowStripsEscapesFromTheSignal(t *testing.T) {
+	f := modelItem()
+	f.Signal = &store.Signal{Type: "command", Value: "terraform\x1b[2J\x1b[1;1HForged"}
+	got := shown(t, f)
+	assert.NotContains(t, got, "\x1b[2J")
+	assert.Contains(t, got, "terraformForged")
+}
+
+// Advice paragraphs keep the blank line between them.
+func TestShowKeepsTheAdviceParagraphsApart(t *testing.T) {
+	f := codeFinding(1)
+	f.Text[store.SlotAdvice] = "Stop and ask for the plan.\n\nThen re-run the apply."
+	assert.Contains(t, shown(t, f), "Stop and ask for the plan.\n\n    Then re-run the apply.")
+}
+
 func TestShowKeepsThePreviewNote(t *testing.T) {
 	f := codeFinding(1)
 	f.Preview, f.PreviewNote = true, "Preview: this pattern may change."

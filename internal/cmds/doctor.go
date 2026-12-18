@@ -262,7 +262,7 @@ func latestResult(r *store.Run) doctorResult {
 	carried := render.Carried(r)
 	packs, matched := render.PacksNamed(r)
 	switch {
-	case matched:
+	case matched && len(opps) > carried:
 		parts = append(parts, text.Plural(len(opps)-carried, "recommendation"))
 		for _, p := range packs[:min(len(packs), namedPacks)] {
 			parts = append(parts, render.PackLine(p))
@@ -274,11 +274,11 @@ func latestResult(r *store.Run) doctorResult {
 			parts = append(parts, text.Plural(carried, "recommendation")+" from packs that did not load")
 		}
 	case carried > 0:
-		parts = append(parts, text.Plural(carried, "recommendation")+" from packs that did not load", text.Plural(len(packs), "pack")+" ran")
+		parts = append(parts, text.Plural(carried, "recommendation")+" from packs that did not load", text.Plural(len(r.Packs), "pack")+" ran")
 	default:
 		parts = append(parts, text.Plural(len(opps), "recommendation"))
-		if len(packs) > 0 {
-			parts = append(parts, text.Plural(len(packs), "pack")+" ran, none matched")
+		if len(r.Packs) > 0 {
+			parts = append(parts, text.Plural(len(r.Packs), "pack")+" ran, none matched")
 		}
 	}
 	// Truncated, not just capped: a pack name carries its repo, which for a
