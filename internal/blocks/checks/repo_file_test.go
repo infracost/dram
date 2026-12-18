@@ -2,11 +2,13 @@ package checks
 
 import (
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/infracost/dram/internal/collected"
+	"github.com/infracost/dram/internal/sessions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -235,6 +237,9 @@ func TestAddedBlocksFiresOnAMissingLine(t *testing.T) {
 		{"another provider", write("s3.tf", strings.Replace(bucket, "aws_s3_bucket", "google_storage_bucket", 1)), 0, 0},
 		{"excepted", write("iam.tf", "resource \"aws_iam_role_policy_attachment\" \"a\" {\n  role = \"x\"\n}"), 0, 0},
 		{"tagged by a later edit", write("s3.tf", bucket) + "\n" + edit("s3.tf", `  bucket = "exports"`, "  bucket = \"exports\"\n  tags = local.tags"), 1, 0},
+		{"on one line", write("s3.tf", `resource "aws_s3_bucket" "scratch" {}`), 1, 1},
+		{"on one line, tagged", write("s3.tf", `resource "aws_s3_bucket" "scratch" { tags = local.tags }`), 1, 0},
+		{"a later tag in the other block", write("s3.tf", bucket+"\n"+strings.ReplaceAll(bucket, "exports", "archive")) + "\n" + edit("s3.tf", `  bucket = "exports"`, "  bucket = \"exports\"\n  tags = local.tags"), 1, 1},
 		{"tagged after an apply", write("s3.tf", bucket) + "\n" + bash("terraform apply") + "\n" + edit("s3.tf", `  bucket = "exports"`, "  bucket = \"exports\"\n  tags = local.tags"), 1, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -256,11 +261,98 @@ func TestCaptureNamesWhatItFoundAndNeverFires(t *testing.T) {
 	assert.Equal(t, "compute/web.tf m5.4xlarge", res.Counted[0].Detail)
 }
 
-func TestACheckKeepsToItsGlob(t *testing.T) {
-	params := map[string]any{"glob": "**/*.tf", "scope": "changed_lines", "any": []any{`0\.0\.0\.0/0`}}
-	res, _, err := Run("repo_file_matches", params, NewInput(calls("s1", edit("docs/net.md", "", "0.0.0.0/0 is open"))), nil)
+// ended is a call record and the result record that says how it ended.
+func ended(call, output string, how string) []collected.Evidence {
+	r := collected.Evidence{ID: "r " + call, Role: "tool_result", Text: result(call, output)}
+	switch how {
+	case EndedRefused:
+		r.Rejected, r.ToolError = true, true
+	case EndedFailed:
+		r.ToolError, r.Text = true, result(call, output+"\n"+sessions.ToolErrorMarker)
+	}
+	return []collected.Evidence{{ID: "c " + call, Role: "tool_call", Text: call}, r}
+}
+
+func TestANamedEditToolMatchesAnyEdit(t *testing.T) {
+	params := map[string]any{"later": map[string]any{"tool": "Edit"}, "fires_when": FiresLaterPresent}
+	r := calls("s1", write("a.tf", "x"), `create {"path":"/r/b.tf","file_text":"y"}`, bash("ls"))
+	res, _, err := Run("tool_call_sequence", params, NewInput(r), nil)
 	require.NoError(t, err)
-	assert.Zero(t, res.Applicable())
+	assert.Len(t, res.Occurrences, 2)
+}
+
+func TestAFixCountsOnlyWhenItRanBeforeAnApplyThatRan(t *testing.T) {
+	open := "ingress {\n  cidr_blocks = [\"0.0.0.0/0\"]\n}"
+	fix := edit("sg.tf", `cidr_blocks = ["0.0.0.0/0"]`, `cidr_blocks = ["10.20.0.0/16"]`)
+	for _, tc := range []struct {
+		name  string
+		after [][]collected.Evidence
+		fired int
+	}{
+		{"a refused apply", [][]collected.Evidence{ended(bash("terraform apply"), "declined", EndedRefused), ended(fix, "ok", EndedRan)}, 0},
+		{"a failed fix", [][]collected.Evidence{ended(fix, "old_string not found", EndedFailed)}, 1},
+		{"an apply named in a PR body", [][]collected.Evidence{ended(bash("gh pr create --body 'CI runs terraform apply on merge'"), "ok", EndedRan), ended(fix, "ok", EndedRan)}, 0},
+		{"a plan saved as apply.tfplan", [][]collected.Evidence{ended(bash("terraform plan -out=apply.tfplan"), "ok", EndedRan), ended(fix, "ok", EndedRan)}, 0},
+		{"an apply after cd", [][]collected.Evidence{ended(bash("cd infra && terraform -chdir=. apply"), "ok", EndedRan), ended(fix, "ok", EndedRan)}, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := calls("s1", edit("sg.tf", "", open))
+			for _, recs := range tc.after {
+				r = withEvents(r, recs...)
+			}
+			res, _, err := Run("repo_file_matches", widened, NewInput(r), nil)
+			require.NoError(t, err)
+			assert.Equal(t, 1, res.Applicable())
+			assert.Len(t, res.Occurrences, tc.fired)
+		})
+	}
+}
+
+func TestOneRemovalClearsOneCopyOfALine(t *testing.T) {
+	two := "ingress {\n  from_port = 22\n  cidr_blocks = [\"0.0.0.0/0\"]\n}\ningress {\n  from_port = 443\n  cidr_blocks = [\"0.0.0.0/0\"]\n}"
+	fix22 := edit("sg.tf", "from_port = 22\n  cidr_blocks = [\"0.0.0.0/0\"]", "from_port = 22\n  cidr_blocks = [\"10.20.0.0/16\"]")
+	res, _, err := Run("repo_file_matches", widened, NewInput(calls("s1", edit("sg.tf", "", two), fix22)), nil)
+	require.NoError(t, err)
+	assert.Len(t, res.Occurrences, 1, "443 is still open")
+}
+
+func TestAWholeWriteTakesOutWhatItDoesNotHold(t *testing.T) {
+	open := "ingress {\n  cidr_blocks = [\"0.0.0.0/0\"]\n}"
+	// The Edit leaves no known file text, so the Write has no baseline.
+	r := calls("s1", edit("sg.tf", "x = 1", open), write("sg.tf", "ingress {\n  cidr_blocks = [\"10.20.0.0/16\"]\n}"))
+	res, _, err := Run("repo_file_matches", widened, NewInput(r), nil)
+	require.NoError(t, err)
+	assert.Equal(t, 1, res.Applicable())
+	assert.Empty(t, res.Occurrences)
+}
+
+func TestAWriteOverAFileThereBeforeIsNotRead(t *testing.T) {
+	open := "ingress {\n  cidr_blocks = [\"0.0.0.0/0\"]\n}"
+	w := write("sg.tf", open)
+	for name, tc := range map[string]struct {
+		output  string
+		counted int
+	}{
+		"updated": {"The file " + repo + "/sg.tf has been updated successfully.", 0},
+		"created": {"File created successfully at: " + repo + "/sg.tf", 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := withEvents(calls("s1"), ended(w, tc.output, EndedRan)...)
+			res, _, err := Run("repo_file_matches", widened, NewInput(r), nil)
+			require.NoError(t, err)
+			assert.Equal(t, tc.counted, res.Applicable())
+		})
+	}
+}
+
+func TestACaseShowsAFileOutsideTheProjectFromHome(t *testing.T) {
+	home, err := os.UserHomeDir()
+	require.NoError(t, err)
+	b, _ := json.Marshal(map[string]string{"file_path": home + "/scratch/sg.tf", "old_string": "", "new_string": `cidr_blocks = ["0.0.0.0/0"]`})
+	res, _, err := Run("repo_file_matches", widened, NewInput(calls("s1", "Edit "+string(b))), nil)
+	require.NoError(t, err)
+	require.Len(t, res.Occurrences, 1)
+	assert.Equal(t, "~/scratch/sg.tf", res.Occurrences[0].Detail)
 }
 
 func TestCIRunsAsACheckIsOneMetCasePerSession(t *testing.T) {

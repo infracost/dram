@@ -109,6 +109,7 @@ func TestSnapshotKeepsDenyRulesHooksAndCIHitsOnly(t *testing.T) {
 
 func TestReadFilesKeepsOnlyTheQueriesThatMatched(t *testing.T) {
 	dir := t.TempDir()
+	write(t, filepath.Join(dir, ".git", "HEAD"), "ref: refs/heads/main\n")
 	write(t, filepath.Join(dir, "stack", "provider.tf"), "provider \"aws\" {\n  default_tags {\n    tags = local.tags\n  }\n}\n")
 	write(t, filepath.Join(dir, "stack", "old.tf"), "# instance_type = \"m5.large\"\n")
 	write(t, filepath.Join(dir, ".terraform", "modules", "vpc", "main.tf"), "resource \"aws_vpc\" \"x\" {}\n")
@@ -130,6 +131,7 @@ func TestReadFilesKeepsOnlyTheQueriesThatMatched(t *testing.T) {
 
 func TestReadFilesFollowsSymlinksInsideTheProject(t *testing.T) {
 	dir, outside := t.TempDir(), t.TempDir()
+	write(t, filepath.Join(dir, ".git", "HEAD"), "ref: refs/heads/main\n")
 	write(t, filepath.Join(dir, "_common", "provider.txt"), "provider \"aws\" {\n  default_tags {\n  }\n}\n")
 	write(t, filepath.Join(outside, "secret.txt"), "default_tags {\n")
 	if err := os.MkdirAll(filepath.Join(dir, "env", "prod"), 0o700); err != nil {
@@ -146,5 +148,21 @@ func TestReadFilesFollowsSymlinksInsideTheProject(t *testing.T) {
 	want := []collected.FileHit{{Glob: "**/*.tf", Contains: `default_tags\s*\{`}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v\nwant %+v", got, want)
+	}
+
+	link := filepath.Join(t.TempDir(), "harbour")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Fatal(err)
+	}
+	if got := ReadFiles(link, []collected.FileHit{{Glob: "**/*.tf"}}); len(got) != 1 {
+		t.Fatalf("a symlinked project directory read %+v", got)
+	}
+}
+
+func TestReadFilesReadsOnlyAGitRepository(t *testing.T) {
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "a", "main.tf"), "resource \"aws_vpc\" \"x\" {}\n")
+	if got := ReadFiles(dir, []collected.FileHit{{Glob: "**/*.tf"}}); got != nil {
+		t.Fatalf("a directory outside git read %+v", got)
 	}
 }

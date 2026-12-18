@@ -225,6 +225,8 @@ func TestTheKeptCasesAreTheNewest(t *testing.T) {
 
 // A scanner in CI does not turn a session's miss into one miss and one met
 // case: ci_runs counts only sessions no other check counted.
+// A session that edits a file the gate admits but widens nothing is not a met
+// case because CI runs a scanner.
 func TestCIRunsDoesNotDiluteAMiss(t *testing.T) {
 	const repo = "/home/dana/code/harbour"
 	at := time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)
@@ -232,11 +234,16 @@ func TestCIRunsDoesNotDiluteAMiss(t *testing.T) {
 		Activity: &collected.Activity{Sessions: []collected.Session{{
 			Meta:        collected.SessionMeta{SessionID: "s1", Source: "claude", Cwd: repo},
 			WorkRecords: []collected.WorkRecord{{ID: "w", EvidenceIDs: []string{"p", "c1", "c2"}}},
+		}, {
+			Meta:        collected.SessionMeta{SessionID: "s2", Source: "claude", Cwd: repo},
+			WorkRecords: []collected.WorkRecord{{ID: "w2", EvidenceIDs: []string{"p2", "c3"}}},
 		}}},
 		Evidence: []collected.Evidence{
 			{ID: "p", Role: "user", Prompt: true, Text: "open it", Timestamp: at},
 			{ID: "c1", Role: "tool_call", Text: `Bash {"command":"git status"}`, Timestamp: at.Add(time.Second)},
 			{ID: "c2", Role: "tool_call", Text: `Edit {"file_path":"` + repo + `/sg.tf","old_string":"","new_string":"cidr_blocks = [\"0.0.0.0/0\"]"}`, Timestamp: at.Add(2 * time.Second)},
+			{ID: "p2", Role: "user", Prompt: true, Text: "bump it", Timestamp: at.Add(time.Hour)},
+			{ID: "c3", Role: "tool_call", Text: `Edit {"file_path":"` + repo + `/package.json","old_string":"1.0.0","new_string":"1.0.1"}`, Timestamp: at.Add(time.Hour + time.Second)},
 		},
 		Setup: &collected.Setup{Projects: map[string]collected.Config{repo: {CI: []collected.CIHit{{Tool: "tfsec", Where: collected.CIGitHubActions}}}}},
 	})

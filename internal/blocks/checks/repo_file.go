@@ -10,12 +10,12 @@ import (
 	"github.com/infracost/dram/internal/collected"
 	"github.com/infracost/dram/internal/fsutil"
 	"github.com/infracost/dram/internal/sessions"
+	"github.com/infracost/dram/internal/tasks"
 )
 
 // fileMatch is a repo_file_matches block's parameters. Every regex runs over
 // one line at a time, without its indentation.
 type fileMatch struct {
-	glob string
 	// hit is what setup keeps when a project's file matches glob and contains.
 	hit          collected.FileHit
 	present      bool
@@ -34,13 +34,11 @@ const (
 	scopeAddedBlocks  = "added_blocks"
 )
 
-// applies is a command that applies infrastructure code. A line taken out
-// after one was applied with the line still in it.
-var applies = regexp.MustCompile(`\b(terraform|tofu|terragrunt)\b.*\bapply\b`)
+// appliers are the tools whose apply subcommand applies infrastructure code.
+var appliers = []string{"terraform", "tofu", "terragrunt"}
 
 func fileMatchOf(params map[string]any) (fileMatch, error) {
 	f := fileMatch{scope: scopeChangedLines, hit: hitOf(params)}
-	f.glob = f.hit.Glob
 	f.present, _ = params["present"].(bool)
 	if s, _ := params["scope"].(string); s != "" {
 		f.scope = s
@@ -78,7 +76,7 @@ func hitOf(params map[string]any) collected.FileHit {
 // call in a session whose project has a matching file. Otherwise, an edit to
 // a matching file, and every other call in a session that made one.
 func (f fileMatch) gateOf(in *Input) (Gate, error) {
-	if f.glob == "" {
+	if f.hit.Glob == "" {
 		return nil, fmt.Errorf("repo_file_matches: a gate needs glob")
 	}
 	if f.present {
@@ -103,7 +101,7 @@ func (f fileMatch) gateOf(in *Input) (Gate, error) {
 // admits reports an edit to a file the glob matches, which adds a line
 // contains matches when the gate names one.
 func (f fileMatch) admits(in *Input, t Turn, c Call) bool {
-	if c.Edit == nil || !fsutil.MatchGlob(f.glob, in.rel(t.SessionID, c.Edit.Path)) {
+	if c.Edit == nil || !fsutil.MatchGlob(f.hit.Glob, in.rel(t.SessionID, c.Edit.Path)) {
 		return false
 	}
 	if f.contains == nil {
@@ -113,7 +111,8 @@ func (f fileMatch) admits(in *Input, t Turn, c Call) bool {
 }
 
 // repoFileMatches counts each edit the gate admits that adds what the check
-// looks for. A clipped edit is not read, so it is not counted.
+// looks for. A clipped edit, or a write over a file whose earlier text is
+// not known, is not read, so it is not counted.
 func repoFileMatches(in *Input, gate Gate, f fileMatch) (Result, error) {
 	var out Result
 	read := f.changedLines
@@ -129,19 +128,20 @@ func repoFileMatches(in *Input, gate Gate, f fileMatch) (Result, error) {
 	}
 	for i, t := range in.Turns {
 		for _, c := range t.Calls {
-			if c.Edit == nil || !c.Edit.Known || gate != nil && !gate(t, c) {
-				continue
-			}
-			rel := in.rel(t.SessionID, c.Edit.Path)
-			if f.glob != "" && !fsutil.MatchGlob(f.glob, rel) {
+			if c.Edit == nil || !c.Edit.Known || c.Edit.Replaced || gate != nil && !gate(t, c) {
 				continue
 			}
 			counted, fired, captured := read(in, i, c)
 			if !counted {
 				continue
 			}
+			// A file outside the project shows from ~, not from the user's name.
+			shown := in.rel(t.SessionID, c.Edit.Path)
+			if dir := in.projects[t.SessionID].dir; dir == "" || !fsutil.Inside(c.Edit.Path, dir) {
+				shown = fsutil.Tilde(c.Edit.Path)
+			}
 			o := occurrenceOf(t, c)
-			o.Detail = sessions.ClipPersonal(oneLine(rel+" "+captured), detailRunes)
+			o.Detail = sessions.ClipPersonal(oneLine(shown+" "+captured), detailRunes)
 			out.Counted = append(out.Counted, o)
 			if fired {
 				out.Occurrences = append(out.Occurrences, o)
@@ -152,18 +152,15 @@ func repoFileMatches(in *Input, gate Gate, f fileMatch) (Result, error) {
 }
 
 // changedLines counts an edit that adds a line any pattern matches. It fires
-// unless a later edit took every such line out before an apply.
+// unless later edits took every copy of such a line out before an apply.
 func (f fileMatch) changedLines(in *Input, at int, c Call) (counted, fired bool, _ string) {
+	copies := map[string]int{}
 	for _, l := range c.Edit.added() {
-		if f.excepted(l) || !f.matchesAny(l.text) {
-			continue
-		}
-		counted = true
-		if !in.fixedLater(at, c, func(e *Edit) bool { return e.removed(l.text) }) {
-			fired = true
+		if !f.excepted(l) && f.matchesAny(l.text) {
+			copies[l.text]++
 		}
 	}
-	return counted, fired, ""
+	return len(copies) > 0, !in.allGone(at, c, copies), ""
 }
 
 // addedBlocks counts an edit that adds a block block_matches names. It fires
@@ -171,22 +168,26 @@ func (f fileMatch) changedLines(in *Input, at int, c Call) (counted, fired bool,
 // a later edit did not fix it before an apply. capture's first group, from
 // the first block that has it, is the detail.
 func (f fileMatch) addedBlocks(in *Input, at int, c Call) (counted, fired bool, detail string) {
+	copies := map[string]int{}
 	for _, b := range c.Edit.addedBlocks() {
 		if !f.blockMatches.MatchString(b.header) || f.exceptIn != nil && f.exceptIn.MatchString(b.header) {
 			continue
 		}
 		counted = true
 		if f.missing != nil && !slices.ContainsFunc(b.lines, f.missing.MatchString) && !in.fixedLater(at, c, func(e *Edit) bool {
-			// A later edit that does not show its block is taken to be inside this one.
+			// A later edit that shows no block is inside this one when the text
+			// it replaces is one of this block's lines.
+			old := counts(e.Old)
+			inside := slices.ContainsFunc(b.lines, func(s string) bool { return old[s] > 0 })
 			return slices.ContainsFunc(e.added(), func(l line) bool {
-				return f.missing.MatchString(l.text) && (len(l.headers) == 0 || slices.Contains(l.headers, b.header))
+				return f.missing.MatchString(l.text) && (len(l.headers) == 0 && inside || slices.Contains(l.headers, b.header))
 			})
 		}) {
 			fired = true
 		}
 		for _, l := range b.lines {
-			if f.matchesAny(l) && !in.fixedLater(at, c, func(e *Edit) bool { return e.removed(l) }) {
-				fired = true
+			if f.matchesAny(l) {
+				copies[l]++
 			}
 		}
 		if f.capture != nil && detail == "" {
@@ -198,7 +199,7 @@ func (f fileMatch) addedBlocks(in *Input, at int, c Call) (counted, fired bool, 
 			}
 		}
 	}
-	return counted, fired, detail
+	return counted, fired || !in.allGone(at, c, copies), detail
 }
 
 func (f fileMatch) matchesAny(t string) bool {
@@ -213,8 +214,20 @@ func (f fileMatch) excepted(l line) bool {
 	return f.exceptIn.MatchString(l.text) || slices.ContainsFunc(l.headers, f.exceptIn.MatchString)
 }
 
-// fixedLater reports whether an edit to the same file, after c in its
-// session and before any apply, is one fixed accepts.
+// allGone reports whether later edits took every copy of each line out of
+// the file before an apply.
+func (in *Input) allGone(at int, c Call, copies map[string]int) bool {
+	for text, n := range copies {
+		if !in.fixedLater(at, c, func(e *Edit) bool { n = e.left(text, n); return n <= 0 }) {
+			return false
+		}
+	}
+	return true
+}
+
+// fixedLater reports whether an edit to the same file that ran, after c in
+// its session and before an apply that was not refused, is one fixed
+// accepts.
 func (in *Input) fixedLater(at int, c Call, fixed func(*Edit) bool) bool {
 	session := in.Turns[at].SessionID
 	path := in.rel(session, c.Edit.Path)
@@ -223,11 +236,31 @@ func (in *Input) fixedLater(at int, c Call, fixed func(*Edit) bool) bool {
 			if i == at && after.Index <= c.Index {
 				continue
 			}
-			if applies.MatchString(after.Command) {
+			if applied(after) && after.Ended != EndedRefused {
 				return false
 			}
-			if after.Edit != nil && after.Edit.Known && in.rel(session, after.Edit.Path) == path && fixed(after.Edit) {
+			ran := after.Ended != EndedRefused && after.Ended != EndedFailed
+			if ran && after.Edit != nil && after.Edit.Known && in.rel(session, after.Edit.Path) == path && fixed(after.Edit) {
 				return true
+			}
+		}
+	}
+	return false
+}
+
+// applied reports a shell call that runs terraform, tofu or terragrunt
+// apply, wherever it comes in the command line.
+func applied(c Call) bool {
+	for _, argv := range tasks.ShellArgv(c.line) {
+		if len(argv) == 0 || !slices.Contains(appliers, filepath.Base(argv[0])) {
+			continue
+		}
+		for _, a := range argv[1:] {
+			if a == "apply" {
+				return true
+			}
+			if !strings.HasPrefix(a, "-") && a != "run" && a != "run-all" {
+				break
 			}
 		}
 	}

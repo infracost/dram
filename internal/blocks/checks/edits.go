@@ -16,7 +16,10 @@ type Edit struct {
 	// Known is false when the payload was clipped, so only Path is.
 	Known bool
 	// Whole is true when the call wrote the whole file.
-	Whole    bool
+	Whole bool
+	// Replaced is a whole-file write over a file whose earlier text the
+	// session does not hold, so what it added is not known.
+	Replaced bool
 	Old, New string
 }
 
@@ -36,7 +39,14 @@ type block struct {
 var (
 	clippedPath = regexp.MustCompile(`"(?:file_path|path)"\s*:\s*("(?:[^"\\]|\\.)*")`)
 	clippedEdit = regexp.MustCompile(`"(?:old_string|new_string|old_str|new_str|content|file_text|edits)"\s*:`)
+	// editTools are the file-editing tools. A named one matches any of them,
+	// so a pack's Edit also means Write, MultiEdit and Copilot's create.
+	editTools = map[string]bool{"edit": true, "multiedit": true, "write": true, "create": true}
 )
+
+// overwrote is what Claude's Write result says when the file was there
+// before. Copilot's create fails on a file that is there.
+const overwrote = "has been updated"
 
 // editOf reads a call line as a file edit: Claude's Edit, MultiEdit and
 // Write, and Copilot's edit and create. Any other call is nil. A payload cut
@@ -117,13 +127,12 @@ func has(p map[string]json.RawMessage, keys ...string) bool {
 }
 
 // added is the lines in New that Old does not have, compared without their
-// indentation, each with the blocks around it. Blank lines and comments are
-// left out.
+// indentation and comments, each with the blocks around it. Blank lines and
+// comment lines are left out.
 func (e *Edit) added() []line {
 	left := counts(e.Old)
 	var out []line
-	walk(e.New, func(text string, headers []string) {
-		t := strings.TrimSpace(text)
+	walk(e.New, func(t string, headers []string) {
 		if t == "" {
 			return
 		}
@@ -136,19 +145,23 @@ func (e *Edit) added() []line {
 	return out
 }
 
-// removed reports whether the edit takes out a line, compared without its
-// indentation.
-func (e *Edit) removed(text string) bool {
-	return counts(e.Old)[text] > counts(e.New)[text]
+// left is how many of n copies of a line are still in the file after the
+// edit, compared without indentation. A whole-file write with no earlier
+// text shows every copy the file keeps.
+func (e *Edit) left(text string, n int) int {
+	if e.Whole && e.Old == "" {
+		return min(n, counts(e.New)[text])
+	}
+	return n - max(0, counts(e.Old)[text]-counts(e.New)[text])
 }
 
 // addedBlocks is the top-level blocks in New whose header line Old does not
-// have: a new resource, not an edit inside one already there.
+// have: a new resource, not an edit inside one already there. A block opened
+// and closed on one line is its own header, and its body is its one line.
 func (e *Edit) addedBlocks() []block {
 	old := counts(e.Old)
 	var out []block
-	walk(e.New, func(text string, headers []string) {
-		t := strings.TrimSpace(text)
+	walk(e.New, func(t string, headers []string) {
 		switch {
 		case t == "":
 		case len(headers) == 0 && braces(t) > 0:
@@ -156,6 +169,15 @@ func (e *Edit) addedBlocks() []block {
 				out = append(out, block{header: t})
 			} else {
 				out = append(out, block{})
+			}
+		case len(headers) == 0 && strings.HasSuffix(t, "}") && strings.Contains(t, "{"):
+			if old[t] == 0 {
+				_, body, _ := strings.Cut(strings.TrimSuffix(t, "}"), "{")
+				b := block{header: t}
+				if body = strings.TrimSpace(body); body != "" {
+					b.lines = []string{body}
+				}
+				out = append(out, b)
 			}
 		case len(headers) > 0 && len(out) > 0 && out[len(out)-1].header != "":
 			last := &out[len(out)-1]
@@ -174,16 +196,16 @@ func (e *Edit) addedBlocks() []block {
 func counts(text string) map[string]int {
 	out := map[string]int{}
 	for l := range strings.SplitSeq(text, "\n") {
-		if t := strings.TrimSpace(l); t != "" {
+		if t := fsutil.Code(strings.TrimSpace(l)); t != "" {
 			out[t]++
 		}
 	}
 	return out
 }
 
-// walk calls fn with each line of text that is not a comment, and the
-// headers of the blocks open around it. A line that opens a block is not
-// inside it.
+// walk calls fn with each line of text that is not a comment, without its
+// indentation and comments, and the headers of the blocks open around it. A
+// line that opens a block is not inside it.
 func walk(text string, fn func(text string, headers []string)) {
 	var open []string
 	var comments fsutil.Comments
@@ -192,7 +214,8 @@ func walk(text string, fn func(text string, headers []string)) {
 		if comments.Skip(t) {
 			continue
 		}
-		fn(l, open)
+		t = fsutil.Code(t)
+		fn(t, open)
 		depth := braces(t)
 		for ; depth > 0; depth-- {
 			open = append(open[:len(open):len(open)], t)
@@ -204,9 +227,10 @@ func walk(text string, fn func(text string, headers []string)) {
 }
 
 // braces is how many more blocks a line opens than it closes, outside
-// quoted strings and before a trailing comment.
+// quoted strings and comments.
 func braces(t string) int {
 	n, quoted := 0, false
+	t = fsutil.Code(t)
 	for i := 0; i < len(t); i++ {
 		switch c := t[i]; {
 		case c == '\\' && quoted:
@@ -214,8 +238,6 @@ func braces(t string) int {
 		case c == '"':
 			quoted = !quoted
 		case quoted:
-		case c == '#' || c == '/' && i+1 < len(t) && (t[i+1] == '/' || t[i+1] == '*'):
-			return n
 		case c == '{':
 			n++
 		case c == '}':

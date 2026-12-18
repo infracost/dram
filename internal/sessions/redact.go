@@ -6,8 +6,9 @@ var (
 	bearer = regexp.MustCompile(`(?i)(bearer\s+)[\w.\-]+`)
 	secret = regexp.MustCompile(`\b(?:sk-[\w-]{12,}|sk_(?:live|test)_\w{12,}|gh[pousr]_[\w]{15,}|github_pat_[\w_]{15,}|xox[abposr]-[\w-]{10,}|AIza[\w-]{35}|glpat-[\w-]{20,}|npm_\w{36})`)
 	// assigned is a value after a name that says it is a credential, as an
-	// env line or a pasted .env file writes it.
-	assigned = regexp.MustCompile(`(?i)\b(\w*(?:password|passwd|secret|token|api_?key)\w*\s*=\s*)["']?[^\s"'&]+["']?`)
+	// env line or a pasted .env file writes it. Inside JSON text the value
+	// stops at an escape such as \n, so the JSON around it stays whole.
+	assigned = regexp.MustCompile(`(?i)\b(\w*(?:password|passwd|secret|token|api_?key)\w*\s*=\s*)(?:\\?"(?:[^"\\]|\\[^"])*\\?"|\\?'(?:[^'\\]|\\[^'])*\\?'|\\?["']?(?:[^\s"'&\\]|\\[^nrt"'])+)`)
 	// privateKey is a PEM private key block, or its start when the text was
 	// cut before the end line.
 	privateKey = regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----(?s:.*?)(?:-----END [A-Z ]*PRIVATE KEY-----|\z)`)

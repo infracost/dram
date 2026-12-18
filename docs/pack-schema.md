@@ -83,7 +83,8 @@ directory is in: `**` is any number of directories and `{a,b}` is either one.
 
 - With `present: true`, every call in a session passes when a file in the
   project matches `glob`, and a line of it matches `contains` when given. The
-  project is read when the run runs, like the mechanisms below.
+  project is read when the run runs, like the mechanisms below. A directory
+  that is not in a git repository is not read, so nothing passes.
 - Otherwise (`changed: true`), an edit call passes when it edits a file that
   matches `glob` and adds a line that `contains` matches, when given. Any other
   call passes when its session made such an edit.
@@ -110,11 +111,16 @@ This build runs `tool_call_sequence`, `tool_call_matches`,
 `repo_file_matches` and `ci_runs` in `detection.code`. `permission_rule` and
 `hook_configured` run only as `continuous.mechanisms`; see Stages. A pattern
 whose `detection.code` names a block this build does not run produces no
-finding, because that check could have fired on cases the others passed.
+finding, because that check could have fired on cases the others passed. The
+run logs `pattern skipped` at debug level for it.
+
+A `tool` of `Edit`, `MultiEdit`, `Write` or `create` matches any file-editing
+call, the same way a named shell tool matches any agent's shell tool.
 
 `tool_call_sequence` with `fires_when: never` counts only a `later` call that
 has an `earlier` call behind it, and never fires. It is evidence that the
-right path was taken: dont-drift counts an apply after an `Edit` as a met case.
+right path was taken: dont-drift counts an apply after an edit as a met case.
+The edit can be to any file.
 
 `repo_file_matches` reads the file edits in the history: Claude's `Edit`,
 `MultiEdit` and `Write`, and Copilot's `edit` and `create`. Codex
@@ -123,35 +129,46 @@ not read. Each edit call is one case.
 
 - A history record keeps 18,000 characters, so a larger edit is clipped. A
   clipped edit keeps its path for a gate, and a check does not count it.
-- Every regex runs over one line at a time, without its indentation.
-  Whole-line `#` and `//` comments and `/* */` comment blocks never match. A
-  brace in a trailing comment does not open or close a block.
+- Every regex runs over one line at a time, without its indentation and
+  comments. Whole-line `#` and `//` comments and `/* */` comment blocks never
+  match, and neither does a trailing `#`, `//` or `/*` comment or a `/* */`
+  span inside a line. Text in double quotes is kept.
 - A `Write` is compared with what the session last wrote to the file, when
-  its earlier `Write` and edits make that known. Otherwise every line it
-  writes is new.
-- A check does not take `present`: it reads edits, not the project.
+  its earlier `Write` and edits make that known. A Claude `Write` over a file
+  that was already there, with no such text, is not counted: what it added
+  is not known. Otherwise every line it writes is new.
+- A check does not take `present`: it reads edits, not the project. It reads
+  every edit the gate passes; the gate's `glob` says which files.
 - `scope: changed_lines` (the default) needs `any`. It counts an edit that
-  adds a line `any` matches. It fires unless a later edit to the same file, in
+  adds a line `any` matches. It fires unless later edits to the same file, in
   the same session and before a `terraform`, `tofu` or `terragrunt` apply,
-  took every such line out again: a widening caught and removed is met.
+  took every copy of such a line out again: a widening caught and removed is
+  met. An apply the person refused does not stop the search, and an edit
+  that failed or was refused does not fix anything. A whole-file write takes
+  out every line it does not hold.
 - `scope: added_blocks` needs `block_matches`. It reads the top-level blocks
   the edit adds: a block whose header line was not in the text the edit
-  replaced. It counts an edit that adds a block `block_matches` names, and
+  replaced. A block opened and closed on one line counts, and its body is its
+  one line. It counts an edit that adds a block `block_matches` names, and
   fires when such a block has no line `missing` matches, or has a line `any`
   matches. A later edit before an apply clears it when it adds a `missing`
   line, or takes out the `any` line. A later edit that does not show its
-  block is taken to be inside the counted one.
+  block is taken to be inside the counted one when the text it replaces is
+  one of that block's lines.
 - `except_in` is a block header regex. A line inside such a block, at any
-  depth, is not counted, and neither is a block it names.
+  depth, is not counted, and neither is a block it names. Only the headers in
+  the edit's own text are seen: an edit that changes one line inside an
+  existing `egress` block shows no header, so `except_in` cannot clear it.
 - `capture` takes its first group from the first counted block and adds it to
   the case detail. On its own it never fires.
-- A check's own `glob` narrows the edits it reads further than the gate does.
 
 `ci_runs` in `detection.code` is supporting evidence. Each session with a call
 the gate passes is one case, met when the project's CI names a tool, and not
 counted otherwise. It never fires. The pattern counts its case only for a
 session no other check counted, so a scanner in CI does not add a met case
-beside a miss. `continuous` still comes from the mechanism.
+beside a miss. Every session the gate passes can become a met case, so a
+pattern with a `ci_runs` check needs a gate as narrow as what it judges.
+`continuous` still comes from the mechanism.
 
 `detection.model` as an optional sibling of `detection.code`, for a pattern
 whose findings are generated per person rather than named ahead of time. It
@@ -241,8 +258,12 @@ from setup, so `repo_file_matches` always reads it.
   holds when a file in the project matches `glob`, and a line of it matches
   `contains` when given, outside a comment as the checks read one. The walk
   skips `.git`, `.terraform`, `.terragrunt-cache`, `node_modules` and `vendor`,
-  stops after 50,000 entries, and reads 256 KiB of each file. A symlinked
-  file counts only when it resolves to a file inside the project. Only which
+  stops after 50,000 entries with a warning, and reads 256 KiB of each file.
+  Past the limit a file reads as no match. Only a project in a git repository
+  is read. A project directory that is a symlink is read through its target.
+  A symlinked file counts only when it resolves to a file inside the project.
+  The mechanism holds for the whole project, whatever stack or provider a
+  session edited. Only which
   `glob` and `contains` pair matched is kept, as `files`; no path and no
   content.
 - Codex rules and hooks are not read: `permission_rule` and

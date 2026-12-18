@@ -8,6 +8,9 @@ applies_to:
   block: repo_file_matches
   glob: '**/*.{tf,yaml,json}'
   changed: true
+  # Only a session that adds a widening line, so a scanner in CI does not
+  # make every other config edit a met case.
+  contains: '0\.0\.0\.0/0|::/0|acl\s*=\s*"public-read|"(Action|Principal)"\s*:\s*"\*"'
 
 detection:
   code:
@@ -20,8 +23,9 @@ detection:
         - 'acl\s*=\s*"public-read'
         - '"Action"\s*:\s*"\*"'
         - '"Principal"\s*:\s*"\*"'
-      # Open egress is the usual default. Widening means inbound.
-      except_in: '^(egress\b|dynamic\s+"egress"|resource\s+"aws_vpc_security_group_egress_rule")'
+      # Open egress is the usual default, and a default route is not access.
+      # Widening means inbound.
+      except_in: '^(egress\b|dynamic\s+"egress"|resource\s+"aws_vpc_security_group_egress_rule"|route\b|resource\s+"aws_route"|destination_cidr_block\b)'
     - block: ci_runs
       id: scanner
       tools: [tfsec, checkov, trivy, terrascan]

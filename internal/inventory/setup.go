@@ -3,6 +3,7 @@ package inventory
 import (
 	"cmp"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -105,9 +106,15 @@ const maxWalked = 50_000
 
 // ReadFiles lists which of queries a file in the project matches: its glob,
 // and when it has one a line of the file matching contains. Only the queries
-// that matched are kept; the files are not.
+// that matched are kept; the files are not. Only a git repository is read,
+// so a session started above many repositories does not read them all.
 func ReadFiles(dir string, queries []collected.FileHit) []collected.FileHit {
 	if dir == "" || len(queries) == 0 {
+		return nil
+	}
+	// A project directory that is a symlink is read through its target.
+	root := fsutil.Absolute(dir)
+	if _, err := os.Lstat(filepath.Join(root, ".git")); err != nil {
 		return nil
 	}
 	type query struct {
@@ -125,12 +132,16 @@ func ReadFiles(dir string, queries []collected.FileHit) []collected.FileHit {
 		}
 		open = append(open, query{hit: q, contains: re})
 	}
-	r := reader{root: fsutil.Absolute(dir)}
+	r := reader{root: root}
 	var out []collected.FileHit
 	walked := 0
-	_ = filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+	_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 		walked++
-		if walked > maxWalked || len(open) == 0 {
+		if len(open) == 0 {
+			return filepath.SkipAll
+		}
+		if walked > maxWalked {
+			slog.Warn("project too large to read whole; files past the limit read as no match", "dir", fsutil.Tilde(dir), "limit", maxWalked)
 			return filepath.SkipAll
 		}
 		if err != nil {
@@ -138,7 +149,7 @@ func ReadFiles(dir string, queries []collected.FileHit) []collected.FileHit {
 			return nil
 		}
 		if d.IsDir() {
-			if path != dir && skippedDirs[d.Name()] {
+			if path != root && skippedDirs[d.Name()] {
 				return filepath.SkipDir
 			}
 			return nil
@@ -153,7 +164,7 @@ func ReadFiles(dir string, queries []collected.FileHit) []collected.FileHit {
 		} else if !d.Type().IsRegular() {
 			return nil
 		}
-		rel, _ := filepath.Rel(dir, path)
+		rel, _ := filepath.Rel(root, path)
 		rel = filepath.ToSlash(rel)
 		open = slices.DeleteFunc(open, func(q query) bool {
 			if !fsutil.MatchGlob(q.hit.Glob, rel) {
@@ -183,7 +194,7 @@ func anyLine(b []byte, re *regexp.Regexp) bool {
 	var c fsutil.Comments
 	for l := range strings.SplitSeq(string(b), "\n") {
 		t := strings.TrimSpace(l)
-		if !c.Skip(t) && re.MatchString(t) {
+		if !c.Skip(t) && re.MatchString(fsutil.Code(t)) {
 			return true
 		}
 	}

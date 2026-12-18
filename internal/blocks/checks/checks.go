@@ -235,7 +235,11 @@ func NewInput(r *collected.Report) *Input {
 				for _, seg := range segments {
 					key := resultKey(seg.Call)
 					if q := waiting[key]; len(q) > 0 && seg.Call != sessions.UnknownToolCall {
-						in.Turns[open].Calls[q[0]].Ended = endedOf(e, segments, seg)
+						c := &in.Turns[open].Calls[q[0]]
+						c.Ended = endedOf(e, segments, seg)
+						if c.Edit != nil && c.Edit.Whole && c.Edit.Old == "" && strings.Contains(seg.Result, overwrote) {
+							c.Edit.Replaced = true
+						}
 						waiting[key] = q[1:]
 					}
 				}
@@ -309,12 +313,13 @@ func matcherOf(params map[string]any) (matcher, error) {
 func (m matcher) empty() bool { return m.tool == "" && m.command == nil }
 
 // matches reports whether a call is one this matcher names. A named shell
-// tool matches any agent's shell tool, which each calls something different.
+// tool matches any agent's shell tool, which each calls something different,
+// and a named edit tool matches any file-editing call.
 func (m matcher) matches(c Call) bool {
 	if m.empty() {
 		return false
 	}
-	if m.tool != "" && !sameTool(m.tool, c.Tool) {
+	if m.tool != "" && !sameTool(m.tool, c.Tool) && (!editTools[strings.ToLower(m.tool)] || c.Edit == nil) {
 		return false
 	}
 	if m.command != nil && (c.Command == "" || !m.command.MatchString(c.Command)) {

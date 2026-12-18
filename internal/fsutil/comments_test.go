@@ -21,3 +21,18 @@ func TestCommentsSkipsWholeLineAndBlockComments(t *testing.T) {
 	}
 	assert.Equal(t, []string{`bucket = "a"`, `tags = local.tags`}, code)
 }
+
+func TestCodeDropsCommentsOutsideQuotes(t *testing.T) {
+	for in, want := range map[string]string{
+		`cidr_blocks = ["10.0.0.0/8"] # not 0.0.0.0/0`: `cidr_blocks = ["10.0.0.0/8"]`,
+		`acl = "private" // was public-read`:           `acl = "private"`,
+		`/* old */ resource "aws_vpc" "x" {`:           `resource "aws_vpc" "x" {`,
+		`url = "https://example.com/#a"`:               `url = "https://example.com/#a"`,
+		`name = "a\"#b"`:                               `name = "a\"#b"`,
+		`x = 1 /* open`:                                `x = 1`,
+	} {
+		assert.Equal(t, want, Code(in), in)
+	}
+	var c Comments
+	assert.False(t, c.Skip(`/* old */ resource "aws_vpc" "x" {`))
+}

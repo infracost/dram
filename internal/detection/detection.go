@@ -185,6 +185,14 @@ func finding(p *pack.Pack, pat *pack.Pattern, in *checks.Input, q quotes, m mech
 	if !pat.Enabled() {
 		return nil, nil
 	}
+	// A check this build cannot run could have fired on what the others
+	// passed, so the pattern says nothing rather than half of it.
+	for _, entry := range pat.CodeChecks() {
+		if block, _ := entry["block"].(string); !checks.Implemented(block) {
+			slog.Debug("pattern skipped", "pack", p.Manifest.ID, "pattern", pat.Name, "needs", block)
+			return nil, nil
+		}
+	}
 	gate, ok, err := gateOf(pat, in)
 	if err != nil {
 		return nil, err
@@ -197,14 +205,9 @@ func finding(p *pack.Pack, pat *pack.Pattern, in *checks.Input, q quotes, m mech
 	cleared := 0
 	for i, entry := range pat.CodeChecks() {
 		block, _ := entry["block"].(string)
-		res, ok, err := checks.Run(block, entry, in, gate)
+		res, _, err := checks.Run(block, entry, in, gate)
 		if err != nil {
 			return nil, fmt.Errorf("detection.code[%d]: %w", i, err)
-		}
-		// A check this build cannot run could have fired on what the others
-		// passed, so the pattern says nothing rather than half of it.
-		if !ok {
-			return nil, nil
 		}
 		cleared += q.check(res.Occurrences)
 		id, _ := entry["id"].(string)

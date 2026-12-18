@@ -41,6 +41,10 @@ func TestRedact(t *testing.T) {
 		{"DB_PASSWORD=hunter2 ./run", "DB_PASSWORD=[REDACTED] ./run"},
 		{`SECRET_TOKEN = "abc123"`, `SECRET_TOKEN = [REDACTED]`},
 		{"the password field is required", "the password field is required"},
+		// A tool call's JSON keeps its escapes, so it still parses.
+		{`{"new_string":"password = var.db_password\n}\nresource \"x\" {"}`, `{"new_string":"password = [REDACTED]\n}\nresource \"x\" {"}`},
+		{`{"new_string":"password = \"hunter2\"\n"}`, `{"new_string":"password = [REDACTED]\n"}`},
+		{`{"command":"DB_PASSWORD=a\\b ./run"}`, `{"command":"DB_PASSWORD=[REDACTED] ./run"}`},
 		// Tasks read remotes, branches and names from event text, so these stay.
 		{"To git@github.com:org/repo.git", "To git@github.com:org/repo.git"},
 		{"https://jo@github.com/org/repo", "https://jo@github.com/org/repo"},
