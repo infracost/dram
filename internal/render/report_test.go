@@ -90,7 +90,7 @@ func open(packID string) store.Recommendation {
 }
 
 var (
-	iac     =store.Pack{ID: "infracost/iac", Version: "1.4.0", Section: "Infrastructure", Kind: "builtin"}
+	iac     = store.Pack{ID: "infracost/iac", Version: "1.4.0", Section: "Infrastructure", Kind: "builtin"}
 	tagging = store.Pack{ID: "acme/aws-tagging", Version: "1.2.0", Section: "Tagging", Kind: "installed"}
 	pinned  = store.Pack{ID: "acme/pinned", Version: "0.2.0", Section: "Pinned", Kind: "pinned"}
 	local   = store.Pack{ID: "acme/local", Version: "0.0.1", Section: "Local", Kind: "local"}

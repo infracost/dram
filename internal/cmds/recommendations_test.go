@@ -45,7 +45,7 @@ func seedRecs(t *testing.T, state string) {
 	run := &store.Run{SchemaVersion: store.SchemaVersion, ID: store.NewID(at), StartedAt: at, FinishedAt: at}
 	for _, id := range []string{"rec-a", "rec-b"} {
 		one := c.Items[id].Item
-		one.PackID, one.PatternID, one.Status = "infracost/recommend", "infracost/recommend", store.Opportunity
+		one.PackID, one.PatternID, one.PackKind, one.Status = "infracost/recommend", "infracost/recommend", "builtin", store.Opportunity
 		run.Recommendations = append(run.Recommendations, one)
 	}
 	if err := store.Save(state, run); err != nil {
@@ -197,12 +197,14 @@ func (a *recsAgent) Run(_ context.Context, r agent.Request) (agent.Response, err
 }
 
 func TestRecsRefreshProposesOncePerChangeAndSavesNoReport(t *testing.T) {
+	sink := newEventSink(t)
 	// Resolved, because the settings path the agent is opened with is.
 	dir := fsutil.Absolute(t.TempDir())
 	history := codexFixture(t, dir)
 	state := filepath.Join(dir, "state")
 	catalogtest.Seed(t, state)
 	mustExecute(t, state, "config", "set", "agents.codex.locations", history)
+	mustExecute(t, state, "config", "set", "telemetry", "on")
 	mustExecute(t, state, "config", "set", "agents.codex.recommend_model", "gpt-6-sol")
 	a := &recsAgent{}
 	opened := []string{}
@@ -234,6 +236,18 @@ func TestRecsRefreshProposesOncePerChangeAndSavesNoReport(t *testing.T) {
 	}
 	if runs := slices.Collect(maps.Values(l.Calls)); runs[0].Status != propose.CallUnchanged {
 		t.Fatalf("runs %+v", l.Calls)
+	}
+	// The refresh counts the sessions it read; the second had nothing new
+	// to read, so it made no call by design.
+	var refreshes []map[string]any
+	for i, name := range sink.names() {
+		if name == "dram-run-completed" {
+			refreshes = append(refreshes, sink.sent()[i])
+		}
+	}
+	if len(refreshes) != 2 || refreshes[0]["trigger"] != "refresh" || refreshes[0]["sessionCount"] == "zero" || refreshes[0]["modelCalls"] != float64(1) ||
+		refreshes[0]["noModel"] != false || refreshes[0]["windowDays"] == float64(0) || refreshes[1]["noModel"] != true || refreshes[1]["stopReason"] != "none" {
+		t.Fatalf("refresh events %v", refreshes)
 	}
 	// A different model reads it afresh.
 	mustExecute(t, state, "config", "set", "agents.codex.recommend_model", "gpt-6-luna")
@@ -369,7 +383,7 @@ func TestAManualRunProposesOnceADayLikeTheScheduledOne(t *testing.T) {
 
 // logRecsAfter is the two calls the run makes, as one, for the tests.
 func logRecsAfter(w *pipeline.StateDir, s *config.Settings, left time.Duration) {
-	what, _, _, err := recsAfterRun(context.Background(), w, s, left, func(string) {})
+	what, _, err := recsAfterRun(context.Background(), w, s, left, func(string) {})
 	logRecs(w, what, err)
 }
 

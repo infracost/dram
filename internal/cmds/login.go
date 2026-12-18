@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"time"
 
+	analytics "github.com/infracost/analytics-go"
 	"github.com/infracost/dram/internal/auth"
 	"github.com/infracost/dram/internal/fsutil"
 	"github.com/infracost/dram/internal/render"
@@ -60,7 +61,7 @@ func loginCommand(g *globals) *cobra.Command {
 				return err
 			}
 			if auth.ForProduction(token) {
-				g.track(telemetry.LoggedIn{Method: method})
+				g.track(telemetry.Of(analytics.TrackDramLogin, analytics.DramLoginProperties{Method: method}))
 			}
 			who, err := c.Who()
 			if err != nil {
@@ -76,7 +77,7 @@ func loginCommand(g *globals) *cobra.Command {
 // login runs the browser flow, or the device flow when asked or when the
 // callback port is taken, and says which one logged in. Prompts go to w so
 // --json output stays clean.
-func login(ctx context.Context, w io.Writer, c auth.Config, device bool) (*oauth2.Token, telemetry.LoginMethod, error) {
+func login(ctx context.Context, w io.Writer, c auth.Config, device bool) (*oauth2.Token, analytics.DramLoginMethod, error) {
 	flow := auth.Flow{Show: func(url, code string) {
 		if code == "" {
 			_, _ = fmt.Fprintf(w, "Opening your browser to log in. If it does not open, visit:\n  %s\n", ui.Code(url))
@@ -89,15 +90,15 @@ func login(ctx context.Context, w io.Writer, c auth.Config, device bool) (*oauth
 	}
 	if device {
 		token, err := c.Device(ctx, flow)
-		return token, telemetry.LoginDevice, err
+		return token, analytics.DramLoginMethod_Device, err
 	}
 	token, err := c.Browser(ctx, flow)
 	if errors.Is(err, auth.ErrPortInUse) {
 		_, _ = fmt.Fprintf(w, "Port %d is in use, so logging in with a code instead.\n", c.CallbackPort)
 		token, err = c.Device(ctx, flow)
-		return token, telemetry.LoginDevice, err
+		return token, analytics.DramLoginMethod_Device, err
 	}
-	return token, telemetry.LoginBrowser, err
+	return token, analytics.DramLoginMethod_Browser, err
 }
 
 // hasBrowser reports whether a browser opened here would be in front of the

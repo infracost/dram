@@ -4,8 +4,8 @@ import type { PaneTab, Rec, RecList, RecsState } from '../../types'
 import { type Settings, SUMMARY_PANE, SUMMARY_TITLE } from '../state'
 import { backIn, REC_STATUS } from '../report/recs'
 import { endRecsRefresh, readPaneTab, readRecs, startRecsRefresh, writePaneTab, writeRecs, writeReplacing, writeSelectedRec, writeRecNews } from '../store'
-import { runCli, spawnCli } from './cli'
-import { loadReport } from './report'
+import { runCli, runCliCounted, spawnCli } from './cli'
+import { loadReport, type Opener } from './report'
 
 /**
  * The CLI's error from what it printed on stderr: the last "Error:" line without the prefix, since
@@ -33,9 +33,15 @@ function isList(value: unknown): value is RecList {
   return Array.isArray(items) && items.every(item => typeof item === 'object' && item !== null && typeof item.pattern_id === 'string' && typeof item.status === 'string' && typeof item.tag === 'string')
 }
 
-/** Reads every recommendation, open and closed, with `dram recommendations --all`. */
-export async function loadRecs($: EngineInterface, settings: Settings): Promise<RecsState> {
-  const run = await runCli($, settings, ['recommendations', '--all'])
+/** Who opened the recommendations: the summary's openers, or Show on a hint. */
+export type RecsOpener = Opener | 'hint'
+
+/**
+ * Reads every recommendation, open and closed, with `dram recommendations --all`. `openedBy` says someone
+ * opened them, which the CLI counts as a view; background, refresh and after-change reads pass none.
+ */
+export async function loadRecs($: EngineInterface, settings: Settings, openedBy?: RecsOpener): Promise<RecsState> {
+  const run = await runCliCounted($, settings, ['recommendations', '--all'], openedBy ? [`--opened=${openedBy}`] : [])
   let state: RecsState = { kind: 'unavailable' }
   if (run?.exitCode === 0) {
     state = { kind: 'unreadable' }
@@ -87,8 +93,8 @@ async function countUnseen($: EngineInterface, state: RecsState) {
  * Runs an `dram recommendations` change, then reads the list again. A failed one toasts the
  * CLI's message and leaves the list as it was, so the pane never shows a status the CLI didn't save.
  */
-async function change($: EngineInterface, settings: Settings, args: string[]): Promise<boolean> {
-  const run = await runCli($, settings, ['recommendations', ...args])
+async function change($: EngineInterface, settings: Settings, args: string[], counted: string[] = []): Promise<boolean> {
+  const run = await runCliCounted($, settings, ['recommendations', ...args], counted)
   if (run?.exitCode !== 0) {
     $.ui.toast((run && errorLine(run.stderr)) || `dram recommendations ${args[0]} didn't run.`)
     return false
@@ -112,9 +118,12 @@ async function listed($: EngineInterface, rec: Rec): Promise<{ isRead: boolean; 
   return { isRead: true, item: state.list.items.find(item => refOf(item) === refOf(rec)) }
 }
 
-/** Snoozes a recommendation, saying so by its name and when it is back, counted from the CLI's `snoozed_until`; false when the CLI refused. */
-export async function snoozeRec($: EngineInterface, settings: Settings, rec: Rec) {
-  if (!(await change($, settings, ['snooze', refOf(rec)]))) return false
+/**
+ * Snoozes a recommendation, saying so by its name and when it is back, counted from the CLI's `snoozed_until`;
+ * false when the CLI refused. `isFromHint` tells the CLI the hint's Snooze did it, so the action says so.
+ */
+export async function snoozeRec($: EngineInterface, settings: Settings, rec: Rec, isFromHint = false) {
+  if (!(await change($, settings, ['snooze', refOf(rec)], isFromHint ? ['--via=hint'] : []))) return false
   const { item } = await listed($, rec)
   const back = item?.snoozed_until ? backIn(item.snoozed_until, new Date(await $.clock.now())) : ''
   $.ui.toast(`Snoozed ${rec.name}${back ? `, ${back}` : ''}${item?.restorable ? '; turn on ◷ snoozed to restore it sooner' : ''}.`)
@@ -216,12 +225,13 @@ export async function refreshRecs($: EngineInterface, settings: Settings) {
   $.ui.invalidate('ui.render')
 }
 
-/** Switches the pane's tab and reads what that tab shows again. */
+/** Switches the pane's tab and reads what that tab shows again. Switching to Recommendations is someone opening them. */
 export async function openTab($: EngineInterface, settings: Settings, tab: PaneTab) {
+  const isSwitchToRecs = tab === 'recs' && (await readPaneTab($)) !== 'recs'
   await writePaneTab($, tab)
   await writeReplacing($, null)
   $.ui.invalidate('ui.render')
   if (tab === 'summary') await loadReport($, settings)
-  await loadRecs($, settings)
+  await loadRecs($, settings, isSwitchToRecs ? 'command' : undefined)
   $.ui.invalidate('ui.render')
 }
