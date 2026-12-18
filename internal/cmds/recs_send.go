@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	analytics "github.com/infracost/analytics-go"
 	"github.com/infracost/dram/internal/agent"
 	"github.com/infracost/dram/internal/blocks/history"
 	"github.com/infracost/dram/internal/blocks/propose"
@@ -21,7 +22,6 @@ import (
 	"github.com/infracost/dram/internal/registry"
 	"github.com/infracost/dram/internal/status"
 	"github.com/infracost/dram/internal/store"
-	"github.com/infracost/dram/internal/telemetry"
 	"github.com/infracost/dram/internal/tui"
 )
 
@@ -53,7 +53,7 @@ func markRec(g *globals, v propose.Rec, want string) (propose.Rec, error) {
 	if run == nil || !slices.ContainsFunc(run.Opportunities(), func(r store.Recommendation) bool { return status.Key(r) == status.Key(v.Recommendation) }) {
 		return v, fmt.Errorf("%s is no longer in your history's recommendations, so it couldn't be restored", v.Ref())
 	}
-	return setRec(g, v.Ref(), want, nil, recVia{view: telemetry.ViewBrowser})
+	return setRec(g, v.Ref(), want, nil, recVia{view: analytics.DramRecommendationActionedView_Browser})
 }
 
 // sendTargets are the sessions v's fix can be sent to: the item's own
@@ -171,7 +171,7 @@ func startSend(g *globals, v propose.Rec, l agent.Launch) (*exec.Cmd, func() err
 	if err != nil {
 		return nil, nil, err
 	}
-	started, err := setRec(g, v.Ref(), status.InProgress, nil, recVia{view: telemetry.ViewBrowser, send: true})
+	started, err := setRec(g, v.Ref(), status.InProgress, nil, recVia{view: analytics.DramRecommendationActionedView_Browser, send: true})
 	if err != nil {
 		return nil, nil, err
 	}

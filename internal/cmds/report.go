@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 
+	analytics "github.com/infracost/analytics-go"
 	"github.com/infracost/dram/internal/config"
 	"github.com/infracost/dram/internal/render"
 	"github.com/infracost/dram/internal/store"
@@ -39,11 +40,11 @@ func reportCommand(g *globals) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			viewed := telemetry.ReportViewed{Format: telemetry.FormatTerminal}
+			viewed := analytics.DramReportViewedProperties{Format: analytics.DramReportViewedFormat_Terminal}
 			if asJSON(cmd) {
-				viewed.Format = telemetry.FormatJSON
+				viewed.Format = analytics.DramReportViewedFormat_Json
 			}
-			g.track(viewed)
+			g.track(telemetry.Of(analytics.TrackDramReportViewed, viewed))
 			out := cmd.OutOrStdout()
 			if asJSON(cmd) {
 				encoder := json.NewEncoder(out)

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	analytics "github.com/infracost/analytics-go"
 	"github.com/infracost/dram/internal/agent"
 	"github.com/infracost/dram/internal/blocks/propose"
 	"github.com/infracost/dram/internal/collected"
@@ -63,12 +64,12 @@ func recommendationsCommand(g *globals) *cobra.Command {
 			// --opened when someone opens the list.
 			switch {
 			case by != "":
-				g.trackRecsViewed(l, telemetry.ViewPlugin, by)
+				g.trackRecsViewed(l, analytics.DramRecommendationActionedView_Plugin, by)
 			case asJSON(cmd):
 			case browsing(cmd, l):
-				g.trackRecsViewed(l, telemetry.ViewBrowser, telemetry.OpenedByPerson)
+				g.trackRecsViewed(l, analytics.DramRecommendationActionedView_Browser, analytics.DramRecommendationsViewedOpenedBy_Person)
 			default:
-				g.trackRecsViewed(l, telemetry.ViewCommand, telemetry.OpenedByPerson)
+				g.trackRecsViewed(l, analytics.DramRecommendationActionedView_Command, analytics.DramRecommendationsViewedOpenedBy_Person)
 			}
 			if full, _ := cmd.Flags().GetBool("full"); full {
 				return emitResult(cmd, l, render.RecommendationsFullWith(casesOf(run)))
@@ -98,8 +99,8 @@ func recommendationsCommand(g *globals) *cobra.Command {
 }
 
 // pluginOpeners are --opened's values.
-var pluginOpeners = map[string]telemetry.Opener{
-	"": "", "command": telemetry.OpenedByPerson, "agent": telemetry.OpenedByAgent, "hint": telemetry.OpenedByHint,
+var pluginOpeners = map[string]analytics.DramRecommendationsViewedOpenedBy{
+	"": "", "command": analytics.DramRecommendationsViewedOpenedBy_Person, "agent": analytics.DramRecommendationsViewedOpenedBy_Agent, "hint": analytics.DramRecommendationsViewedOpenedBy_Hint,
 }
 
 func browsing(cmd *cobra.Command, l propose.List) bool {
@@ -284,7 +285,7 @@ func showRec(g *globals, cmd *cobra.Command, ref string) error {
 		// recsLatest reads a missing run as empty.
 		return errNoReport
 	}
-	g.track(telemetry.EvidenceViewed{Resolved: err == nil})
+	g.track(telemetry.Of(analytics.TrackDramEvidenceViewed, analytics.DramEvidenceViewedProperties{Resolved: err == nil}))
 	if err != nil {
 		return err
 	}
@@ -378,10 +379,11 @@ func setRec(g *globals, id, want string, note *string, via recVia) (propose.Rec,
 	// Repeating a status is no new action; a send is.
 	if v.Status != want || via.send {
 		e := recActioned(v, want, typedNote(want, note), via)
-		e.SinceFirstSetup, e.FirstImprovement = improvementMarks(g.state, e.Action, at)
-		e.Age = telemetry.AgeOf(telemetry.SeenAt(g.state, status.Key(v.Recommendation)), at)
-		e.RecID = recIDOf(g.state, status.Key(v.Recommendation))
-		g.track(e)
+		since, first := improvementMarks(g.state, e.Action, at)
+		e.SinceFirstSetup, e.FirstImprovement = analytics.DramRecommendationActionedSinceFirstSetup(since), first
+		e.Age = telemetry.AgeOf[analytics.DramRecommendationActionedAge](telemetry.SeenAt(g.state, status.Key(v.Recommendation)), at)
+		e.RecId = telemetry.Opt(recIDOf(g.state, status.Key(v.Recommendation)))
+		g.track(telemetry.Of(analytics.TrackDramRecommendationActioned, e))
 	}
 	now, err := findRec(g, id)
 	if errors.Is(err, errNoRec) && v.Status == status.InProgress && want == status.Open {
@@ -413,7 +415,7 @@ func noteFlag(cmd *cobra.Command, name string) *string {
 	return &v
 }
 
-var recVias = map[string]telemetry.RecVia{"": telemetry.ViaList, "list": telemetry.ViaList, "hint": telemetry.ViaHint}
+var recVias = map[string]analytics.DramRecommendationActionedVia{"": analytics.DramRecommendationActionedVia_List, "list": analytics.DramRecommendationActionedVia_List, "hint": analytics.DramRecommendationActionedVia_Hint}
 
 func recsStatusCommand(g *globals, use, short, want, confirmation string) *cobra.Command {
 	c := &cobra.Command{
@@ -430,7 +432,7 @@ func recsStatusCommand(g *globals, use, short, want, confirmation string) *cobra
 			if !ok {
 				return fmt.Errorf("--via must be list or hint")
 			}
-			v, err := setRec(g, args[0], want, how, recVia{view: telemetry.ViewCommand, from: from})
+			v, err := setRec(g, args[0], want, how, recVia{view: analytics.DramRecommendationActionedView_Command, from: from})
 			if err != nil {
 				return err
 			}
@@ -453,7 +455,7 @@ func recsFixCommand(g *globals) *cobra.Command {
 			"Later refreshes confirm the fix when the problem's signal falls, or reopen it when it doesn't.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			v, err := setRec(g, args[0], status.InProgress, noteFlag(cmd, "how"), recVia{view: telemetry.ViewCommand})
+			v, err := setRec(g, args[0], status.InProgress, noteFlag(cmd, "how"), recVia{view: analytics.DramRecommendationActionedView_Command})
 			if err != nil {
 				return err
 			}
@@ -478,7 +480,7 @@ func recsRefreshCommand(g *globals) *cobra.Command {
 			s, err := config.LoadSettings(w.Path)
 			if err != nil {
 				if !estimate {
-					g.trackRun(nil, telemetry.TriggerRefresh, time.Now(), classed(telemetry.ErrorSettings, err), runOutcome{})
+					g.trackRun(nil, analytics.DramRunCompletedTrigger_Refresh, time.Now(), classed(analytics.DramRunCompletedErrorClass_Settings, err), runOutcome{})
 				}
 				return err
 			}
@@ -502,7 +504,7 @@ func recsRefreshCommand(g *globals) *cobra.Command {
 				return err
 			})
 			g.track(out.life.events...)
-			g.trackRun(nil, telemetry.TriggerRefresh, started, err, runOutcome{read: out.read, usage: out.usage, byAgent: out.byAgent, refresh: &out})
+			g.trackRun(nil, analytics.DramRunCompletedTrigger_Refresh, started, err, runOutcome{read: out.read, usage: out.usage, byAgent: out.byAgent, refresh: &out})
 			if err != nil {
 				return err
 			}
@@ -562,11 +564,11 @@ func configsOf(in []detection.Included) []propose.Config {
 func beginRecs(ctx context.Context, w *pipeline.StateDir, s *config.Settings) (*pipeline.Run, *pack.Set, *pipeline.Budget, error) {
 	cfg := s.RunConfig()
 	if err := cfg.Validate(w.Path); err != nil {
-		return nil, nil, nil, classed(telemetry.ErrorSettings, err)
+		return nil, nil, nil, classed(analytics.DramRunCompletedErrorClass_Settings, err)
 	}
 	set, err := loadPacks(w.Path, "")
 	if err != nil {
-		return nil, nil, nil, classed(telemetry.ErrorPacks, err)
+		return nil, nil, nil, classed(analytics.DramRunCompletedErrorClass_Packs, err)
 	}
 	cfg.Days = proposeDays(set)
 	run, err := w.Begin(ctx, pipeline.RunOptions{Config: cfg, Packs: set})

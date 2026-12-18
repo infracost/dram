@@ -7,6 +7,7 @@ import (
 	"io"
 	"strings"
 
+	analytics "github.com/infracost/analytics-go"
 	"github.com/infracost/dram/internal/config"
 	"github.com/infracost/dram/internal/telemetry"
 	"github.com/infracost/dram/internal/ui"
@@ -194,5 +195,5 @@ func (g *globals) sendIfTurningOff(ctx context.Context, change func(*config.Sett
 		return
 	}
 	on := func() telemetry.Status { return telemetry.Status{Mode: telemetry.On} }
-	telemetry.Send(context.WithoutCancel(ctx), g.telemetryOptions(on), []telemetry.Event{telemetry.TurnedOff{}})
+	telemetry.Send(context.WithoutCancel(ctx), g.telemetryOptions(on), []telemetry.Event{telemetry.Of(analytics.TrackDramTelemetryTurnedOff, analytics.DramTelemetryTurnedOffProperties{})})
 }

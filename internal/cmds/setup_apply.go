@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
+	analytics "github.com/infracost/analytics-go"
 	"github.com/infracost/dram/internal/agent"
 	"github.com/infracost/dram/internal/claudeplugin"
 	"github.com/infracost/dram/internal/collected"
@@ -19,7 +20,6 @@ import (
 	"github.com/infracost/dram/internal/fsutil"
 	"github.com/infracost/dram/internal/schedule"
 	"github.com/infracost/dram/internal/sessions"
-	"github.com/infracost/dram/internal/telemetry"
 	"github.com/infracost/dram/internal/ui"
 )
 
@@ -93,7 +93,7 @@ func applySteps(g *globals, c, before setupChoices, agents []agent.Presence) ([]
 			run: func(ctx context.Context) error {
 				was := scheduleFileExists(w.Path)
 				started, scheduled = applySchedule(ctx, g, c, before)
-				g.scheduleChanged(was, telemetry.ViaSetup)
+				g.scheduleChanged(was, analytics.DramScheduleChangedVia_Setup)
 				return nil
 			},
 		},

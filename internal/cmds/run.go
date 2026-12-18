@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	analytics "github.com/infracost/analytics-go"
 	"github.com/infracost/dram/internal/auth"
 	"github.com/infracost/dram/internal/blocks/propose"
 	"github.com/infracost/dram/internal/collected"
@@ -18,7 +19,6 @@ import (
 	"github.com/infracost/dram/internal/render"
 	"github.com/infracost/dram/internal/schedule"
 	"github.com/infracost/dram/internal/store"
-	"github.com/infracost/dram/internal/telemetry"
 	"github.com/infracost/dram/internal/text"
 	"github.com/infracost/dram/internal/tui"
 	"github.com/infracost/dram/internal/ui"
@@ -119,16 +119,16 @@ func runNow(cmd *cobra.Command, g *globals) (err error) {
 	// Sent for a run that fails before it reads, too; a preview is not a run.
 	defer func() {
 		if !preview {
-			g.trackRun(result, telemetry.TriggerManual, started, err, out)
+			g.trackRun(result, analytics.DramRunCompletedTrigger_Manual, started, err, out)
 		}
 	}()
 	s, err := config.LoadSettings(w.Path)
 	if err != nil {
-		return classed(telemetry.ErrorSettings, err)
+		return classed(analytics.DramRunCompletedErrorClass_Settings, err)
 	}
 	cfg, err := runConfig(cmd, w.Path, s)
 	if err != nil {
-		return classed(telemetry.ErrorSettings, err)
+		return classed(analytics.DramRunCompletedErrorClass_Settings, err)
 	}
 	local, _ := cmd.Flags().GetString("local-pack")
 	if local != "" {
@@ -136,7 +136,7 @@ func runNow(cmd *cobra.Command, g *globals) (err error) {
 	}
 	set, err := loadWithLocal(g.state, local)
 	if err != nil {
-		return classed(telemetry.ErrorPacks, err)
+		return classed(analytics.DramRunCompletedErrorClass_Packs, err)
 	}
 	if preview, _ = cmd.Flags().GetBool("preview"); preview {
 		return runPreview(cmd, w, cfg, set)
@@ -186,7 +186,7 @@ func runNow(cmd *cobra.Command, g *globals) (err error) {
 	plain, _ := cmd.Flags().GetBool("plain")
 	if !plain && !asIs && canBrowse(cmd) {
 		if l, lErr := recsList(g); lErr == nil && len(l.Active().Items) > 0 {
-			g.trackRecsViewed(l.Active(), telemetry.ViewBrowser, telemetry.OpenedByRun)
+			g.trackRecsViewed(l.Active(), analytics.DramRecommendationActionedView_Browser, analytics.DramRecommendationsViewedOpenedBy_Run)
 			return tui.Browse(cmd.OutOrStdout(), cmd.InOrStdin(), l.Active(), runRead(result), recsActions(g, false))
 		}
 	}
@@ -225,20 +225,20 @@ func scheduledRun(cmd *cobra.Command, g *globals) error {
 	w := g.stateDir()
 	started := time.Now()
 	failed := func(err error) error {
-		g.trackRun(nil, telemetry.TriggerScheduled, started, err, runOutcome{})
+		g.trackRun(nil, analytics.DramRunCompletedTrigger_Scheduled, started, err, runOutcome{})
 		return errors.Join(err, recordScheduledRun(w.Path, started, nil, err))
 	}
 	s, err := config.LoadSettings(w.Path)
 	if err != nil {
-		return failed(classed(telemetry.ErrorSettings, err))
+		return failed(classed(analytics.DramRunCompletedErrorClass_Settings, err))
 	}
 	cfg := s.RunConfig()
 	if err := cfg.Validate(w.Path); err != nil {
-		return failed(classed(telemetry.ErrorSettings, err))
+		return failed(classed(analytics.DramRunCompletedErrorClass_Settings, err))
 	}
 	set, err := loadPacks(g.state, "")
 	if err != nil {
-		return failed(classed(telemetry.ErrorPacks, err))
+		return failed(classed(analytics.DramRunCompletedErrorClass_Packs, err))
 	}
 	o := runOptions(cfg, set)
 	ctx, cancel := o.Bounded(cmd.Context())
@@ -256,7 +256,7 @@ func scheduledRun(cmd *cobra.Command, g *globals) error {
 	run, runErr := p.Check(ctx)
 	// The event is sent after the refresh, so it counts the refresh's calls.
 	out := runOutcome{read: readOf(p.Input)}
-	defer func() { g.trackRun(run, telemetry.TriggerScheduled, started, runErr, out) }()
+	defer func() { g.trackRun(run, analytics.DramRunCompletedTrigger_Scheduled, started, runErr, out) }()
 	if err := recordScheduledRun(w.Path, started, run, runErr); err != nil {
 		return err
 	}

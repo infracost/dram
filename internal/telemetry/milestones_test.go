@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	a "github.com/infracost/analytics-go"
 )
 
 func TestFirstSetupIsRecordedOnceAndNeverMoved(t *testing.T) {
@@ -92,33 +94,34 @@ func TestSinceSetupOf(t *testing.T) {
 }
 
 func TestAgeOf(t *testing.T) {
+	type age = a.DramRecommendationActionedAge
 	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
 	const day = 24 * time.Hour
-	if got := AgeOf(nil, now); got != AgeUnknown {
+	if got := AgeOf[age](nil, now); got != a.DramRecommendationActionedAge_Unknown {
 		t.Fatalf("no time: %s", got)
 	}
 	for _, c := range []struct {
 		ago  time.Duration
-		want Age
+		want age
 	}{
-		{0, AgeUnder1d}, {day - time.Second, AgeUnder1d}, {day, AgeUnder3d}, {3 * day, AgeUnder7d},
-		{7 * day, AgeUnder14d}, {14 * day, AgeUnder30d}, {30 * day, AgeAtLeast30d}, {400 * day, AgeAtLeast30d},
+		{0, "under-1d"}, {day - time.Second, "under-1d"}, {day, "under-3d"}, {3 * day, "under-7d"},
+		{7 * day, "under-14d"}, {14 * day, "under-30d"}, {30 * day, "at-least-30d"}, {400 * day, "at-least-30d"},
 	} {
 		at := now.Add(-c.ago)
-		if got := AgeOf(&at, now); got != c.want {
+		if got := AgeOf[age](&at, now); got != c.want || !got.Valid() {
 			t.Errorf("%s ago: %s, want %s", c.ago, got, c.want)
 		}
 	}
 }
 
 func TestAKindOrSignalThisVersionDoesNotNameIsOther(t *testing.T) {
-	for in, want := range map[string]RecKind{"script": KindScript, "model": KindModel, "": KindNone, "runbook": KindOther} {
-		if got := RecKindOf(in); got != want {
+	for in, want := range map[string]a.DramRecommendationCreatedKind{"script": "script", "model": "model", "": "none", "runbook": "other"} {
+		if got := RecKindOf[a.DramRecommendationCreatedKind](in); got != want {
 			t.Errorf("RecKindOf(%q) = %s, want %s", in, got, want)
 		}
 	}
-	for in, want := range map[string]RecSignal{"shell": SignalShell, "followup-changes-files": SignalFollowUpChangesFiles, "": SignalNone, "gh pr view": SignalOther} {
-		if got := RecSignalOf(in); got != want {
+	for in, want := range map[string]a.DramRecommendationCheckedSignal{"shell": "shell", "followup-changes-files": "followup-changes-files", "": "none", "gh pr view": "other"} {
+		if got := RecSignalOf[a.DramRecommendationCheckedSignal](in); got != want {
 			t.Errorf("RecSignalOf(%q) = %s, want %s", in, got, want)
 		}
 	}

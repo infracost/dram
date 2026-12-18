@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	analytics "github.com/infracost/analytics-go"
 	"github.com/infracost/dram/internal/fsutil"
 )
 
@@ -104,24 +105,24 @@ func send(ctx context.Context, o Options, events []Event) {
 	first, many := byRecommendation(events)
 	for _, e := range first {
 		if err := post(ctx, client, endpoint, e, base, who); err != nil {
-			slog.Debug("telemetry not sent", "event", e.Name(), "err", err)
+			slog.Debug("telemetry not sent", "event", e.Name, "err", err)
 			return
 		}
 	}
 	postMany(ctx, many, func(ctx context.Context, e Event) error { return post(ctx, client, endpoint, e, base, who) })
 }
 
-type perRecommendation interface{ perRecommendation() }
-
-func (RecommendationCreated) perRecommendation()  {}
-func (RecommendationChecked) perRecommendation()  {}
-func (RecommendationMeasured) perRecommendation() {}
+var perRecommendation = map[analytics.EventName]bool{
+	analytics.EventDramRecommendationCreated:  true,
+	analytics.EventDramRecommendationChecked:  true,
+	analytics.EventDramRecommendationMeasured: true,
+}
 
 // byRecommendation puts per-recommendation events last, so many of them
 // cannot use up the deadline before the command's own event is sent.
 func byRecommendation(events []Event) (first, many []Event) {
 	for _, e := range events {
-		if _, ok := e.(perRecommendation); ok {
+		if perRecommendation[e.Name] {
 			many = append(many, e)
 		} else {
 			first = append(first, e)
@@ -149,7 +150,7 @@ func postMany(ctx context.Context, events []Event, post func(context.Context, Ev
 		wg.Go(func() {
 			defer func() { <-slots }()
 			if err := post(ctx, e); err != nil {
-				slog.Debug("telemetry not sent", "event", e.Name(), "err", err)
+				slog.Debug("telemetry not sent", "event", e.Name, "err", err)
 				cancel()
 			}
 		})
@@ -158,16 +159,16 @@ func postMany(ctx context.Context, events []Event, post func(context.Context, Ev
 }
 
 func post(ctx context.Context, client *http.Client, endpoint string, e Event, base map[string]any, who Identity) error {
-	props, err := json.Marshal(e)
+	b, err := json.Marshal(e.Props)
 	if err != nil {
 		return nil
 	}
 	env := maps.Clone(base)
-	if err := json.Unmarshal(props, &env); err != nil {
+	if err := json.Unmarshal(b, &env); err != nil {
 		return nil
 	}
 	env["eventId"] = randomID()
-	body, err := json.Marshal(map[string]any{"event": e.Name(), "env": env})
+	body, err := json.Marshal(map[string]any{"event": e.Name, "env": env})
 	if err != nil {
 		return nil
 	}

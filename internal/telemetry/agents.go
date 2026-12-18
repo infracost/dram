@@ -1,10 +1,6 @@
 package telemetry
 
-import (
-	"encoding/json"
-	"reflect"
-	"strings"
-)
+import analytics "github.com/infracost/analytics-go"
 
 type AgentName string
 
@@ -29,18 +25,17 @@ func AgentNameOf(source string) AgentName {
 // AgentUsage is the model calls Dram made through an agent, and the tokens
 // the person's own sessions with it used.
 type AgentUsage struct {
-	ModelCalls       int     `json:"ModelCalls"`
-	EstimatedCalls   int     `json:"EstimatedCalls"`
-	InputTokens      int64   `json:"InputTokens"`
-	OutputTokens     int64   `json:"OutputTokens"`
-	CachedTokens     int64   `json:"CachedTokens"`
-	CacheWriteTokens int64   `json:"CacheWriteTokens"`
-	ChargedUSD       float64 `json:"ChargedUsd"`
-	AgentTokens      int64   `json:"AgentTokens"`
+	ModelCalls       int
+	EstimatedCalls   int
+	InputTokens      int
+	OutputTokens     int
+	CachedTokens     int
+	CacheWriteTokens int
+	ChargedUSD       float64
+	AgentTokens      int
 }
 
-// ByAgent is sent flat, each property named for its agent
-// (claudeInputTokens). An agent with nothing to count is left out.
+// ByAgent is sent flat, each property named for its agent (claudeInputTokens).
 type ByAgent map[AgentName]AgentUsage
 
 func (b ByAgent) Add(a AgentName, u AgentUsage) {
@@ -56,29 +51,19 @@ func (b ByAgent) Add(a AgentName, u AgentUsage) {
 	b[a] = was
 }
 
-func (b ByAgent) flatten(props map[string]any) {
-	for a, u := range b {
-		if u == (AgentUsage{}) {
-			continue
+// Fill sets p's properties for each agent. An agent with nothing to count is
+// left out.
+func (b ByAgent) Fill(p *analytics.DramRunCompletedProperties) {
+	set := func(a AgentName, calls, estimated, input, output, cached, cacheWrite, agent **int, charged **float64) {
+		u, ok := b[a]
+		if !ok || u == (AgentUsage{}) {
+			return
 		}
-		v := reflect.ValueOf(u)
-		for i := range v.NumField() {
-			props[string(a)+strings.Split(v.Type().Field(i).Tag.Get("json"), ",")[0]] = v.Field(i).Interface()
-		}
+		*calls, *estimated, *input, *output = &u.ModelCalls, &u.EstimatedCalls, &u.InputTokens, &u.OutputTokens
+		*cached, *cacheWrite, *agent, *charged = &u.CachedTokens, &u.CacheWriteTokens, &u.AgentTokens, &u.ChargedUSD
 	}
-}
-
-// MarshalJSON flattens the per-agent numbers beside the totals.
-func (e RunCompleted) MarshalJSON() ([]byte, error) {
-	type plain RunCompleted
-	b, err := json.Marshal(plain(e))
-	if err != nil || len(e.Agents) == 0 {
-		return b, err
-	}
-	props := map[string]any{}
-	if err := json.Unmarshal(b, &props); err != nil {
-		return nil, err
-	}
-	e.Agents.flatten(props)
-	return json.Marshal(props)
+	set(AgentClaude, &p.ClaudeModelCalls, &p.ClaudeEstimatedCalls, &p.ClaudeInputTokens, &p.ClaudeOutputTokens, &p.ClaudeCachedTokens, &p.ClaudeCacheWriteTokens, &p.ClaudeAgentTokens, &p.ClaudeChargedUsd)
+	set(AgentCodex, &p.CodexModelCalls, &p.CodexEstimatedCalls, &p.CodexInputTokens, &p.CodexOutputTokens, &p.CodexCachedTokens, &p.CodexCacheWriteTokens, &p.CodexAgentTokens, &p.CodexChargedUsd)
+	set(AgentCopilot, &p.CopilotModelCalls, &p.CopilotEstimatedCalls, &p.CopilotInputTokens, &p.CopilotOutputTokens, &p.CopilotCachedTokens, &p.CopilotCacheWriteTokens, &p.CopilotAgentTokens, &p.CopilotChargedUsd)
+	set(AgentOther, &p.OtherModelCalls, &p.OtherEstimatedCalls, &p.OtherInputTokens, &p.OtherOutputTokens, &p.OtherCachedTokens, &p.OtherCacheWriteTokens, &p.OtherAgentTokens, &p.OtherChargedUsd)
 }

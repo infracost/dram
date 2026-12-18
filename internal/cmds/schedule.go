@@ -6,6 +6,7 @@ import (
 	"os"
 	"time"
 
+	analytics "github.com/infracost/analytics-go"
 	"github.com/infracost/dram/internal/collected"
 	"github.com/infracost/dram/internal/config"
 	"github.com/infracost/dram/internal/render"
@@ -35,7 +36,7 @@ func scheduleCommand(g *globals) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		g.scheduleChanged(was, telemetry.ViaCommand)
+		g.scheduleChanged(was, analytics.DramScheduleChangedVia_Command)
 		if cmd.Flags().Changed("every") {
 			if err := config.UpdateSettings(g.state, func(s *config.Settings) error { s.Schedule.Every = every; return nil }); err != nil {
 				return err
@@ -50,7 +51,7 @@ func scheduleCommand(g *globals) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		g.scheduleChanged(was, telemetry.ViaCommand)
+		g.scheduleChanged(was, analytics.DramScheduleChangedVia_Command)
 		return emitResult(cmd, r, render.ScheduleOff)
 	}}
 	c.AddCommand(on, off)
@@ -59,9 +60,9 @@ func scheduleCommand(g *globals) *cobra.Command {
 
 // scheduleChanged records the schedule flipping from was. Changing the
 // interval is no change.
-func (g *globals) scheduleChanged(was bool, via telemetry.ScheduleVia) {
+func (g *globals) scheduleChanged(was bool, via analytics.DramScheduleChangedVia) {
 	if now := scheduleFileExists(g.state); now != was {
-		g.track(telemetry.ScheduleChanged{On: now, Via: via})
+		g.track(telemetry.Of(analytics.TrackDramScheduleChanged, analytics.DramScheduleChangedProperties{On: now, Via: via}))
 	}
 }
 

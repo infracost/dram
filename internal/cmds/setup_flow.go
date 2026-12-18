@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	analytics "github.com/infracost/analytics-go"
 	"github.com/infracost/dram/internal/agent"
 	"github.com/infracost/dram/internal/config"
 	"github.com/infracost/dram/internal/fsutil"
@@ -117,9 +118,9 @@ func runSetup(cmd *cobra.Command, g *globals, a *setupAttempt) error {
 	}
 	a.detected(agents)
 	if len(choices.Plan.Selected()) == 0 {
-		reason := telemetry.SetupNoHistory
+		reason := analytics.DramSetupFailedReason_NoHistory
 		if len(choices.Plan.Blocked()) > 0 {
-			reason = telemetry.SetupAgentsBlocked
+			reason = analytics.DramSetupFailedReason_AgentsBlocked
 		}
 		return setupFailure(reason, nothingToReview(out, choices.Plan))
 	}
@@ -130,7 +131,7 @@ func runSetup(cmd *cobra.Command, g *globals, a *setupAttempt) error {
 		choices = stopped.resume(choices)
 	}
 
-	a.step = telemetry.StepConfirm
+	a.step = analytics.DramSetupFailedStep_Confirm
 	program := newSetupProgram(ctx, g, choices, before, agents)
 	if err := runProgram(program); err != nil {
 		return err
@@ -144,15 +145,15 @@ func runSetup(cmd *cobra.Command, g *globals, a *setupAttempt) error {
 // no error.
 func setupProgramResult(g *globals, a *setupAttempt, p *setupProgram, saved bool) error {
 	if p.framed {
-		a.step = telemetry.StepApply
+		a.step = analytics.DramSetupFailedStep_Apply
 	}
 	switch {
 	case p.completed:
 		a.completed = true
 	case p.stopped:
-		return setupFailure(telemetry.SetupCancelled, p.err)
+		return setupFailure(analytics.DramSetupFailedReason_Cancelled, p.err)
 	case p.err == nil && !saved:
-		g.track(setupFailed(errSetupCancelled, a))
+		g.track(telemetry.Of(analytics.TrackDramSetupFailed, setupFailed(errSetupCancelled, a)))
 	}
 	return p.err
 }

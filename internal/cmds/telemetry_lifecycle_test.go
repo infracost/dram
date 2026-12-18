@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	analytics "github.com/infracost/analytics-go"
 	"github.com/infracost/dram/internal/agent"
 	"github.com/infracost/dram/internal/collected"
 	"github.com/infracost/dram/internal/config"
@@ -23,33 +24,33 @@ func TestSetupFailuresAreClassifiedInOnePlace(t *testing.T) {
 		name string
 		err  error
 		a    setupAttempt
-		want telemetry.SetupFailed
+		want analytics.DramSetupFailedProperties
 	}{
-		{"an interrupt", fmt.Errorf("detect: %w", context.Canceled), setupAttempt{step: telemetry.StepDetect},
-			telemetry.SetupFailed{Reason: telemetry.SetupCancelled, Step: telemetry.StepDetect}},
-		{"left on the summary", errSetupCancelled, setupAttempt{step: telemetry.StepConfirm},
-			telemetry.SetupFailed{Reason: telemetry.SetupCancelled, Step: telemetry.StepConfirm}},
-		{"no history, cut short by an interrupt", setupFailure(telemetry.SetupNoHistory, errors.New("none")), setupAttempt{step: telemetry.StepConfirm, interrupted: true},
-			telemetry.SetupFailed{Reason: telemetry.SetupCancelled, Step: telemetry.StepConfirm}},
-		{"no history", setupFailure(telemetry.SetupNoHistory, errors.New("none")), setupAttempt{step: telemetry.StepConfirm},
-			telemetry.SetupFailed{Reason: telemetry.SetupNoHistory, Step: telemetry.StepConfirm}},
-		{"earlier settings", fmt.Errorf("load: %w", &config.LegacyError{}), setupAttempt{step: telemetry.StepDetect},
-			telemetry.SetupFailed{Reason: telemetry.SetupLegacySettings, Step: telemetry.StepDetect}},
-		{"anything else", errors.New("disk full"), setupAttempt{step: telemetry.StepApply},
-			telemetry.SetupFailed{Reason: telemetry.SetupOther, Step: telemetry.StepApply}},
+		{"an interrupt", fmt.Errorf("detect: %w", context.Canceled), setupAttempt{step: analytics.DramSetupFailedStep_Detect},
+			analytics.DramSetupFailedProperties{Reason: analytics.DramSetupFailedReason_Cancelled, Step: analytics.DramSetupFailedStep_Detect}},
+		{"left on the summary", errSetupCancelled, setupAttempt{step: analytics.DramSetupFailedStep_Confirm},
+			analytics.DramSetupFailedProperties{Reason: analytics.DramSetupFailedReason_Cancelled, Step: analytics.DramSetupFailedStep_Confirm}},
+		{"no history, cut short by an interrupt", setupFailure(analytics.DramSetupFailedReason_NoHistory, errors.New("none")), setupAttempt{step: analytics.DramSetupFailedStep_Confirm, interrupted: true},
+			analytics.DramSetupFailedProperties{Reason: analytics.DramSetupFailedReason_Cancelled, Step: analytics.DramSetupFailedStep_Confirm}},
+		{"no history", setupFailure(analytics.DramSetupFailedReason_NoHistory, errors.New("none")), setupAttempt{step: analytics.DramSetupFailedStep_Confirm},
+			analytics.DramSetupFailedProperties{Reason: analytics.DramSetupFailedReason_NoHistory, Step: analytics.DramSetupFailedStep_Confirm}},
+		{"earlier settings", fmt.Errorf("load: %w", &config.LegacyError{}), setupAttempt{step: analytics.DramSetupFailedStep_Detect},
+			analytics.DramSetupFailedProperties{Reason: analytics.DramSetupFailedReason_LegacySettings, Step: analytics.DramSetupFailedStep_Detect}},
+		{"anything else", errors.New("disk full"), setupAttempt{step: analytics.DramSetupFailedStep_Apply},
+			analytics.DramSetupFailedProperties{Reason: analytics.DramSetupFailedReason_Other, Step: analytics.DramSetupFailedStep_Apply}},
 	}
 	for _, c := range cases {
 		if got := setupFailed(c.err, &c.a); got != c.want {
 			t.Errorf("%s: got %+v, want %+v", c.name, got, c.want)
 		}
 	}
-	a := &setupAttempt{step: telemetry.StepDetect}
+	a := &setupAttempt{step: analytics.DramSetupFailedStep_Detect}
 	a.detected([]agent.Presence{{Agent: config.Claude, Compatible: true}, {Agent: config.Codex}})
-	got := setupFailed(setupFailure(telemetry.SetupAgentsBlocked, errors.New("blocked")), a)
-	if got.Reason != telemetry.SetupAgentsBlocked || got.Step != telemetry.StepDetect || got.ClaudeFound == nil || !*got.ClaudeFound || *got.CodexFound || *got.CopilotFound {
+	got := setupFailed(setupFailure(analytics.DramSetupFailedReason_AgentsBlocked, errors.New("blocked")), a)
+	if got.Reason != analytics.DramSetupFailedReason_AgentsBlocked || got.Step != analytics.DramSetupFailedStep_Detect || got.ClaudeFound == nil || !*got.ClaudeFound || *got.CodexFound || *got.CopilotFound {
 		t.Fatalf("%+v", got)
 	}
-	if err := setupFailure(telemetry.SetupNoHistory, errors.New("no recent AI agent activity found")); err.Error() != "no recent AI agent activity found" {
+	if err := setupFailure(analytics.DramSetupFailedReason_NoHistory, errors.New("no recent AI agent activity found")); err.Error() != "no recent AI agent activity found" {
 		t.Fatalf("the message changed: %q", err)
 	}
 }
@@ -169,9 +170,9 @@ func TestScheduleChangesAreSentOnlyWhenItFlips(t *testing.T) {
 	if err := os.Remove(filepath.Join(config.ServiceDir(state), "installed.json")); err != nil {
 		t.Fatal(err)
 	}
-	g.scheduleChanged(true, telemetry.ViaSetup)
-	g.scheduleChanged(false, telemetry.ViaSetup)
-	if len(g.events) != 1 || g.events[0] != (telemetry.ScheduleChanged{On: false, Via: telemetry.ViaSetup}) {
+	g.scheduleChanged(true, analytics.DramScheduleChangedVia_Setup)
+	g.scheduleChanged(false, analytics.DramScheduleChangedVia_Setup)
+	if len(g.events) != 1 || g.events[0].Props != (analytics.DramScheduleChangedProperties{On: false, Via: analytics.DramScheduleChangedVia_Setup}) {
 		t.Fatalf("%+v", g.events)
 	}
 }

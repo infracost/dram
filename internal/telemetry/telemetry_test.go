@@ -2,136 +2,52 @@ package telemetry
 
 import (
 	"encoding/json"
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"reflect"
 	"regexp"
 	"strings"
 	"sync"
 	"testing"
+	"time"
+
+	a "github.com/infracost/analytics-go"
 )
 
-// events lists one value of every event type.
-func events() []Event {
-	return []Event{SetupCompleted{}, RunCompleted{}, ReportViewed{}, LoggedIn{}, EvidenceViewed{}, RecommendationActioned{}, RecommendationCreated{}, RecommendationChecked{}, RecommendationMeasured{}, RecommendationsViewed{}, HintSeen{},
-		SetupFailed{}, ScheduleChanged{}, PackChanged{}, TurnedOff{}}
-}
+var camelCase = regexp.MustCompile(`^[a-z][a-zA-Z0-9]*$`)
 
-var (
-	camelCase  = regexp.MustCompile(`^[a-z][a-zA-Z0-9]*$`)
-	eventNames = regexp.MustCompile(`^dram-[a-z]+(-[a-z]+)*$`)
-)
-
-func TestEveryPropertyIsAnEnumCountOrBoolean(t *testing.T) {
-	names := map[string]bool{}
-	for _, e := range events() {
-		typ := reflect.TypeOf(e)
-		if !eventNames.MatchString(e.Name()) || names[e.Name()] {
-			t.Errorf("%s: event name %q is not a new kebab-case dram name", typ.Name(), e.Name())
-		}
-		names[e.Name()] = true
-		checkProperties(t, typ)
-	}
-	// The install's state goes with every event, so it follows the same rules.
-	checkProperties(t, reflect.TypeOf(InstallState{}))
-}
-
-// checkAgentProperties holds each agent's flattened properties to the same
-// rules: a camelCase name for every agent, and the field types allowed.
-func checkAgentProperties(t *testing.T) {
-	t.Helper()
-	typ := reflect.TypeOf(AgentUsage{})
+// The install's state goes with every event and has no catalog type, so its
+// properties are held to the catalog's rules here.
+func TestInstallStatePropertiesAreEnumsCountsOrBooleans(t *testing.T) {
+	typ := reflect.TypeOf(InstallState{})
 	for i := range typ.NumField() {
 		f := typ.Field(i)
-		for _, a := range append(agentNames, AgentOther) {
-			if name := string(a) + f.Tag.Get("json"); !camelCase.MatchString(name) {
-				t.Errorf("AgentUsage.%s: property name %q is not camelCase", f.Name, name)
-			}
+		if tag := f.Tag.Get("json"); !camelCase.MatchString(tag) {
+			t.Errorf("InstallState.%s: property name %q is not camelCase", f.Name, tag)
 		}
 		switch f.Type.Kind() {
-		case reflect.Int, reflect.Int64:
-		case reflect.Float64:
-			if !strings.HasSuffix(f.Tag.Get("json"), "Usd") {
-				t.Errorf("AgentUsage.%s is a float: only a USD amount may be one", f.Name)
-			}
-		default:
-			t.Errorf("AgentUsage.%s is a %s: counts only", f.Name, f.Type.Kind())
-		}
-	}
-}
-
-func checkProperties(t *testing.T, typ reflect.Type) {
-	t.Helper()
-	for i := 0; i < typ.NumField(); i++ {
-		f := typ.Field(i)
-		tag := strings.Split(f.Tag.Get("json"), ",")[0]
-		if f.Type == reflect.TypeOf(ByAgent{}) {
-			checkAgentProperties(t)
-			continue
-		}
-		if f.Anonymous {
-			checkProperties(t, f.Type)
-			continue
-		}
-		if !camelCase.MatchString(tag) {
-			t.Errorf("%s.%s: property name %q is not camelCase", typ.Name(), f.Name, tag)
-		}
-		ft := f.Type
-		if ft.Kind() == reflect.Pointer || ft.Kind() == reflect.Slice {
-			ft = ft.Elem()
-		}
-		switch ft.Kind() {
-		case reflect.Bool, reflect.Int, reflect.Int64:
-		case reflect.Float64:
-			if !strings.HasSuffix(tag, "Usd") {
-				t.Errorf("%s.%s is a float: only a USD amount may be one", typ.Name(), f.Name)
-			}
+		case reflect.Bool, reflect.Int:
 		case reflect.String:
-			if ft.PkgPath() == "" {
-				t.Errorf("%s.%s is free-form text: use a declared enum type", typ.Name(), f.Name)
+			if f.Type.PkgPath() == "" {
+				t.Errorf("InstallState.%s is free-form text: use a declared enum type", f.Name)
 			}
 		default:
-			t.Errorf("%s.%s is a %s: properties are enums, counts, buckets and booleans only", typ.Name(), f.Name, ft.Kind())
+			t.Errorf("InstallState.%s is a %s", f.Name, f.Type.Kind())
 		}
 	}
 }
 
-func TestEventsListsEveryEventType(t *testing.T) {
-	fset := token.NewFileSet()
-	files, err := filepath.Glob("*.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	declared := map[string]bool{}
-	for _, path := range files {
-		if strings.HasSuffix(path, "_test.go") {
-			continue
-		}
-		f, err := parser.ParseFile(fset, path, nil, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, d := range f.Decls {
-			fn, ok := d.(*ast.FuncDecl)
-			if !ok || fn.Recv == nil || fn.Name.Name != "Name" {
-				continue
-			}
-			if id, ok := fn.Recv.List[0].Type.(*ast.Ident); ok {
-				declared[id.Name] = true
-			}
+func TestBucketsAreInTheCatalog(t *testing.T) {
+	now := time.Now()
+	for _, d := range []time.Duration{0, 2 * time.Hour, 5 * time.Hour, 2 * 24 * time.Hour, 5 * 24 * time.Hour, 10 * 24 * time.Hour, 20 * 24 * time.Hour, 40 * 24 * time.Hour} {
+		at := now.Add(-d)
+		if s := a.DramRecommendationActionedSinceFirstSetup(SinceSetupOf(&at, now)); !s.Valid() {
+			t.Errorf("SinceSetupOf %s = %q, not in the catalog", d, s)
 		}
 	}
-	listed := map[string]bool{}
-	for _, e := range events() {
-		listed[reflect.TypeOf(e).Name()] = true
-	}
-	if !reflect.DeepEqual(declared, listed) || len(listed) != 15 {
-		t.Fatalf("events() lists %v, the package declares %v", listed, declared)
+	if s := a.DramRecommendationActionedSinceFirstSetup(SinceSetupOf(nil, now)); !s.Valid() {
+		t.Errorf("SinceSetupOf nil = %q, not in the catalog", s)
 	}
 }
 

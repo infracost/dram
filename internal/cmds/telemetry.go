@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	analytics "github.com/infracost/analytics-go"
 	"github.com/infracost/dram/internal/agent"
 	"github.com/infracost/dram/internal/blocks/propose"
 	"github.com/infracost/dram/internal/collected"
@@ -20,9 +21,9 @@ import (
 	"github.com/infracost/dram/internal/telemetry"
 )
 
-func (g *globals) trackRun(r *store.Run, trigger telemetry.Trigger, started time.Time, err error, o runOutcome) {
+func (g *globals) trackRun(r *store.Run, trigger analytics.DramRunCompletedTrigger, started time.Time, err error, o runOutcome) {
 	o.recsOpen = g.openRecs()
-	g.track(runCompletedEvent(r, trigger, time.Since(started), err, o))
+	g.track(telemetry.Of(analytics.TrackDramRunCompleted, runCompletedEvent(r, trigger, time.Since(started), err, o)))
 }
 
 // openRecs is zero when the recommendations cannot be listed.
@@ -73,35 +74,43 @@ func readOf(r *collected.Report) historyRead {
 
 // runCompletedEvent describes a finished run in buckets, with what the model
 // calls this command made used.
-func runCompletedEvent(r *store.Run, trigger telemetry.Trigger, took time.Duration, err error, o runOutcome) telemetry.RunCompleted {
+func runCompletedEvent(r *store.Run, trigger analytics.DramRunCompletedTrigger, took time.Duration, err error, o runOutcome) analytics.DramRunCompletedProperties {
 	u := o.usage
-	e := telemetry.RunCompleted{
-		Trigger: trigger, DurationSeconds: int64(took.Seconds()), SessionCount: telemetry.SessionBucketOf(o.read.sessions),
-		ModelCalls: u.Calls, EstimatedCalls: u.EstimatedCalls, InputTokens: u.Input, OutputTokens: u.Output,
-		CachedTokens: u.CachedInput, CacheWriteTokens: u.CacheWrite, ChargedUSD: u.ChargedUSD.InexactFloat64(),
-		RecsOpen: o.recsOpen, AgentTokens: o.read.tokens, WindowDays: o.read.days,
+	e := analytics.DramRunCompletedProperties{
+		Trigger: trigger, DurationSeconds: int(took.Seconds()), SessionCount: telemetry.SessionBucketOf(o.read.sessions),
+		ModelCalls: &u.Calls, EstimatedCalls: &u.EstimatedCalls, InputTokens: telemetry.Ptr(int(u.Input)), OutputTokens: telemetry.Ptr(int(u.Output)),
+		CachedTokens: telemetry.Ptr(int(u.CachedInput)), CacheWriteTokens: telemetry.Ptr(int(u.CacheWrite)), ChargedUsd: telemetry.Ptr(u.ChargedUSD.InexactFloat64()),
+		RecsOpen: &o.recsOpen, AgentTokens: telemetry.Ptr(int(o.read.tokens)), WindowDays: &o.read.days,
 	}
 	if r != nil {
 		e.SessionCount = telemetry.SessionBucketOf(r.Sessions)
+		packs := make([]string, 0, len(r.Packs))
 		for _, p := range r.Packs {
-			e.Packs = append(e.Packs, telemetry.PackUsed(p.ID+"@"+p.Version))
+			packs = append(packs, p.ID+"@"+p.Version)
+		}
+		if len(packs) > 0 {
+			e.Packs = &packs
 		}
 	}
-	e.Agents = byAgentOf(o)
-	e.StopReason, e.ErrorClass = stopOf(err)
+	byAgentOf(o).Fill(&e)
+	stop, class := stopOf(err)
+	var recsNew, dropped, skippedBudget, skippedLimit, failed int
 	f := o.refresh
 	if f != nil {
-		e.RecsNew, e.RecsNewDropped = f.life.recsNew, f.life.dropped
-		e.CallsSkippedBudget, e.CallsSkippedLimit, e.CallsFailed = f.calls.SkippedBudget, f.calls.SkippedLimit, f.calls.Failed
+		recsNew, dropped = f.life.recsNew, f.life.dropped
+		skippedBudget, skippedLimit, failed = f.calls.SkippedBudget, f.calls.SkippedLimit, f.calls.Failed
 	}
 	switch {
 	case err != nil:
 	case o.refreshErr != nil:
-		e.StopReason, e.ErrorClass = stopOf(o.refreshErr)
+		stop, class = stopOf(o.refreshErr)
 	case f != nil:
-		e.StopReason, e.ErrorClass = callsStop(f.calls)
+		stop, class = callsStop(f.calls)
 	}
-	e.NoModel = e.StopReason == telemetry.StopNone && u.Calls == 0 && (f == nil || f.calls == propose.Outcomes{})
+	e.StopReason, e.ErrorClass = stop, &class
+	e.RecsNew, e.RecsNewDropped = &recsNew, &dropped
+	e.CallsSkippedBudget, e.CallsSkippedLimit, e.CallsFailed = &skippedBudget, &skippedLimit, &failed
+	e.NoModel = stop == analytics.DramRunCompletedStopReason_None && u.Calls == 0 && (f == nil || f.calls == propose.Outcomes{})
 	return e
 }
 
@@ -109,70 +118,70 @@ func byAgentOf(o runOutcome) telemetry.ByAgent {
 	b := telemetry.ByAgent{}
 	for a, u := range o.byAgent {
 		b.Add(telemetry.AgentNameOf(a), telemetry.AgentUsage{
-			ModelCalls: u.Calls, EstimatedCalls: u.EstimatedCalls, InputTokens: u.Input, OutputTokens: u.Output,
-			CachedTokens: u.CachedInput, CacheWriteTokens: u.CacheWrite, ChargedUSD: u.ChargedUSD.InexactFloat64(),
+			ModelCalls: u.Calls, EstimatedCalls: u.EstimatedCalls, InputTokens: int(u.Input), OutputTokens: int(u.Output),
+			CachedTokens: int(u.CachedInput), CacheWriteTokens: int(u.CacheWrite), ChargedUSD: u.ChargedUSD.InexactFloat64(),
 		})
 	}
 	for source, t := range o.read.bySource {
-		b.Add(telemetry.AgentNameOf(source), telemetry.AgentUsage{AgentTokens: t})
+		b.Add(telemetry.AgentNameOf(source), telemetry.AgentUsage{AgentTokens: int(t)})
 	}
 	return b
 }
 
-func stopOf(err error) (telemetry.StopReason, telemetry.ErrorClass) {
+func stopOf(err error) (analytics.DramRunCompletedStopReason, analytics.DramRunCompletedErrorClass) {
 	switch c := errorClassOf(err); c {
-	case telemetry.ErrorNone:
-		return telemetry.StopNone, c
-	case telemetry.ErrorInterrupted:
-		return telemetry.StopInterrupted, c
-	case telemetry.ErrorTimeLimit:
-		return telemetry.StopTimeLimit, c
-	case telemetry.ErrorAgentLimit:
-		return telemetry.StopAgentLimit, c
-	case telemetry.ErrorBudget:
-		return telemetry.StopBudgetLimit, c
+	case analytics.DramRunCompletedErrorClass_None:
+		return analytics.DramRunCompletedStopReason_None, c
+	case analytics.DramRunCompletedErrorClass_Interrupted:
+		return analytics.DramRunCompletedStopReason_Interrupted, c
+	case analytics.DramRunCompletedErrorClass_TimeLimit:
+		return analytics.DramRunCompletedStopReason_TimeLimit, c
+	case analytics.DramRunCompletedErrorClass_AgentLimit:
+		return analytics.DramRunCompletedStopReason_AgentLimit, c
+	case analytics.DramRunCompletedErrorClass_Budget:
+		return analytics.DramRunCompletedStopReason_BudgetLimit, c
 	default:
-		return telemetry.StopError, c
+		return analytics.DramRunCompletedStopReason_Error, c
 	}
 }
 
 // callsStop is why a refresh that returned no error proposed nothing. One
 // done call, or none to send, is no stop.
-func callsStop(o propose.Outcomes) (telemetry.StopReason, telemetry.ErrorClass) {
+func callsStop(o propose.Outcomes) (analytics.DramRunCompletedStopReason, analytics.DramRunCompletedErrorClass) {
 	switch {
 	case o.Done > 0:
 	case o.SkippedBudget > 0 && o.SkippedBudget >= o.SkippedLimit:
-		return telemetry.StopBudgetLimit, telemetry.ErrorBudget
+		return analytics.DramRunCompletedStopReason_BudgetLimit, analytics.DramRunCompletedErrorClass_Budget
 	case o.SkippedLimit > 0:
-		return telemetry.StopAgentLimit, telemetry.ErrorAgentLimit
+		return analytics.DramRunCompletedStopReason_AgentLimit, analytics.DramRunCompletedErrorClass_AgentLimit
 	case o.Failed > 0:
-		return telemetry.StopError, telemetry.ErrorAgentFailed
+		return analytics.DramRunCompletedStopReason_Error, analytics.DramRunCompletedErrorClass_AgentFailed
 	case o.SkippedUnavailable > 0:
-		return telemetry.StopError, telemetry.ErrorAgentUnavailable
+		return analytics.DramRunCompletedStopReason_Error, analytics.DramRunCompletedErrorClass_AgentUnavailable
 	case o.SkippedOther > 0:
-		return telemetry.StopError, telemetry.ErrorNoModel
+		return analytics.DramRunCompletedStopReason_Error, analytics.DramRunCompletedErrorClass_NoModel
 	}
-	return telemetry.StopNone, telemetry.ErrorNone
+	return analytics.DramRunCompletedStopReason_None, analytics.DramRunCompletedErrorClass_None
 }
 
 // classedError marks an error with what failed, where its type alone does not
 // say.
 type classedError struct {
-	class telemetry.ErrorClass
+	class analytics.DramRunCompletedErrorClass
 	err   error
 }
 
 func (e *classedError) Error() string { return e.err.Error() }
 func (e *classedError) Unwrap() error { return e.err }
 
-func classed(class telemetry.ErrorClass, err error) error {
+func classed(class analytics.DramRunCompletedErrorClass, err error) error {
 	if err == nil {
 		return nil
 	}
 	return &classedError{class, err}
 }
 
-func errorClassOf(err error) telemetry.ErrorClass {
+func errorClassOf(err error) analytics.DramRunCompletedErrorClass {
 	var (
 		interrupted *InterruptedError
 		limit       *agent.LimitError
@@ -184,83 +193,88 @@ func errorClassOf(err error) telemetry.ErrorClass {
 	)
 	switch {
 	case err == nil:
-		return telemetry.ErrorNone
+		return analytics.DramRunCompletedErrorClass_None
 	case errors.As(err, &interrupted), errors.Is(err, context.Canceled):
-		return telemetry.ErrorInterrupted
+		return analytics.DramRunCompletedErrorClass_Interrupted
 	case errors.Is(err, context.DeadlineExceeded):
-		return telemetry.ErrorTimeLimit
+		return analytics.DramRunCompletedErrorClass_TimeLimit
 	case errors.Is(err, fsutil.ErrHeld):
-		return telemetry.ErrorLockHeld
+		return analytics.DramRunCompletedErrorClass_LockHeld
 	case errors.As(err, &limit):
-		return telemetry.ErrorAgentLimit
+		return analytics.DramRunCompletedErrorClass_AgentLimit
 	case errors.Is(err, agent.ErrUnavailable), errors.As(err, &preflight), errors.As(err, &missing):
-		return telemetry.ErrorAgentUnavailable
+		return analytics.DramRunCompletedErrorClass_AgentUnavailable
 	case errors.As(err, &marked):
 		return marked.class
 	case errors.As(err, &legacy):
-		return telemetry.ErrorSettings
+		return analytics.DramRunCompletedErrorClass_Settings
 	case errors.As(err, &path):
-		return telemetry.ErrorStorage
+		return analytics.DramRunCompletedErrorClass_Storage
 	}
-	return telemetry.ErrorOther
+	return analytics.DramRunCompletedErrorClass_Other
 }
 
 // recVia is where a status change came from.
 type recVia struct {
-	view telemetry.RecView
+	view analytics.DramRecommendationActionedView
 	send bool
-	from telemetry.RecVia
+	from analytics.DramRecommendationActionedVia
 }
 
 // recActioned describes a status change from v's status to want. A note's
 // text is never sent.
-func recActioned(v propose.Rec, want string, withNote bool, via recVia) telemetry.RecommendationActioned {
-	e := telemetry.RecommendationActioned{
-		View: via.view, FromStatus: recStatusOf(v.Status), WithNote: withNote,
-		SinceFirstSetup: telemetry.SinceUnknown, Kind: telemetry.RecKindOf(v.Tag), Age: telemetry.AgeUnknown,
-		Via: cmp.Or(via.from, telemetry.ViaList),
-	}
-	e.PackRef = packRefOf(v.Recommendation)
-	e.Signal = telemetry.SignalNone
+func recActioned(v propose.Rec, want string, withNote bool, via recVia) analytics.DramRecommendationActionedProperties {
+	i := v.Recommendation
+	signal := ""
 	if v.Signal != nil {
-		e.Signal = telemetry.RecSignalOf(v.Signal.Type)
+		signal = v.Signal.Type
+	}
+	e := analytics.DramRecommendationActionedProperties{
+		View: via.view, FromStatus: recStatusOf[analytics.DramRecommendationActionedFromStatus](v.Status), WithNote: withNote,
+		SinceFirstSetup: analytics.DramRecommendationActionedSinceFirstSetup_Unknown,
+		Kind:            telemetry.RecKindOf[analytics.DramRecommendationActionedKind](v.Tag),
+		Age:             analytics.DramRecommendationActionedAge_Unknown,
+		Via:             cmp.Or(via.from, analytics.DramRecommendationActionedVia_List),
+		Pack:            telemetry.PackKindOf[analytics.DramRecommendationActionedPack](i.PackKind),
+		PackId:          telemetry.Opt(i.PackID), PackVersion: telemetry.Opt(i.PackVersion), PatternId: telemetry.Opt(i.PatternID),
+		Signal: telemetry.RecSignalOf[analytics.DramRecommendationActionedSignal](signal),
 	}
 	switch want {
 	case status.InProgress:
-		e.Action = telemetry.RecFix
+		e.Action = analytics.DramRecommendationActionedAction_Fix
 		if via.send {
-			e.Action = telemetry.RecSend
+			e.Action = analytics.DramRecommendationActionedAction_Send
 		}
 	case status.Fixed:
-		e.Action = telemetry.RecDone
+		e.Action = analytics.DramRecommendationActionedAction_Done
 	case status.Snoozed:
-		e.Action = telemetry.RecSnooze
+		e.Action = analytics.DramRecommendationActionedAction_Snooze
 	case status.Dismissed:
-		e.Action = telemetry.RecDismiss
+		e.Action = analytics.DramRecommendationActionedAction_Dismiss
 	case status.Open:
-		e.Action = telemetry.RecRestore
+		e.Action = analytics.DramRecommendationActionedAction_Restore
 		if v.Status == status.InProgress {
-			e.Action = telemetry.RecCancel
+			e.Action = analytics.DramRecommendationActionedAction_Cancel
 		}
 	}
 	return e
 }
 
-func (g *globals) trackRecsViewed(l propose.List, view telemetry.RecView, by telemetry.Opener) {
+func (g *globals) trackRecsViewed(l propose.List, view analytics.DramRecommendationActionedView, by analytics.DramRecommendationsViewedOpenedBy) {
 	open := 0
 	for _, v := range l.Items {
 		if v.Status == status.Open || v.Status == status.InProgress {
 			open++
 		}
 	}
-	g.track(telemetry.RecommendationsViewed{
-		View: view, OpenedBy: by, OpenCount: open, Stale: l.Stale,
-		SinceFirstSetup: sinceFirstSetup(g.state, time.Now()),
-	})
+	g.track(telemetry.Of(analytics.TrackDramRecommendationsViewed, analytics.DramRecommendationsViewedProperties{
+		View: analytics.DramRecommendationsViewedView(view), OpenedBy: by, OpenCount: open, Stale: l.Stale,
+		SinceFirstSetup: analytics.DramRecommendationsViewedSinceFirstSetup(sinceFirstSetup(g.state, time.Now())),
+	}))
 }
 
 // recIDOf is empty while telemetry is off, so the salt is never written then.
-func recIDOf(state, key string) telemetry.RecID {
+func recIDOf(state, key string) string {
 	s, err := config.LoadSettings(state)
 	if err != nil || telemetryConsent(s).Mode != telemetry.On {
 		return ""
@@ -290,9 +304,9 @@ func sinceFirstSetup(state string, now time.Time) telemetry.SinceSetup {
 
 // improvementMarks is the time since first setup, and whether an applying
 // action is the install's first.
-func improvementMarks(state string, a telemetry.RecAction, now time.Time) (telemetry.SinceSetup, bool) {
+func improvementMarks(state string, a analytics.DramRecommendationActionedAction, now time.Time) (telemetry.SinceSetup, bool) {
 	since := sinceFirstSetup(state, now)
-	if !a.Applies() {
+	if a != analytics.DramRecommendationActionedAction_Fix && a != analytics.DramRecommendationActionedAction_Send && a != analytics.DramRecommendationActionedAction_Done {
 		return since, false
 	}
 	first, err := telemetry.MarkImprovement(state, now)
@@ -300,7 +314,7 @@ func improvementMarks(state string, a telemetry.RecAction, now time.Time) (telem
 }
 
 func (g *globals) setupDone(agents []agent.Presence, scheduled bool) {
-	g.track(setupCompleted(agents, scheduled))
+	g.track(telemetry.Of(analytics.TrackDramSetupCompleted, setupCompleted(agents, scheduled)))
 }
 
 // markFirstSetup records the first setup once, when setup saves the settings.
@@ -331,24 +345,24 @@ func oldestRun(state string) (at time.Time, first bool) {
 	return at, len(ids) < store.Keep
 }
 
-func recStatusOf(s string) telemetry.RecStatus {
+func recStatusOf[T telemetry.Enum](s string) T {
 	switch s {
 	case status.Open:
-		return telemetry.RecOpen
+		return "open"
 	case status.InProgress:
-		return telemetry.RecInProgress
+		return "in-progress"
 	case status.Fixed:
-		return telemetry.RecFixed
+		return "fixed"
 	case status.Snoozed:
-		return telemetry.RecSnoozed
+		return "snoozed"
 	case status.Dismissed:
-		return telemetry.RecDismissed
+		return "dismissed"
 	}
-	return telemetry.RecOther
+	return "other"
 }
 
 type setupAttempt struct {
-	step      telemetry.SetupStep
+	step      analytics.DramSetupFailedStep
 	agents    []agent.Presence
 	looked    bool
 	completed bool
@@ -369,15 +383,15 @@ func (a *setupAttempt) done(g *globals, agents []agent.Presence, scheduled bool)
 
 // setupError is a setup error that knows why setup stopped.
 type setupError struct {
-	reason telemetry.SetupFailReason
-	step   telemetry.SetupStep
+	reason analytics.DramSetupFailedReason
+	step   analytics.DramSetupFailedStep
 	err    error
 }
 
 func (e *setupError) Error() string { return e.err.Error() }
 func (e *setupError) Unwrap() error { return e.err }
 
-func setupFailure(reason telemetry.SetupFailReason, err error) error {
+func setupFailure(reason analytics.DramSetupFailedReason, err error) error {
 	if err == nil {
 		return nil
 	}
@@ -385,17 +399,17 @@ func setupFailure(reason telemetry.SetupFailReason, err error) error {
 }
 
 // setupFailed is the one place setup failures are sent from.
-func setupFailed(err error, a *setupAttempt) telemetry.SetupFailed {
-	e := telemetry.SetupFailed{Reason: telemetry.SetupOther, Step: a.step}
+func setupFailed(err error, a *setupAttempt) analytics.DramSetupFailedProperties {
+	e := analytics.DramSetupFailedProperties{Reason: analytics.DramSetupFailedReason_Other, Step: a.step}
 	var known *setupError
 	var legacy *config.LegacyError
 	switch {
 	case a.interrupted, errors.Is(err, errSetupCancelled), errors.Is(err, context.Canceled):
-		e.Reason = telemetry.SetupCancelled
+		e.Reason = analytics.DramSetupFailedReason_Cancelled
 	case errors.As(err, &known):
 		e.Reason = known.reason
 	case errors.As(err, &legacy):
-		e.Reason = telemetry.SetupLegacySettings
+		e.Reason = analytics.DramSetupFailedReason_LegacySettings
 	}
 	if errors.As(err, &known) && known.step != "" {
 		e.Step = known.step

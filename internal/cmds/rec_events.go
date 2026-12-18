@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	analytics "github.com/infracost/analytics-go"
 	"github.com/infracost/dram/internal/blocks/propose"
 	"github.com/infracost/dram/internal/status"
 	"github.com/infracost/dram/internal/store"
@@ -53,14 +54,14 @@ func recLifeOf(state string, before, after *propose.Candidates, was status.Statu
 	})
 	out := recLife{recsNew: len(found), dropped: max(len(found)-maxCreated, 0)}
 	for _, v := range found[:min(len(found), maxCreated)] {
-		out.events = append(out.events, createdEvent(state, v, is, since))
+		out.events = append(out.events, telemetry.Of(analytics.TrackDramRecommendationCreated, createdEvent(state, v, is, since)))
 	}
 	for _, f := range checkedFixes(was, is) {
 		e := checkedEvent(state, f, cfgs, since, now)
-		if e.Outcome == telemetry.CheckConfirmed {
+		if e.Outcome == analytics.DramRecommendationCheckedOutcome_Confirmed {
 			e.FirstConfirmed, _ = telemetry.MarkConfirmed(state, now)
 		}
-		out.events = append(out.events, e)
+		out.events = append(out.events, telemetry.Of(analytics.TrackDramRecommendationChecked, e))
 	}
 	return out
 }
@@ -94,7 +95,7 @@ func newRecs(before, after *propose.Candidates, l propose.List) []propose.Rec {
 
 type checkedFix struct {
 	was     status.Entry
-	outcome telemetry.CheckOutcome
+	outcome analytics.DramRecommendationCheckedOutcome
 }
 
 // checkedFixes are the fixes in progress that the refresh closed or reopened,
@@ -108,33 +109,40 @@ func checkedFixes(was, is status.Statuses) []checkedFix {
 		}
 		switch e := is[k]; {
 		case propose.Confirmed(e):
-			out = append(out, checkedFix{b, telemetry.CheckConfirmed})
+			out = append(out, checkedFix{b, analytics.DramRecommendationCheckedOutcome_Confirmed})
 		case e.Status == status.Open && strings.HasPrefix(e.Note, propose.NoteNotFixed):
-			out = append(out, checkedFix{b, telemetry.CheckReopened})
+			out = append(out, checkedFix{b, analytics.DramRecommendationCheckedOutcome_Reopened})
 		}
 	}
 	return out
 }
 
-func createdEvent(state string, v propose.Rec, is status.Statuses, since telemetry.SinceSetup) telemetry.RecommendationCreated {
-	return telemetry.RecommendationCreated{
-		RecID:   recIDOf(state, status.Key(v.Recommendation)),
-		PackRef: packRefOf(v.Recommendation),
-		Kind:    telemetry.RecKindOf(v.Tag), SinceFirstSetup: since, AfterConfirmedFix: confirmedBefore(is, v.Recommendation),
+func createdEvent(state string, v propose.Rec, is status.Statuses, since telemetry.SinceSetup) analytics.DramRecommendationCreatedProperties {
+	i := v.Recommendation
+	return analytics.DramRecommendationCreatedProperties{
+		RecId:  telemetry.Opt(recIDOf(state, status.Key(i))),
+		Pack:   telemetry.PackKindOf[analytics.DramRecommendationCreatedPack](i.PackKind),
+		PackId: telemetry.Opt(i.PackID), PackVersion: telemetry.Opt(i.PackVersion), PatternId: telemetry.Opt(i.PatternID),
+		Kind:            telemetry.RecKindOf[analytics.DramRecommendationCreatedKind](v.Tag),
+		SinceFirstSetup: analytics.DramRecommendationCreatedSinceFirstSetup(since), AfterConfirmedFix: confirmedBefore(is, i),
 	}
 }
 
-func checkedEvent(state string, f checkedFix, cfgs propose.Configs, since telemetry.SinceSetup, now time.Time) telemetry.RecommendationChecked {
+func checkedEvent(state string, f checkedFix, cfgs propose.Configs, since telemetry.SinceSetup, now time.Time) analytics.DramRecommendationCheckedProperties {
 	i := f.was.Item
 	signal := ""
 	if i.Signal != nil {
 		signal = i.Signal.Type
 	}
-	return telemetry.RecommendationChecked{
-		Outcome: f.outcome, PackRef: packRefOf(i),
-		Kind: telemetry.RecKindOf(cfgs.Tag(i)), Signal: telemetry.RecSignalOf(signal),
-		DaysSinceFix: telemetry.AgeOf(&f.was.At, now), SinceFirstSetup: since,
-		RecID: recIDOf(state, status.Key(i)),
+	return analytics.DramRecommendationCheckedProperties{
+		Outcome: f.outcome,
+		Pack:    telemetry.PackKindOf[analytics.DramRecommendationCheckedPack](i.PackKind),
+		PackId:  telemetry.Opt(i.PackID), PackVersion: telemetry.Opt(i.PackVersion), PatternId: telemetry.Opt(i.PatternID),
+		Kind:            telemetry.RecKindOf[analytics.DramRecommendationCheckedKind](cfgs.Tag(i)),
+		Signal:          telemetry.RecSignalOf[analytics.DramRecommendationCheckedSignal](signal),
+		DaysSinceFix:    telemetry.AgeOf[analytics.DramRecommendationCheckedDaysSinceFix](&f.was.At, now),
+		SinceFirstSetup: analytics.DramRecommendationCheckedSinceFirstSetup(since),
+		RecId:           telemetry.Opt(recIDOf(state, status.Key(i))),
 	}
 }
 
@@ -159,30 +167,26 @@ func measuredEvents(state string, found []propose.Measurement, now time.Time) []
 			continue
 		}
 		sent[m.Key] = true
-		out = append(out, measuredEvent(state, m, cfgs, since, now))
+		out = append(out, telemetry.Of(analytics.TrackDramRecommendationMeasured, measuredEvent(state, m, cfgs, since, now)))
 	}
 	return out
 }
 
-func measuredEvent(state string, m propose.Measurement, cfgs propose.Configs, since telemetry.SinceSetup, now time.Time) telemetry.RecommendationMeasured {
+func measuredEvent(state string, m propose.Measurement, cfgs propose.Configs, since telemetry.SinceSetup, now time.Time) analytics.DramRecommendationMeasuredProperties {
 	i := m.Entry.Item
-	return telemetry.RecommendationMeasured{
-		RecID: recIDOf(state, m.Key), Status: recStatusOf(m.Entry.Status),
+	return analytics.DramRecommendationMeasuredProperties{
+		RecId:     telemetry.Opt(recIDOf(state, m.Key)),
+		Status:    recStatusOf[analytics.DramRecommendationMeasuredStatus](m.Entry.Status),
 		Confirmed: propose.Confirmed(m.Entry),
-		PackRef:   packRefOf(i),
-		Kind:      telemetry.RecKindOf(cfgs.Tag(i)), Signal: telemetry.RecSignalOf(i.Signal.Type),
+		Pack:      telemetry.PackKindOf[analytics.DramRecommendationMeasuredPack](i.PackKind),
+		PackId:    telemetry.Opt(i.PackID), PackVersion: telemetry.Opt(i.PackVersion), PatternId: telemetry.Opt(i.PatternID),
+		Kind:             telemetry.RecKindOf[analytics.DramRecommendationMeasuredKind](cfgs.Tag(i)),
+		Signal:           telemetry.RecSignalOf[analytics.DramRecommendationMeasuredSignal](i.Signal.Type),
 		DaysInStatus:     int(now.Sub(m.Entry.At) / (24 * time.Hour)),
 		OccurrencesSince: m.Occurrences, SessionsSince: m.Sessions,
 		OccurrencesBefore: i.Rate.Occurrences, SessionsBefore: i.Rate.Sessions,
 		FallsByPercent: m.Config.FallsByPercent, AfterSessions: m.Config.AfterSessions,
-		SinceFirstSetup: since,
-	}
-}
-
-func packRefOf(i store.Recommendation) telemetry.PackRef {
-	return telemetry.PackRef{
-		Pack: telemetry.PackKindOf(i.PackKind), PackID: telemetry.PackID(i.PackID), PackVersion: telemetry.PackVersion(i.PackVersion),
-		PatternID: telemetry.PatternID(i.PatternID),
+		SinceFirstSetup: analytics.DramRecommendationMeasuredSinceFirstSetup(since),
 	}
 }
 

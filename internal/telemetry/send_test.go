@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	a "github.com/infracost/analytics-go"
 )
 
 func TestMain(m *testing.M) {
@@ -27,7 +29,7 @@ func on(state, endpoint string) Options {
 func TestFinishSendsEachEvent(t *testing.T) {
 	c := &collector{}
 	state := t.TempDir()
-	Send(context.Background(), on(state, c.server(t)), []Event{ReportViewed{Format: FormatTerminal}, LoggedIn{Method: LoginBrowser}})
+	Send(context.Background(), on(state, c.server(t)), []Event{Of(a.TrackDramReportViewed, a.DramReportViewedProperties{Format: a.DramReportViewedFormat_Terminal}), Of(a.TrackDramLogin, a.DramLoginProperties{Method: a.DramLoginMethod_Browser})})
 	if len(c.bodies) != 2 {
 		t.Fatalf("sent %d", len(c.bodies))
 	}
@@ -40,7 +42,7 @@ func TestFinishSendsEachEvent(t *testing.T) {
 
 func TestFinishGivesUpQuietlyWhenTheEndpointIsDown(t *testing.T) {
 	start := time.Now()
-	Send(context.Background(), on(t.TempDir(), TestEndpoint), []Event{LoggedIn{Method: LoginBrowser}, LoggedIn{Method: LoginDevice}})
+	Send(context.Background(), on(t.TempDir(), TestEndpoint), []Event{Of(a.TrackDramLogin, a.DramLoginProperties{Method: a.DramLoginMethod_Browser}), Of(a.TrackDramLogin, a.DramLoginProperties{Method: a.DramLoginMethod_Device})})
 	if d := time.Since(start); d >= sendTimeout {
 		t.Fatalf("telemetry took %s", d)
 	}
@@ -53,7 +55,7 @@ func TestFinishStopsAtTheFirstRejectedEvent(t *testing.T) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 	}))
 	t.Cleanup(s.Close)
-	Send(context.Background(), on(t.TempDir(), s.URL), []Event{LoggedIn{Method: LoginBrowser}, LoggedIn{Method: LoginDevice}})
+	Send(context.Background(), on(t.TempDir(), s.URL), []Event{Of(a.TrackDramLogin, a.DramLoginProperties{Method: a.DramLoginMethod_Browser}), Of(a.TrackDramLogin, a.DramLoginProperties{Method: a.DramLoginMethod_Device})})
 	if posts != 1 {
 		t.Fatalf("posted %d events after a rejection", posts)
 	}
@@ -73,9 +75,9 @@ func TestARefreshSendsItsRunBeforeEachRecommendationsEvents(t *testing.T) {
 	t.Cleanup(s.Close)
 	events := []Event{}
 	for range 50 {
-		events = append(events, RecommendationCreated{Kind: KindConfig})
+		events = append(events, Of(a.TrackDramRecommendationCreated, a.DramRecommendationCreatedProperties{Kind: a.DramRecommendationCreatedKind_Config}))
 	}
-	events = append(events, RunCompleted{Trigger: TriggerRefresh})
+	events = append(events, Of(a.TrackDramRunCompleted, a.DramRunCompletedProperties{Trigger: a.DramRunCompletedTrigger_Refresh}))
 	Send(context.Background(), on(t.TempDir(), s.URL), events)
 	// One at a time, 51 posts of 50ms would pass the deadline before the run.
 	if len(names) != 51 || names[0] != "dram-run-completed" {
@@ -94,9 +96,9 @@ func TestARejectedRecommendationEventStopsTheRest(t *testing.T) {
 		}
 	}))
 	t.Cleanup(s.Close)
-	events := []Event{RunCompleted{Trigger: TriggerRefresh}}
+	events := []Event{Of(a.TrackDramRunCompleted, a.DramRunCompletedProperties{Trigger: a.DramRunCompletedTrigger_Refresh})}
 	for range 50 {
-		events = append(events, RecommendationCreated{Kind: KindConfig})
+		events = append(events, Of(a.TrackDramRecommendationCreated, a.DramRecommendationCreatedProperties{Kind: a.DramRecommendationCreatedKind_Config}))
 	}
 	Send(context.Background(), on(t.TempDir(), s.URL), events)
 	if n := posts.Load(); n > 1+postsInFlight {
@@ -109,7 +111,7 @@ func TestFinishReadsConsentOnce(t *testing.T) {
 	o := on(t.TempDir(), c.server(t))
 	calls := 0
 	o.Consent = func() Status { calls++; return Status{Mode: On} }
-	Send(context.Background(), o, []Event{LoggedIn{Method: LoginBrowser}, LoggedIn{Method: LoginDevice}})
+	Send(context.Background(), o, []Event{Of(a.TrackDramLogin, a.DramLoginProperties{Method: a.DramLoginMethod_Browser}), Of(a.TrackDramLogin, a.DramLoginProperties{Method: a.DramLoginMethod_Device})})
 	if calls != 1 || len(c.bodies) != 2 {
 		t.Fatalf("consent read %d times, sent %d", calls, len(c.bodies))
 	}
@@ -119,18 +121,18 @@ func TestOptOutSendsNothingAndDeletesTheInstallID(t *testing.T) {
 	c := &collector{}
 	state := t.TempDir()
 	endpoint := c.server(t)
-	Send(context.Background(), on(state, endpoint), []Event{LoggedIn{Method: LoginBrowser}})
+	Send(context.Background(), on(state, endpoint), []Event{Of(a.TrackDramLogin, a.DramLoginProperties{Method: a.DramLoginMethod_Browser})})
 	first, _ := installID(state)
 	off := on(state, endpoint)
 	off.Consent = func() Status { return Status{Mode: Off, Reason: EnvDoNotTrack} }
-	Send(context.Background(), off, []Event{LoggedIn{Method: LoginBrowser}})
+	Send(context.Background(), off, []Event{Of(a.TrackDramLogin, a.DramLoginProperties{Method: a.DramLoginMethod_Browser})})
 	if len(c.bodies) != 1 {
 		t.Fatalf("sent %d after the opt-out", len(c.bodies)-1)
 	}
 	if _, err := os.Stat(filepath.Join(state, installIDFile)); !os.IsNotExist(err) {
 		t.Fatal("the install id survived the opt-out")
 	}
-	Send(context.Background(), on(state, endpoint), []Event{LoggedIn{Method: LoginBrowser}})
+	Send(context.Background(), on(state, endpoint), []Event{Of(a.TrackDramLogin, a.DramLoginProperties{Method: a.DramLoginMethod_Browser})})
 	if again, _ := installID(state); again == first {
 		t.Fatal("opting back in kept the old install id")
 	}
@@ -181,7 +183,7 @@ func TestOptOutKeepsTheInfracostCLIID(t *testing.T) {
 	t.Cleanup(func() { sharedIDFile = "" })
 	off := on(t.TempDir(), TestEndpoint)
 	off.Consent = func() Status { return Status{Mode: Off, Reason: EnvDoNotTrack} }
-	Send(context.Background(), off, []Event{LoggedIn{Method: LoginBrowser}})
+	Send(context.Background(), off, []Event{Of(a.TrackDramLogin, a.DramLoginProperties{Method: a.DramLoginMethod_Browser})})
 	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("the opt-out removed the cli install id: %v", err)
 	}
@@ -218,7 +220,7 @@ func TestFinishSendsTheLoginWithEachEvent(t *testing.T) {
 	o := on(t.TempDir(), asLoginEndpoint(t, c.server(t)))
 	calls := 0
 	o.Identity = func() Identity { calls++; return Identity{Token: "tok", OrgID: "org-1"} }
-	Send(context.Background(), o, []Event{LoggedIn{Method: LoginBrowser}, ReportViewed{Format: FormatTerminal}})
+	Send(context.Background(), o, []Event{Of(a.TrackDramLogin, a.DramLoginProperties{Method: a.DramLoginMethod_Browser}), Of(a.TrackDramReportViewed, a.DramReportViewedProperties{Format: a.DramReportViewedFormat_Terminal})})
 	if len(c.headers) != 2 || calls != 1 {
 		t.Fatalf("sent %d, identity read %d times", len(c.headers), calls)
 	}
@@ -235,7 +237,7 @@ func TestFinishSendsTheLoginOnlyToTheDefaultEndpoint(t *testing.T) {
 	o := on(t.TempDir(), c.server(t))
 	read := false
 	o.Identity = func() Identity { read = true; return Identity{Token: "tok", OrgID: "org-1"} }
-	Send(context.Background(), o, []Event{ReportViewed{Format: FormatTerminal}})
+	Send(context.Background(), o, []Event{Of(a.TrackDramReportViewed, a.DramReportViewedProperties{Format: a.DramReportViewedFormat_Terminal})})
 	if read || len(c.headers) != 1 || c.headers[0].Get("Authorization") != "" || c.headers[0].Get("X-Infracost-Org-Id") != "" {
 		t.Fatalf("identity read %v, headers %v", read, c.headers)
 	}
@@ -245,7 +247,7 @@ func TestFinishSendsNoLoginHeadersWithoutAToken(t *testing.T) {
 	c := &collector{}
 	o := on(t.TempDir(), asLoginEndpoint(t, c.server(t)))
 	o.Identity = func() Identity { return Identity{OrgID: "org-1"} }
-	Send(context.Background(), o, []Event{ReportViewed{Format: FormatTerminal}})
+	Send(context.Background(), o, []Event{Of(a.TrackDramReportViewed, a.DramReportViewedProperties{Format: a.DramReportViewedFormat_Terminal})})
 	if len(c.headers) != 1 || c.headers[0].Get("Authorization") != "" || c.headers[0].Get("X-Infracost-Org-Id") != "" {
 		t.Fatalf("headers %v", c.headers)
 	}
@@ -261,7 +263,7 @@ func TestFinishDoesNotFollowRedirects(t *testing.T) {
 	t.Cleanup(redirect.Close)
 	o := on(t.TempDir(), asLoginEndpoint(t, redirect.URL))
 	o.Identity = func() Identity { return Identity{Token: "tok"} }
-	Send(context.Background(), o, []Event{ReportViewed{Format: FormatTerminal}})
+	Send(context.Background(), o, []Event{Of(a.TrackDramReportViewed, a.DramReportViewedProperties{Format: a.DramReportViewedFormat_Terminal})})
 	if followed {
 		t.Fatal("followed the redirect")
 	}
@@ -275,7 +277,7 @@ func TestEveryEventCarriesTheInstallStateAndItsOwnPropertiesWin(t *testing.T) {
 		reads++
 		return InstallState{SinceFirstSetup: SinceUnder1d, ScheduleOn: true, PacksAdded: 3, InstallMethod: InstallGo}
 	}
-	Send(context.Background(), o, []Event{LoggedIn{Method: LoginBrowser}, SetupCompleted{ScheduleOn: false}})
+	Send(context.Background(), o, []Event{Of(a.TrackDramLogin, a.DramLoginProperties{Method: a.DramLoginMethod_Browser}), Of(a.TrackDramSetupCompleted, a.DramSetupCompletedProperties{ScheduleOn: false})})
 	if len(c.bodies) != 2 || reads != 1 {
 		t.Fatalf("sent %d, read the install state %d times", len(c.bodies), reads)
 	}
@@ -292,5 +294,5 @@ func TestNoInstallStateIsReadWhenTelemetryIsOff(t *testing.T) {
 	o := on(t.TempDir(), TestEndpoint)
 	o.Consent = func() Status { return Status{Mode: Off} }
 	o.Install = func() InstallState { t.Fatal("read the install state with telemetry off"); return InstallState{} }
-	Send(context.Background(), o, []Event{LoggedIn{Method: LoginBrowser}})
+	Send(context.Background(), o, []Event{Of(a.TrackDramLogin, a.DramLoginProperties{Method: a.DramLoginMethod_Browser})})
 }

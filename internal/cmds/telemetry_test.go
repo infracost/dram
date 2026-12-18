@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	analytics "github.com/infracost/analytics-go"
 	"github.com/infracost/dram/internal/agent"
 	"github.com/infracost/dram/internal/blocks/propose"
 	"github.com/infracost/dram/internal/collected"
@@ -163,14 +164,16 @@ func TestRunCompletedEventCarriesTheModelCallsUsage(t *testing.T) {
 	}
 	o := runOutcome{usage: u, byAgent: map[string]collected.RunUsage{"claude": claude, "codex": codex}, refresh: &refreshOutcome{calls: propose.Outcomes{Done: 2}},
 		read: historyRead{tokens: 5000, bySource: map[string]int64{"claude": 4000, "copilot": 1000}}}
-	got := runCompletedEvent(nil, telemetry.TriggerRefresh, 0, nil, o)
-	want := telemetry.RunCompleted{Trigger: telemetry.TriggerRefresh, SessionCount: telemetry.SessionsZero, StopReason: telemetry.StopNone, ErrorClass: telemetry.ErrorNone,
-		ModelCalls: 2, EstimatedCalls: 1, InputTokens: 52000, OutputTokens: 2000, CachedTokens: 30000, CacheWriteTokens: 1500, ChargedUSD: 0.0412, AgentTokens: 5000,
-		Agents: telemetry.ByAgent{
-			telemetry.AgentClaude:  {ModelCalls: 1, InputTokens: 52000, OutputTokens: 2000, CachedTokens: 30000, CacheWriteTokens: 1500, ChargedUSD: 0.0312, AgentTokens: 4000},
-			telemetry.AgentCodex:   {ModelCalls: 1, EstimatedCalls: 1, ChargedUSD: 0.01},
-			telemetry.AgentCopilot: {AgentTokens: 1000},
-		}}
+	got := runCompletedEvent(nil, analytics.DramRunCompletedTrigger_Refresh, 0, nil, o)
+	p := telemetry.Ptr[int]
+	want := analytics.DramRunCompletedProperties{Trigger: analytics.DramRunCompletedTrigger_Refresh, SessionCount: analytics.DramRunCompletedSessionCount_Zero, StopReason: analytics.DramRunCompletedStopReason_None, ErrorClass: telemetry.Ptr(analytics.DramRunCompletedErrorClass_None),
+		ModelCalls: p(2), EstimatedCalls: p(1), InputTokens: p(52000), OutputTokens: p(2000), CachedTokens: p(30000), CacheWriteTokens: p(1500), ChargedUsd: telemetry.Ptr(0.0412), AgentTokens: p(5000),
+		RecsNew: p(0), RecsNewDropped: p(0), RecsOpen: p(0), CallsSkippedBudget: p(0), CallsSkippedLimit: p(0), CallsFailed: p(0), WindowDays: p(0)}
+	telemetry.ByAgent{
+		telemetry.AgentClaude:  {ModelCalls: 1, InputTokens: 52000, OutputTokens: 2000, CachedTokens: 30000, CacheWriteTokens: 1500, ChargedUSD: 0.0312, AgentTokens: 4000},
+		telemetry.AgentCodex:   {ModelCalls: 1, EstimatedCalls: 1, ChargedUSD: 0.01},
+		telemetry.AgentCopilot: {AgentTokens: 1000},
+	}.Fill(&want)
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v\nwant %+v", got, want)
 	}
@@ -178,20 +181,23 @@ func TestRunCompletedEventCarriesTheModelCallsUsage(t *testing.T) {
 
 func TestRunCompletedEventBucketsTheRun(t *testing.T) {
 	r := &store.Run{Sessions: 12}
-	got := runCompletedEvent(r, telemetry.TriggerScheduled, 95*time.Second, nil, runOutcome{read: historyRead{sessions: 12, tokens: 900, days: 7}, recsOpen: 4})
-	want := telemetry.RunCompleted{Trigger: telemetry.TriggerScheduled, DurationSeconds: 95, SessionCount: telemetry.SessionsUnder50, StopReason: telemetry.StopNone, ErrorClass: telemetry.ErrorNone,
-		NoModel: true, RecsOpen: 4, AgentTokens: 900, WindowDays: 7, Agents: telemetry.ByAgent{}}
+	got := runCompletedEvent(r, analytics.DramRunCompletedTrigger_Scheduled, 95*time.Second, nil, runOutcome{read: historyRead{sessions: 12, tokens: 900, days: 7}, recsOpen: 4})
+	p := telemetry.Ptr[int]
+	want := analytics.DramRunCompletedProperties{Trigger: analytics.DramRunCompletedTrigger_Scheduled, DurationSeconds: 95, SessionCount: analytics.DramRunCompletedSessionCount_Under50, StopReason: analytics.DramRunCompletedStopReason_None, ErrorClass: telemetry.Ptr(analytics.DramRunCompletedErrorClass_None),
+		NoModel: true, RecsOpen: p(4), AgentTokens: p(900), WindowDays: p(7),
+		ModelCalls: p(0), EstimatedCalls: p(0), InputTokens: p(0), OutputTokens: p(0), CachedTokens: p(0), CacheWriteTokens: p(0), ChargedUsd: telemetry.Ptr(0.0),
+		RecsNew: p(0), RecsNewDropped: p(0), CallsSkippedBudget: p(0), CallsSkippedLimit: p(0), CallsFailed: p(0)}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v\nwant %+v", got, want)
 	}
-	failed := runCompletedEvent(r, telemetry.TriggerManual, 0, fmt.Errorf("pass: %w", context.Canceled), runOutcome{})
-	if failed.StopReason != telemetry.StopInterrupted || failed.ErrorClass != telemetry.ErrorInterrupted || failed.NoModel {
+	failed := runCompletedEvent(r, analytics.DramRunCompletedTrigger_Manual, 0, fmt.Errorf("pass: %w", context.Canceled), runOutcome{})
+	if failed.StopReason != analytics.DramRunCompletedStopReason_Interrupted || *failed.ErrorClass != analytics.DramRunCompletedErrorClass_Interrupted || failed.NoModel {
 		t.Fatalf("failed run %+v", failed)
 	}
-	if e := runCompletedEvent(nil, telemetry.TriggerManual, 0, nil, runOutcome{}); e.SessionCount != telemetry.SessionsZero {
+	if e := runCompletedEvent(nil, analytics.DramRunCompletedTrigger_Manual, 0, nil, runOutcome{}); e.SessionCount != analytics.DramRunCompletedSessionCount_Zero {
 		t.Fatalf("run without a saved run %+v", e)
 	}
-	if e := runCompletedEvent(nil, telemetry.TriggerRefresh, 0, nil, runOutcome{read: historyRead{sessions: 60}}); e.SessionCount != telemetry.SessionsUnder200 {
+	if e := runCompletedEvent(nil, analytics.DramRunCompletedTrigger_Refresh, 0, nil, runOutcome{read: historyRead{sessions: 60}}); e.SessionCount != analytics.DramRunCompletedSessionCount_Under200 {
 		t.Fatalf("a refresh counts the sessions it read: %+v", e)
 	}
 }
@@ -220,45 +226,45 @@ func TestARunReportsWhatStoppedItsRefresh(t *testing.T) {
 	cases := []struct {
 		name    string
 		o       runOutcome
-		stop    telemetry.StopReason
-		class   telemetry.ErrorClass
+		stop    analytics.DramRunCompletedStopReason
+		class   analytics.DramRunCompletedErrorClass
 		noModel bool
 	}{
-		{"refresh failed", runOutcome{refreshErr: fmt.Errorf("refresh: %w", fsutil.ErrHeld)}, telemetry.StopError, telemetry.ErrorLockHeld, false},
-		{"refresh out of time", runOutcome{refreshErr: context.DeadlineExceeded}, telemetry.StopTimeLimit, telemetry.ErrorTimeLimit, false},
-		{"budget", runOutcome{refresh: &refreshOutcome{calls: propose.Outcomes{SkippedBudget: 2, SkippedLimit: 1}}}, telemetry.StopBudgetLimit, telemetry.ErrorBudget, false},
-		{"limit", runOutcome{refresh: &refreshOutcome{calls: propose.Outcomes{SkippedLimit: 1, Failed: 1}}}, telemetry.StopAgentLimit, telemetry.ErrorAgentLimit, false},
-		{"all failed", runOutcome{refresh: &refreshOutcome{calls: propose.Outcomes{Failed: 2}}}, telemetry.StopError, telemetry.ErrorAgentFailed, false},
-		{"no agent", runOutcome{refresh: &refreshOutcome{calls: propose.Outcomes{SkippedUnavailable: 1, SkippedOther: 1}}}, telemetry.StopError, telemetry.ErrorAgentUnavailable, false},
-		{"no model", runOutcome{refresh: &refreshOutcome{calls: propose.Outcomes{SkippedOther: 1}}}, telemetry.StopError, telemetry.ErrorNoModel, false},
-		{"one done", runOutcome{refresh: &refreshOutcome{calls: propose.Outcomes{Done: 1, SkippedBudget: 3}}}, telemetry.StopNone, telemetry.ErrorNone, false},
-		{"nothing new to read", runOutcome{refresh: &refreshOutcome{}}, telemetry.StopNone, telemetry.ErrorNone, true},
-		{"no refresh", runOutcome{}, telemetry.StopNone, telemetry.ErrorNone, true},
+		{"refresh failed", runOutcome{refreshErr: fmt.Errorf("refresh: %w", fsutil.ErrHeld)}, analytics.DramRunCompletedStopReason_Error, analytics.DramRunCompletedErrorClass_LockHeld, false},
+		{"refresh out of time", runOutcome{refreshErr: context.DeadlineExceeded}, analytics.DramRunCompletedStopReason_TimeLimit, analytics.DramRunCompletedErrorClass_TimeLimit, false},
+		{"budget", runOutcome{refresh: &refreshOutcome{calls: propose.Outcomes{SkippedBudget: 2, SkippedLimit: 1}}}, analytics.DramRunCompletedStopReason_BudgetLimit, analytics.DramRunCompletedErrorClass_Budget, false},
+		{"limit", runOutcome{refresh: &refreshOutcome{calls: propose.Outcomes{SkippedLimit: 1, Failed: 1}}}, analytics.DramRunCompletedStopReason_AgentLimit, analytics.DramRunCompletedErrorClass_AgentLimit, false},
+		{"all failed", runOutcome{refresh: &refreshOutcome{calls: propose.Outcomes{Failed: 2}}}, analytics.DramRunCompletedStopReason_Error, analytics.DramRunCompletedErrorClass_AgentFailed, false},
+		{"no agent", runOutcome{refresh: &refreshOutcome{calls: propose.Outcomes{SkippedUnavailable: 1, SkippedOther: 1}}}, analytics.DramRunCompletedStopReason_Error, analytics.DramRunCompletedErrorClass_AgentUnavailable, false},
+		{"no model", runOutcome{refresh: &refreshOutcome{calls: propose.Outcomes{SkippedOther: 1}}}, analytics.DramRunCompletedStopReason_Error, analytics.DramRunCompletedErrorClass_NoModel, false},
+		{"one done", runOutcome{refresh: &refreshOutcome{calls: propose.Outcomes{Done: 1, SkippedBudget: 3}}}, analytics.DramRunCompletedStopReason_None, analytics.DramRunCompletedErrorClass_None, false},
+		{"nothing new to read", runOutcome{refresh: &refreshOutcome{}}, analytics.DramRunCompletedStopReason_None, analytics.DramRunCompletedErrorClass_None, true},
+		{"no refresh", runOutcome{}, analytics.DramRunCompletedStopReason_None, analytics.DramRunCompletedErrorClass_None, true},
 	}
 	for _, c := range cases {
-		e := runCompletedEvent(&store.Run{}, telemetry.TriggerManual, 0, nil, c.o)
-		if e.StopReason != c.stop || e.ErrorClass != c.class || e.NoModel != c.noModel {
-			t.Errorf("%s: %s %s noModel %v", c.name, e.StopReason, e.ErrorClass, e.NoModel)
+		e := runCompletedEvent(&store.Run{}, analytics.DramRunCompletedTrigger_Manual, 0, nil, c.o)
+		if e.StopReason != c.stop || *e.ErrorClass != c.class || e.NoModel != c.noModel {
+			t.Errorf("%s: %s %s noModel %v", c.name, e.StopReason, *e.ErrorClass, e.NoModel)
 		}
 	}
-	e := runCompletedEvent(&store.Run{}, telemetry.TriggerManual, 0, nil, runOutcome{refresh: &refreshOutcome{calls: propose.Outcomes{Done: 1, SkippedBudget: 2, SkippedLimit: 3, Failed: 4}, life: recLife{recsNew: 60, dropped: 10}}})
-	if e.CallsSkippedBudget != 2 || e.CallsSkippedLimit != 3 || e.CallsFailed != 4 || e.RecsNew != 60 || e.RecsNewDropped != 10 {
+	e := runCompletedEvent(&store.Run{}, analytics.DramRunCompletedTrigger_Manual, 0, nil, runOutcome{refresh: &refreshOutcome{calls: propose.Outcomes{Done: 1, SkippedBudget: 2, SkippedLimit: 3, Failed: 4}, life: recLife{recsNew: 60, dropped: 10}}})
+	if *e.CallsSkippedBudget != 2 || *e.CallsSkippedLimit != 3 || *e.CallsFailed != 4 || *e.RecsNew != 60 || *e.RecsNewDropped != 10 {
 		t.Fatalf("counts %+v", e)
 	}
 }
 
 func TestErrorClassOf(t *testing.T) {
-	cases := map[telemetry.ErrorClass]error{
-		telemetry.ErrorNone:             nil,
-		telemetry.ErrorInterrupted:      &InterruptedError{Err: errors.New("signal")},
-		telemetry.ErrorTimeLimit:        fmt.Errorf("pass: %w", context.DeadlineExceeded),
-		telemetry.ErrorLockHeld:         fmt.Errorf("another run: %w", fsutil.ErrHeld),
-		telemetry.ErrorAgentLimit:       &agent.LimitError{Agent: "claude"},
-		telemetry.ErrorAgentUnavailable: &agent.PreflightError{Err: errors.New("no claude")},
-		telemetry.ErrorSettings:         classed(telemetry.ErrorSettings, errors.New("days must be positive")),
-		telemetry.ErrorPacks:            classed(telemetry.ErrorPacks, errors.New("bad pack")),
-		telemetry.ErrorStorage:          &fs.PathError{Op: "open", Path: "x", Err: fs.ErrPermission},
-		telemetry.ErrorOther:            errors.New("boom"),
+	cases := map[analytics.DramRunCompletedErrorClass]error{
+		analytics.DramRunCompletedErrorClass_None:             nil,
+		analytics.DramRunCompletedErrorClass_Interrupted:      &InterruptedError{Err: errors.New("signal")},
+		analytics.DramRunCompletedErrorClass_TimeLimit:        fmt.Errorf("pass: %w", context.DeadlineExceeded),
+		analytics.DramRunCompletedErrorClass_LockHeld:         fmt.Errorf("another run: %w", fsutil.ErrHeld),
+		analytics.DramRunCompletedErrorClass_AgentLimit:       &agent.LimitError{Agent: "claude"},
+		analytics.DramRunCompletedErrorClass_AgentUnavailable: &agent.PreflightError{Err: errors.New("no claude")},
+		analytics.DramRunCompletedErrorClass_Settings:         classed(analytics.DramRunCompletedErrorClass_Settings, errors.New("days must be positive")),
+		analytics.DramRunCompletedErrorClass_Packs:            classed(analytics.DramRunCompletedErrorClass_Packs, errors.New("bad pack")),
+		analytics.DramRunCompletedErrorClass_Storage:          &fs.PathError{Op: "open", Path: "x", Err: fs.ErrPermission},
+		analytics.DramRunCompletedErrorClass_Other:            errors.New("boom"),
 	}
 	for want, err := range cases {
 		if got := errorClassOf(err); got != want {
@@ -266,11 +272,11 @@ func TestErrorClassOf(t *testing.T) {
 		}
 	}
 	for _, err := range []error{agent.ErrUnavailable, &agent.MissingCapabilityError{Agent: "codex", Flag: "--x"}} {
-		if got := errorClassOf(err); got != telemetry.ErrorAgentUnavailable {
+		if got := errorClassOf(err); got != analytics.DramRunCompletedErrorClass_AgentUnavailable {
 			t.Errorf("%v: %s", err, got)
 		}
 	}
-	if err := classed(telemetry.ErrorSettings, errors.New("days must be positive")); err.Error() != "days must be positive" {
+	if err := classed(analytics.DramRunCompletedErrorClass_Settings, errors.New("days must be positive")); err.Error() != "days must be positive" {
 		t.Fatalf("a classed error reads %q", err)
 	}
 }
@@ -363,13 +369,13 @@ func TestRecActionedNamesTheActionFromTheStatusChange(t *testing.T) {
 	cases := []struct {
 		from, want string
 		via        recVia
-		action     telemetry.RecAction
+		action     analytics.DramRecommendationActionedAction
 	}{
-		{status.Open, status.InProgress, recVia{view: telemetry.ViewBrowser, send: true}, telemetry.RecSend},
-		{status.Open, status.InProgress, recVia{view: telemetry.ViewBrowser}, telemetry.RecFix},
-		{status.InProgress, status.Fixed, recVia{view: telemetry.ViewBrowser}, telemetry.RecDone},
-		{status.InProgress, status.Open, recVia{view: telemetry.ViewCommand}, telemetry.RecCancel},
-		{status.Snoozed, status.Open, recVia{view: telemetry.ViewCommand}, telemetry.RecRestore},
+		{status.Open, status.InProgress, recVia{view: analytics.DramRecommendationActionedView_Browser, send: true}, analytics.DramRecommendationActionedAction_Send},
+		{status.Open, status.InProgress, recVia{view: analytics.DramRecommendationActionedView_Browser}, analytics.DramRecommendationActionedAction_Fix},
+		{status.InProgress, status.Fixed, recVia{view: analytics.DramRecommendationActionedView_Browser}, analytics.DramRecommendationActionedAction_Done},
+		{status.InProgress, status.Open, recVia{view: analytics.DramRecommendationActionedView_Command}, analytics.DramRecommendationActionedAction_Cancel},
+		{status.Snoozed, status.Open, recVia{view: analytics.DramRecommendationActionedView_Command}, analytics.DramRecommendationActionedAction_Restore},
 	}
 	for _, c := range cases {
 		added.Status = c.from
@@ -377,7 +383,7 @@ func TestRecActionedNamesTheActionFromTheStatusChange(t *testing.T) {
 		if e.Action != c.action || e.View != c.via.view {
 			t.Errorf("%s → %s via %+v: %+v", c.from, c.want, c.via, e)
 		}
-		if e.PatternID != "acme/plan-first" || e.Pack != telemetry.PackInstalled {
+		if *e.PatternId != "acme/plan-first" || e.Pack != analytics.DramRecommendationActionedPack_Installed {
 			t.Errorf("an added pack's pattern id was not sent: %+v", e)
 		}
 	}

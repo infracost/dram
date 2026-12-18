@@ -6,6 +6,7 @@ import (
 	"os"
 	"time"
 
+	analytics "github.com/infracost/analytics-go"
 	"github.com/infracost/dram/internal/registry"
 	"github.com/infracost/dram/internal/store"
 	"github.com/infracost/dram/internal/telemetry"
@@ -45,7 +46,7 @@ func summaryCommand(g *globals, cmd *cobra.Command) error {
 	// The plugin also reads the summary in the background, which is not
 	// someone viewing it; it passes --opened when the developer opens it.
 	if opened != "" {
-		g.track(telemetry.ReportViewed{Format: telemetry.FormatPlugin, FromAgent: opened == "agent"})
+		g.track(telemetry.Of(analytics.TrackDramReportViewed, analytics.DramReportViewedProperties{Format: analytics.DramReportViewedFormat_Plugin, FromAgent: opened == "agent"}))
 	}
 	encoder := json.NewEncoder(cmd.OutOrStdout())
 	encoder.SetIndent("", "  ")

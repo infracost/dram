@@ -9,12 +9,12 @@ import (
 	"strings"
 	"sync"
 
+	analytics "github.com/infracost/analytics-go"
 	"github.com/infracost/dram/internal/config"
 	"github.com/infracost/dram/internal/fsutil"
 	"github.com/infracost/dram/internal/pack"
 	"github.com/infracost/dram/internal/registry"
 	"github.com/infracost/dram/internal/render"
-	"github.com/infracost/dram/internal/telemetry"
 	"github.com/infracost/dram/internal/text"
 	"github.com/infracost/dram/internal/ui"
 	"github.com/infracost/dram/packs"
@@ -477,7 +477,7 @@ func packTrustCommand(g *globals) *cobra.Command {
 			if err == nil {
 				err = saveTrust(g.state, entry)
 			}
-			g.packChanged(telemetry.PackTrust, "", 1, err)
+			g.packChanged(analytics.DramPackChangedAction_Trust, "", 1, err)
 			if err != nil {
 				return err
 			}

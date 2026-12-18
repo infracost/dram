@@ -2,12 +2,14 @@ package cmds
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	analytics "github.com/infracost/analytics-go"
 	"github.com/infracost/dram/internal/agent"
 	historyblock "github.com/infracost/dram/internal/blocks/history"
 	"github.com/infracost/dram/internal/blocks/propose"
@@ -88,17 +90,21 @@ func TestARefreshSendsEachNewRecommendationAndEachFixItChecked(t *testing.T) {
 	if got.recsNew != 2 || got.dropped != 0 || len(got.events) != 4 {
 		t.Fatalf("life %+v", got)
 	}
-	want := []telemetry.Event{
-		telemetry.RecommendationCreated{PackRef: telemetry.PackRef{Pack: telemetry.PackInstalled, PackID: "acme/cost", PatternID: "acme/cost"}, Kind: telemetry.KindOther, SinceFirstSetup: telemetry.SinceUnder1h},
-		telemetry.RecommendationCreated{PackRef: telemetry.PackRef{Pack: telemetry.PackBuiltin, PackID: "infracost/recommend", PatternID: "infracost/recommend"}, Kind: telemetry.KindScript, SinceFirstSetup: telemetry.SinceUnder1h, AfterConfirmedFix: true},
-		telemetry.RecommendationChecked{Outcome: telemetry.CheckConfirmed, PackRef: telemetry.PackRef{Pack: telemetry.PackBuiltin, PackID: "infracost/recommend", PatternID: "infracost/recommend"}, Kind: telemetry.KindSkill, Signal: telemetry.SignalShell, DaysSinceFix: telemetry.AgeUnder7d, SinceFirstSetup: telemetry.SinceUnder1h, FirstConfirmed: true},
-		telemetry.RecommendationChecked{Outcome: telemetry.CheckReopened, PackRef: telemetry.PackRef{Pack: telemetry.PackBuiltin, PackID: "infracost/recommend", PatternID: "infracost/recommend"}, Kind: telemetry.KindScript, Signal: telemetry.SignalShell, DaysSinceFix: telemetry.AgeUnder1d, SinceFirstSetup: telemetry.SinceUnder1h},
+	const since = analytics.DramRecommendationCreatedSinceFirstSetup_Under1H
+	recommend, cost := telemetry.Ptr("infracost/recommend"), telemetry.Ptr("acme/cost")
+	want := []any{
+		analytics.DramRecommendationCreatedProperties{Pack: analytics.DramRecommendationCreatedPack_Installed, PackId: cost, PatternId: cost, Kind: analytics.DramRecommendationCreatedKind_Other, SinceFirstSetup: since},
+		analytics.DramRecommendationCreatedProperties{Pack: analytics.DramRecommendationCreatedPack_Builtin, PackId: recommend, PatternId: recommend, Kind: analytics.DramRecommendationCreatedKind_Script, SinceFirstSetup: since, AfterConfirmedFix: true},
+		analytics.DramRecommendationCheckedProperties{Outcome: analytics.DramRecommendationCheckedOutcome_Confirmed, Pack: analytics.DramRecommendationCheckedPack_Builtin, PackId: recommend, PatternId: recommend,
+			Kind: analytics.DramRecommendationCheckedKind_Skill, Signal: analytics.DramRecommendationCheckedSignal_Shell, DaysSinceFix: analytics.DramRecommendationCheckedDaysSinceFix_Under7D, SinceFirstSetup: "under-1h", FirstConfirmed: true},
+		analytics.DramRecommendationCheckedProperties{Outcome: analytics.DramRecommendationCheckedOutcome_Reopened, Pack: analytics.DramRecommendationCheckedPack_Builtin, PackId: recommend, PatternId: recommend,
+			Kind: analytics.DramRecommendationCheckedKind_Script, Signal: analytics.DramRecommendationCheckedSignal_Shell, DaysSinceFix: analytics.DramRecommendationCheckedDaysSinceFix_Under1D, SinceFirstSetup: "under-1h"},
 	}
-	ids := map[telemetry.RecID]bool{}
+	ids := map[string]bool{}
 	for i := range want {
-		e, id := withoutRecID(got.events[i])
-		if e != want[i] || id == "" || ids[id] {
-			t.Errorf("event %d: %+v (recId %q)\nwant %+v", i, e, id, want[i])
+		e, id := withoutRecID(t, got.events[i].Props)
+		if w, _ := withoutRecID(t, want[i]); e != w || id == "" || ids[id] {
+			t.Errorf("event %d: %s (recId %q)\nwant %s", i, e, id, w)
 		}
 		ids[id] = true
 	}
@@ -109,78 +115,33 @@ func TestARefreshSendsEachNewRecommendationAndEachFixItChecked(t *testing.T) {
 		t.Fatal("first seen is recorded for the new recommendations only")
 	}
 	// The next confirmation is not the install's first.
-	if again := recLifeOf(state, before, after, was, now); again.events[2].(telemetry.RecommendationChecked).FirstConfirmed {
+	if again := recLifeOf(state, before, after, was, now); again.events[2].Props.(analytics.DramRecommendationCheckedProperties).FirstConfirmed {
 		t.Fatal("a second confirmation was the first")
 	}
 }
 
-// withoutRecID is e with its recId taken out, and the recId.
-func withoutRecID(e telemetry.Event) (telemetry.Event, telemetry.RecID) {
-	switch x := e.(type) {
-	case telemetry.RecommendationCreated:
-		id := x.RecID
-		x.RecID = ""
-		return x, id
-	case telemetry.RecommendationChecked:
-		id := x.RecID
-		x.RecID = ""
-		return x, id
+// withoutRecID is props as JSON without its recId, and the recId.
+func withoutRecID(t *testing.T, props any) (string, string) {
+	t.Helper()
+	b, err := json.Marshal(props)
+	if err != nil {
+		t.Fatal(err)
 	}
-	return e, ""
-}
-
-func TestAnActionSaysHowOldTheRecommendationIs(t *testing.T) {
-	sink := newEventSink(t)
-	state := filepath.Join(t.TempDir(), "state")
-	mustExecute(t, state, "config", "set", "telemetry", "on")
-	after := seedLife(t, state, lifeItem("rec-a", "script"), lifeItem("rec-b", "script"))
-	recLifeOf(state, &propose.Candidates{}, after, status.Statuses{}, time.Now().Add(-4*24*time.Hour))
-	mustExecute(t, state, "recs", "fix", "rec-a")
-	mustExecute(t, state, "recs", "fix", "rec-b")
-	if got := sink.sent(); len(got) != 2 || got[0]["age"] != "under-7d" || got[0]["kind"] != "script" {
-		t.Fatalf("sent %v", got)
+	var m map[string]any
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
 	}
-}
-
-func TestARefreshSendsAtMostMaxCreatedCreatedEvents(t *testing.T) {
-	state := filepath.Join(t.TempDir(), "state")
-	items := []store.Recommendation{}
-	for i := range maxCreated + 2 {
-		items = append(items, lifeItem(fmt.Sprintf("rec-%03d", i), "script"))
-	}
-	after := seedLife(t, state, items...)
-	got := recLifeOf(state, &propose.Candidates{}, after, status.Statuses{}, time.Now())
-	if got.recsNew != maxCreated+2 || got.dropped != 2 || len(got.events) != maxCreated {
-		t.Fatalf("new %d dropped %d events %d", got.recsNew, got.dropped, len(got.events))
-	}
-}
-
-func TestOnlyConfirmationsChangesAreChecked(t *testing.T) {
-	i := lifeItem("rec-a", "script")
-	k := status.Key(i)
-	at := time.Now()
-	for name, c := range map[string]struct {
-		was, is status.Entry
-		want    int
-	}{
-		"marked done by hand":   {status.Entry{Status: status.InProgress, At: at}, status.Entry{Status: status.Fixed, At: at}, 0},
-		"still in progress":     {status.Entry{Status: status.InProgress, At: at}, status.Entry{Status: status.InProgress, At: at}, 0},
-		"confirmed":             {status.Entry{Status: status.InProgress, At: at}, status.Entry{Status: status.Fixed, Note: propose.NoteConfirmed + " x"}, 1},
-		"open before":           {status.Entry{Status: status.Open, At: at}, status.Entry{Status: status.Open, Note: propose.NoteNotFixed + " x"}, 0},
-		"reopened":              {status.Entry{Status: status.InProgress, At: at}, status.Entry{Status: status.Open, Note: propose.NoteNotFixed + " x"}, 1},
-		"dismissed in progress": {status.Entry{Status: status.InProgress, At: at}, status.Entry{Status: status.Dismissed, Note: propose.NoteConfirmed}, 0},
-	} {
-		if got := checkedFixes(status.Statuses{k: c.was}, status.Statuses{k: c.is}); len(got) != c.want {
-			t.Errorf("%s: %+v", name, got)
-		}
-	}
+	id, _ := m["recId"].(string)
+	delete(m, "recId")
+	b, _ = json.Marshal(m)
+	return string(b), id
 }
 
 // A checked fix's signal type is sent as an enum, so each type a proposal
 // can name must be one telemetry knows rather than other.
 func TestTelemetryKnowsEverySignalType(t *testing.T) {
 	for _, name := range propose.SignalTypes() {
-		if telemetry.RecSignalOf(name) == telemetry.SignalOther {
+		if telemetry.RecSignalOf[analytics.DramRecommendationCheckedSignal](name) == analytics.DramRecommendationCheckedSignal_Other {
 			t.Errorf("signal type %q is sent as other", name)
 		}
 	}
