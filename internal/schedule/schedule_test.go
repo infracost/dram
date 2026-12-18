@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -25,13 +26,17 @@ type fakeScheduler struct {
 	calls []string
 	stdin map[string]string
 	fail  map[string]string
+	// loaded is whether launchd has the job: bootstrap loads it, bootout
+	// unloads it.
+	loaded bool
 }
 
 func useFakeScheduler(t *testing.T, tools ...string) *fakeScheduler {
 	t.Helper()
 	f := &fakeScheduler{out: map[string]string{}, stdin: map[string]string{}, fail: map[string]string{}}
-	command, look := runTool, lookTool
-	t.Cleanup(func() { runTool, lookTool = command, look })
+	command, look, timeout, poll := runTool, lookTool, launchdUnloadTimeout, launchdPoll
+	t.Cleanup(func() { runTool, lookTool, launchdUnloadTimeout, launchdPoll = command, look, timeout, poll })
+	launchdUnloadTimeout, launchdPoll = 20*time.Millisecond, time.Millisecond
 	runTool = func(_ context.Context, stdin []byte, name string, args ...string) ([]byte, error) {
 		call := name + " " + strings.Join(args, " ")
 		f.calls = append(f.calls, call)
@@ -39,6 +44,14 @@ func useFakeScheduler(t *testing.T, tools ...string) *fakeScheduler {
 			if strings.HasPrefix(call, prefix) {
 				return []byte(out), fmt.Errorf("exit status 1")
 			}
+		}
+		switch {
+		case strings.HasPrefix(call, "launchctl bootout"):
+			f.loaded = false
+		case strings.HasPrefix(call, "launchctl bootstrap"):
+			f.loaded = true
+		case strings.HasPrefix(call, "launchctl print") && !f.loaded:
+			return []byte("Could not find service"), fmt.Errorf("exit status 113")
 		}
 		if stdin != nil {
 			f.stdin[name] = string(stdin)
@@ -131,6 +144,224 @@ func TestLaunchdBootstrapFailureLeavesNoPlist(t *testing.T) {
 	path, _ := launchAgentPath(launchdLabel)
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatal("failed install left a plist")
+	}
+}
+
+func TestLaunchdReinstallLeavesAnUnchangedJobAlone(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("launchd")
+	}
+	f := useFakeScheduler(t)
+	state, o := serviceFixture(t)
+	if _, err := On(context.Background(), state, o); err != nil {
+		t.Fatal(err)
+	}
+	f.calls = nil
+	r, err := On(context.Background(), state, o)
+	if err != nil || r.Domain == "" {
+		t.Fatal(err, r)
+	}
+	for _, call := range f.calls {
+		if strings.HasPrefix(call, "launchctl bootout") || strings.HasPrefix(call, "launchctl bootstrap") {
+			t.Fatal("reloaded an unchanged job:", f.calls)
+		}
+	}
+}
+
+func TestLaunchdReinstallWaitsForTheOldJobToUnload(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("launchd")
+	}
+	useFakeScheduler(t)
+	launchdUnloadTimeout = time.Minute
+	state, o := serviceFixture(t)
+	fake, unloading := runTool, 0
+	runTool = func(ctx context.Context, stdin []byte, name string, args ...string) ([]byte, error) {
+		call := name + " " + strings.Join(args, " ")
+		switch {
+		case strings.HasPrefix(call, "launchctl bootout"):
+			unloading = 3
+		case strings.HasPrefix(call, "launchctl print") && unloading > 0:
+			unloading--
+			return nil, nil
+		case strings.HasPrefix(call, "launchctl bootstrap") && unloading > 0:
+			return []byte("Bootstrap failed: 5: Input/output error"), fmt.Errorf("exit status 5")
+		}
+		return fake(ctx, stdin, name, args...)
+	}
+	if _, err := On(context.Background(), state, o); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLaunchdReinstallStopsWhenTheJobWontUnload(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("launchd")
+	}
+	f := useFakeScheduler(t)
+	state, o := serviceFixture(t)
+	if _, err := On(context.Background(), state, o); err != nil {
+		t.Fatal(err)
+	}
+	f.fail["launchctl bootout"] = "Boot-out failed: 36: Operation now in progress"
+	o.Interval = time.Hour
+	if _, err := On(context.Background(), state, o); err == nil {
+		t.Fatal("reinstalled over a job that is still loaded")
+	}
+	path, _ := launchAgentPath(launchdLabel)
+	if plist, _ := os.ReadFile(path); !strings.Contains(string(plist), "<integer>21600</integer>") {
+		t.Fatal("replaced the plist of a job that is still loaded", string(plist))
+	}
+	if !Status(context.Background(), state).Installed {
+		t.Fatal("a job that is still loaded reads as uninstalled")
+	}
+}
+
+func TestLaunchdFailedReinstallLeavesNothingInstalled(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("launchd")
+	}
+	f := useFakeScheduler(t)
+	state, o := serviceFixture(t)
+	if _, err := On(context.Background(), state, o); err != nil {
+		t.Fatal(err)
+	}
+	f.fail["launchctl bootstrap"] = "Bootstrap failed: 5: Input/output error"
+	o.Interval = time.Hour
+	if _, err := On(context.Background(), state, o); err == nil || !strings.Contains(err.Error(), "is off") {
+		t.Fatal(err)
+	}
+	if Status(context.Background(), state).Installed {
+		t.Fatal("a failed reinstall still reads as installed")
+	}
+}
+
+func TestLaunchdFailedReinstallKeepsTheRecordWhenLaunchdCantBeRead(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("launchd")
+	}
+	f := useFakeScheduler(t)
+	state, o := serviceFixture(t)
+	if _, err := On(context.Background(), state, o); err != nil {
+		t.Fatal(err)
+	}
+	f.calls = nil
+	f.fail["launchctl bootstrap"] = "Bootstrap failed: 5: Input/output error"
+	o.Interval = time.Hour
+	fake := runTool
+	runTool = func(ctx context.Context, stdin []byte, name string, args ...string) ([]byte, error) {
+		if name == "launchctl" && args[0] == "print" && slices.ContainsFunc(f.calls, func(c string) bool { return strings.HasPrefix(c, "launchctl bootstrap") }) {
+			return []byte("Operation not permitted"), fmt.Errorf("exit status 1")
+		}
+		return fake(ctx, stdin, name, args...)
+	}
+	if _, err := On(context.Background(), state, o); err == nil || !strings.Contains(err.Error(), "couldn't be confirmed") {
+		t.Fatal(err)
+	}
+	path, _ := launchAgentPath(launchdLabel)
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal("removed the plist without knowing the job is gone")
+	}
+	if _, err := os.Stat(installedPath(state)); err != nil {
+		t.Fatal("removed the record without knowing the job is gone")
+	}
+}
+
+func TestLaunchdBootstrapErrorThatStillLoadsTheJobIsInstalled(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("launchd")
+	}
+	f := useFakeScheduler(t)
+	state, o := serviceFixture(t)
+	fake := runTool
+	runTool = func(ctx context.Context, stdin []byte, name string, args ...string) ([]byte, error) {
+		if name == "launchctl" && args[0] == "bootstrap" {
+			f.loaded = true
+			return []byte("Bootstrap failed: 37: Operation already in progress"), fmt.Errorf("exit status 1")
+		}
+		return fake(ctx, stdin, name, args...)
+	}
+	if _, err := On(context.Background(), state, o); err != nil {
+		t.Fatal(err)
+	}
+	path, _ := launchAgentPath(launchdLabel)
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal("removed the plist of a loaded job")
+	}
+	if !Status(context.Background(), state).Installed {
+		t.Fatal("a loaded job reads as uninstalled")
+	}
+}
+
+func TestLaunchdOffStopsWhenTheJobWontUnload(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("launchd")
+	}
+	f := useFakeScheduler(t)
+	state, o := serviceFixture(t)
+	if _, err := On(context.Background(), state, o); err != nil {
+		t.Fatal(err)
+	}
+	f.fail["launchctl bootout"] = "Boot-out failed: 36: Operation now in progress"
+	if _, err := Off(context.Background(), state); err == nil {
+		t.Fatal("reported off while the job is still loaded")
+	}
+	path, _ := launchAgentPath(launchdLabel)
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal("removed the plist of a job that is still loaded")
+	}
+	if !Status(context.Background(), state).Installed {
+		t.Fatal("a job that is still loaded reads as uninstalled")
+	}
+}
+
+func TestLaunchdReinstallThatCantWriteThePlistLeavesNothingInstalled(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("launchd")
+	}
+	useFakeScheduler(t)
+	state, o := serviceFixture(t)
+	if _, err := On(context.Background(), state, o); err != nil {
+		t.Fatal(err)
+	}
+	path, _ := launchAgentPath(launchdLabel)
+	if err := os.Chmod(path, 0400); err != nil {
+		t.Fatal(err)
+	}
+	o.Interval = time.Hour
+	if _, err := On(context.Background(), state, o); err == nil || !strings.Contains(err.Error(), "is off") {
+		t.Fatal(err)
+	}
+	if Status(context.Background(), state).Installed {
+		t.Fatal("a reinstall that couldn't write its plist still reads as installed")
+	}
+}
+
+func TestLaunchdReinstallWaitsWhileLaunchdCantBeRead(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("launchd")
+	}
+	f := useFakeScheduler(t)
+	state, o := serviceFixture(t)
+	if _, err := On(context.Background(), state, o); err != nil {
+		t.Fatal(err)
+	}
+	f.fail["launchctl print"] = "Operation not permitted"
+	o.Interval = time.Hour
+	if _, err := On(context.Background(), state, o); err == nil {
+		t.Fatal("reinstalled without confirming the old job unloaded")
+	}
+	path, _ := launchAgentPath(launchdLabel)
+	if plist, _ := os.ReadFile(path); !strings.Contains(string(plist), "<integer>21600</integer>") {
+		t.Fatal("replaced the plist without confirming the old job unloaded", string(plist))
+	}
+}
+
+func TestLaunchdJobTreatsAMissingDomainAsNoJob(t *testing.T) {
+	f := useFakeScheduler(t)
+	f.fail[fmt.Sprintf("launchctl print gui/%d", os.Getuid())] = "Could not find domain for user gui: 501"
+	if domain, known := launchdJob(context.Background(), launchdLabel); domain != "" || !known {
+		t.Fatal(domain, known)
 	}
 }
 

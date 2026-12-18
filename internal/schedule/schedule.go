@@ -52,6 +52,13 @@ var runTool = func(ctx context.Context, stdin []byte, name string, args ...strin
 
 var lookTool = exec.LookPath
 
+// launchctl bootout can return before launchd has finished unloading the job,
+// and bootstrapping the label again in that window fails.
+var (
+	launchdUnloadTimeout = 10 * time.Second
+	launchdPoll          = 100 * time.Millisecond
+)
+
 // ErrNoSystemd is a Linux machine without a systemd user session, such as a
 // container, a Codespace or WSL without systemd.
 var ErrNoSystemd = errors.New("no systemd user session is available; scheduled runs need systemd (on WSL, enable systemd in /etc/wsl.conf)")
@@ -109,7 +116,7 @@ func On(ctx context.Context, state string, o Options) (*collected.ScheduleOnResu
 		return nil, err
 	}
 	result.Installed = true
-	return result, fsutil.AtomicJSON(filepath.Join(config.ServiceDir(state), "installed.json"), collected.ScheduleInstallation{InstalledAt: time.Now().UTC(), Mechanism: result.Mechanism, IntervalSeconds: result.IntervalSeconds, Command: result.Command})
+	return result, fsutil.AtomicJSON(installedPath(state), collected.ScheduleInstallation{InstalledAt: time.Now().UTC(), Mechanism: result.Mechanism, IntervalSeconds: result.IntervalSeconds, Command: result.Command})
 }
 
 func Off(ctx context.Context, state string) (*collected.ScheduleOffResult, error) {
@@ -134,7 +141,7 @@ func Off(ctx context.Context, state string) (*collected.ScheduleOffResult, error
 		}
 		result.Removed = append(result.Removed, paths...)
 	}
-	if err := os.Remove(filepath.Join(config.ServiceDir(state), "installed.json")); err != nil && !os.IsNotExist(err) {
+	if err := os.Remove(installedPath(state)); err != nil && !os.IsNotExist(err) {
 		return nil, err
 	}
 	return result, nil
@@ -144,17 +151,13 @@ func Off(ctx context.Context, state string) (*collected.ScheduleOffResult, error
 func Status(ctx context.Context, state string) *collected.ScheduleStatus {
 	result := &collected.ScheduleStatus{Platform: goos, StateDir: state}
 	var installed collected.ScheduleInstallation
-	if fsutil.ReadJSON(filepath.Join(config.ServiceDir(state), "installed.json"), &installed) == nil {
+	if fsutil.ReadJSON(installedPath(state), &installed) == nil {
 		result.Installation, result.Installed = &installed, true
 	}
 	switch goos {
 	case "darwin":
-		for _, domain := range launchdDomains() {
-			if _, err := runTool(ctx, nil, "launchctl", "print", domain+"/"+launchdLabel); err == nil {
-				result.SchedulerLoaded = true
-				break
-			}
-		}
+		domain, _ := launchdJob(ctx, launchdLabel)
+		result.SchedulerLoaded = domain != ""
 	case "windows":
 		out, err := runTool(ctx, nil, "schtasks", "/Query", "/TN", windowsTask, "/FO", "LIST", "/V")
 		result.SchedulerLoaded = err == nil
@@ -177,6 +180,10 @@ func Status(ctx context.Context, state string) *collected.ScheduleStatus {
 	return result
 }
 
+func installedPath(state string) string {
+	return filepath.Join(config.ServiceDir(state), "installed.json")
+}
+
 func fileExists(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
@@ -188,7 +195,9 @@ func removeLaunchd(ctx context.Context, label string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	launchdBootout(ctx, label)
+	if !launchdBootout(ctx, label) {
+		return nil, errStillLoaded()
+	}
 	if err := os.Remove(path); err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil
@@ -270,9 +279,52 @@ func launchdDomains() []string {
 	return []string{fmt.Sprintf("gui/%d", os.Getuid()), fmt.Sprintf("user/%d", os.Getuid())}
 }
 
-func launchdBootout(ctx context.Context, label string) {
+// launchdJob returns the domain launchd has the job loaded in, or "" when
+// it has none. known is false when launchctl fails for a reason other than
+// a missing job or domain.
+func launchdJob(ctx context.Context, label string) (domain string, known bool) {
+	known = true
+	for _, d := range launchdDomains() {
+		out, err := runTool(ctx, nil, "launchctl", "print", d+"/"+label)
+		if err == nil {
+			return d, true
+		}
+		if !strings.Contains(string(out), "Could not find") {
+			known = false
+		}
+	}
+	return "", known
+}
+
+// launchdBootout unloads the job and reports whether launchd confirmed it
+// gone within launchdUnloadTimeout.
+func launchdBootout(ctx context.Context, label string) bool {
 	for _, domain := range launchdDomains() {
 		_, _ = runTool(ctx, nil, "launchctl", "bootout", domain+"/"+label)
+	}
+	deadline := time.Now().Add(launchdUnloadTimeout)
+	for {
+		if domain, known := launchdJob(ctx, label); domain == "" && known {
+			return true
+		}
+		if time.Now().After(deadline) || sleep(ctx, launchdPoll) != nil {
+			return false
+		}
+	}
+}
+
+func errStillLoaded() error {
+	return fmt.Errorf("launchd still has the background run loaded after %s and may unload it later; check it with `%s schedule` and try again", launchdUnloadTimeout, config.CommandName)
+}
+
+func sleep(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
 	}
 }
 
@@ -316,7 +368,7 @@ func installLaunchd(ctx context.Context, state string, o Options, result *collec
 	if err != nil {
 		return err
 	}
-	plist := launchdPlist(state, o)
+	plist := []byte(launchdPlist(state, o))
 	result.Mechanism, result.Files = "launchd", []string{path}
 	if err := os.MkdirAll(config.ServiceDir(state), 0700); err != nil {
 		return err
@@ -324,14 +376,24 @@ func installLaunchd(ctx context.Context, state string, o Options, result *collec
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil { // #nosec G301 -- the standard LaunchAgents directory
 		return err
 	}
-	if err := os.WriteFile(path, []byte(plist), 0644); err != nil { // #nosec G306 -- launchd job definitions are world-readable by convention
-		return err
+	// An unchanged job is left alone, so a run in progress isn't stopped.
+	if current, err := os.ReadFile(path); err == nil && bytes.Equal(current, plist) { // #nosec G304 -- the fixed LaunchAgents path for our label
+		if domain, _ := launchdJob(ctx, launchdLabel); domain != "" {
+			result.Domain = domain
+			return nil
+		}
 	}
-	// Reinstalling replaces a loaded job; bootout fails harmlessly when absent.
 	// A stop between unloading the old job and loading the new one would
-	// leave neither, so the pair runs to its end.
+	// leave neither, so the sequence runs to its end.
 	ctx = context.WithoutCancel(ctx)
-	launchdBootout(ctx, launchdLabel)
+	if !launchdBootout(ctx, launchdLabel) {
+		return errStillLoaded()
+	}
+	if err := os.WriteFile(path, plist, 0644); err != nil { // #nosec G306 -- launchd job definitions are world-readable by convention
+		_ = os.Remove(path)
+		_ = os.Remove(installedPath(state))
+		return fmt.Errorf("%w; the background run is off", err)
+	}
 	failures := []string{}
 	for _, domain := range launchdDomains() {
 		out, err := runTool(ctx, nil, "launchctl", "bootstrap", domain, path)
@@ -341,8 +403,18 @@ func installLaunchd(ctx context.Context, state string, o Options, result *collec
 		}
 		failures = append(failures, domain+": "+strings.TrimSpace(string(out)))
 	}
+	// bootstrap can fail and still load the job, e.g. "Operation already in progress".
+	domain, known := launchdJob(ctx, launchdLabel)
+	if domain != "" {
+		result.Domain = domain
+		return nil
+	}
+	if !known {
+		return fmt.Errorf("launchctl bootstrap failed (%s), and launchd's state couldn't be confirmed; check it with `%s schedule`", strings.Join(failures, "; "), config.CommandName)
+	}
 	_ = os.Remove(path)
-	return fmt.Errorf("launchctl bootstrap failed (%s)", strings.Join(failures, "; "))
+	_ = os.Remove(installedPath(state))
+	return fmt.Errorf("launchctl bootstrap failed (%s); the background run is off", strings.Join(failures, "; "))
 }
 
 // systemdUserDir is where systemd reads user units: under XDG_CONFIG_HOME,
