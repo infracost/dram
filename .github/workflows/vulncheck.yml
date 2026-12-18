@@ -10,11 +10,6 @@ on:
 
 permissions:
   contents: read
-  # For the shared-deps token that reads private Go modules such as cliux.
-  id-token: write
-
-env:
-  GOPRIVATE: github.com/infracost/*
 
 concurrency:
   group: vulncheck-${{ github.ref }}
@@ -33,11 +28,6 @@ jobs:
         with:
           cache: false
           go-version-file: go.mod
-
-      - name: Set up access to private Go modules
-        uses: infracost/lib/.github/actions/setup-netrc@e390149b7df46efb51f1972d6e0993e5ba495ca7 # main
-        with:
-          identity: shared-deps
 
       # Dependabot does not update this line, so bump it by hand.
       - name: govulncheck
