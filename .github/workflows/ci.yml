@@ -157,10 +157,17 @@ jobs:
         with:
           identity: shared-deps
 
-      # Build only: the tests build paths, file modes and goldens the POSIX
-      # way, so running them here needs a port of its own.
+      # Most tests build paths, file modes and goldens the POSIX way, so only
+      # packages ported to Windows run their tests here.
       - name: Build
         run: go build ./...
 
       - name: Vet
         run: go vet ./...
+
+      # Session discovery and parsing are ported, so their tests run here.
+      - name: Test session reading
+        shell: bash
+        run: |
+          go test ./internal/sessions/
+          go test -run TestSavedLocationsReplaceFoundOnesAndDeduplicate ./internal/config/
