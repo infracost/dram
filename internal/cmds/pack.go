@@ -14,6 +14,7 @@ import (
 	"github.com/infracost/dram/internal/pack"
 	"github.com/infracost/dram/internal/registry"
 	"github.com/infracost/dram/internal/render"
+	"github.com/infracost/dram/internal/telemetry"
 	"github.com/infracost/dram/internal/text"
 	"github.com/infracost/dram/internal/ui"
 	"github.com/infracost/dram/packs"
@@ -473,10 +474,11 @@ func packTrustCommand(g *globals) *cobra.Command {
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			entry, err := trustEntry(g.state, args[0], all)
-			if err != nil {
-				return err
+			if err == nil {
+				err = saveTrust(g.state, entry)
 			}
-			if err := saveTrust(g.state, entry); err != nil {
+			g.packChanged(telemetry.PackTrust, "", 1, err)
+			if err != nil {
 				return err
 			}
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "\nTrusted %s\n", entry)

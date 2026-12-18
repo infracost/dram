@@ -8,6 +8,8 @@ const (
 	// already sets it to opt out of other tools opts out of this one too.
 	EnvDoNotTrack = "DO_NOT_TRACK"
 	EnvEndpoint   = "DRAM_TELEMETRY_ENDPOINT"
+	// EnvClient names the wrapper that ran dram, such as claude-code.
+	EnvClient = "DRAM_CLIENT"
 	// TestEndpoint refuses connections; test harnesses that run the CLI set
 	// EnvEndpoint to it.
 	TestEndpoint = "http://127.0.0.1:9"

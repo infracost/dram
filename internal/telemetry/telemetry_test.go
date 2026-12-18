@@ -18,7 +18,8 @@ import (
 
 // events lists one value of every event type.
 func events() []Event {
-	return []Event{SetupCompleted{}, RunCompleted{}, ReportViewed{}, LoggedIn{}, EvidenceViewed{}}
+	return []Event{SetupCompleted{}, RunCompleted{}, ReportViewed{}, LoggedIn{}, EvidenceViewed{}, RecommendationActioned{}, RecommendationCreated{}, RecommendationChecked{}, RecommendationMeasured{}, RecommendationsViewed{}, HintSeen{},
+		SetupFailed{}, ScheduleChanged{}, PackChanged{}, TurnedOff{}}
 }
 
 var (
@@ -34,29 +35,64 @@ func TestEveryPropertyIsAnEnumCountOrBoolean(t *testing.T) {
 			t.Errorf("%s: event name %q is not a new kebab-case dram name", typ.Name(), e.Name())
 		}
 		names[e.Name()] = true
-		for i := 0; i < typ.NumField(); i++ {
-			f := typ.Field(i)
-			tag := strings.Split(f.Tag.Get("json"), ",")[0]
-			if !camelCase.MatchString(tag) {
-				t.Errorf("%s.%s: property name %q is not camelCase", typ.Name(), f.Name, tag)
+		checkProperties(t, typ)
+	}
+	// The install's state goes with every event, so it follows the same rules.
+	checkProperties(t, reflect.TypeOf(InstallState{}))
+}
+
+// checkAgentProperties holds each agent's flattened properties to the same
+// rules: a camelCase name for every agent, and the field types allowed.
+func checkAgentProperties(t *testing.T) {
+	t.Helper()
+	typ := reflect.TypeOf(AgentUsage{})
+	for i := range typ.NumField() {
+		f := typ.Field(i)
+		for _, a := range append(agentNames, AgentOther) {
+			if name := string(a) + f.Tag.Get("json"); !camelCase.MatchString(name) {
+				t.Errorf("AgentUsage.%s: property name %q is not camelCase", f.Name, name)
 			}
-			ft := f.Type
-			if ft.Kind() == reflect.Pointer {
-				ft = ft.Elem()
+		}
+		switch f.Type.Kind() {
+		case reflect.Int, reflect.Int64:
+		case reflect.Float64:
+			if !strings.HasSuffix(f.Tag.Get("json"), "Usd") {
+				t.Errorf("AgentUsage.%s is a float: only a USD amount may be one", f.Name)
 			}
-			switch ft.Kind() {
-			case reflect.Bool, reflect.Int, reflect.Int64:
-			case reflect.Float64:
-				if !strings.HasSuffix(tag, "Usd") {
-					t.Errorf("%s.%s is a float: only a USD amount may be one", typ.Name(), f.Name)
-				}
-			case reflect.String:
-				if ft.PkgPath() == "" {
-					t.Errorf("%s.%s is free-form text: use a declared enum type", typ.Name(), f.Name)
-				}
-			default:
-				t.Errorf("%s.%s is a %s: properties are enums, counts, buckets and booleans only", typ.Name(), f.Name, ft.Kind())
+		default:
+			t.Errorf("AgentUsage.%s is a %s: counts only", f.Name, f.Type.Kind())
+		}
+	}
+}
+
+func checkProperties(t *testing.T, typ reflect.Type) {
+	t.Helper()
+	for i := 0; i < typ.NumField(); i++ {
+		f := typ.Field(i)
+		tag := strings.Split(f.Tag.Get("json"), ",")[0]
+		if f.Type == reflect.TypeOf(ByAgent{}) {
+			checkAgentProperties(t)
+			continue
+		}
+		if !camelCase.MatchString(tag) {
+			t.Errorf("%s.%s: property name %q is not camelCase", typ.Name(), f.Name, tag)
+		}
+		ft := f.Type
+		if ft.Kind() == reflect.Pointer {
+			ft = ft.Elem()
+		}
+		switch ft.Kind() {
+		case reflect.Bool, reflect.Int, reflect.Int64:
+		case reflect.Float64:
+			if !strings.HasSuffix(tag, "Usd") {
+				t.Errorf("%s.%s is a float: only a USD amount may be one", typ.Name(), f.Name)
 			}
+		case reflect.String:
+			if ft.PkgPath() == "" {
+				t.Errorf("%s.%s is free-form text: use a declared enum type", typ.Name(), f.Name)
+			}
+		default:
+			t.Errorf("%s.%s is a %s: properties are enums, counts, buckets and booleans only", typ.Name(), f.Name, ft.Kind())
 		}
 	}
 }
@@ -90,7 +126,7 @@ func TestEventsListsEveryEventType(t *testing.T) {
 	for _, e := range events() {
 		listed[reflect.TypeOf(e).Name()] = true
 	}
-	if !reflect.DeepEqual(declared, listed) || len(listed) != 5 {
+	if !reflect.DeepEqual(declared, listed) || len(listed) != 15 {
 		t.Fatalf("events() lists %v, the package declares %v", listed, declared)
 	}
 }
@@ -99,6 +135,18 @@ func TestVersionOf(t *testing.T) {
 	for in, want := range map[string]Version{"v1.2.3": "1.2.3", "0.3.0": "0.3.0", "0.3.0-12-gabc1234-dirty": VersionDev, "v0.1.0-preview.1": VersionDev, "dev": VersionDev, "/Users/pat/build": VersionDev} {
 		if v := VersionOf(in); v != want {
 			t.Errorf("VersionOf(%q) = %q, want %q", in, v, want)
+		}
+	}
+}
+
+func TestClientOf(t *testing.T) {
+	cases := []struct {
+		in   string
+		want Client
+	}{{"", ClientCLI}, {"cli", ClientCLI}, {"  Claude-Code\n", ClientClaudeCode}, {"cursor", ClientOther}}
+	for _, c := range cases {
+		if got := ClientOf(c.in); got != c.want {
+			t.Errorf("ClientOf(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
 }
@@ -116,6 +164,8 @@ func TestResolve(t *testing.T) {
 		{"on", map[string]string{EnvDoNotTrack: "0"}, On},
 		{"on", map[string]string{EnvTelemetry: "off"}, Off},
 		{"", map[string]string{EnvTelemetry: "on"}, Unanswered},
+		{"", map[string]string{EnvTelemetry: "off"}, Off},
+		{"", map[string]string{EnvDoNotTrack: "true"}, Off},
 	}
 	for _, c := range cases {
 		got := Resolve(c.setting, func(k string) string { return c.env[k] })

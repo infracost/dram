@@ -2,12 +2,14 @@ package telemetry
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -54,6 +56,51 @@ func TestFinishStopsAtTheFirstRejectedEvent(t *testing.T) {
 	Send(context.Background(), on(t.TempDir(), s.URL), []Event{LoggedIn{Method: LoginBrowser}, LoggedIn{Method: LoginDevice}})
 	if posts != 1 {
 		t.Fatalf("posted %d events after a rejection", posts)
+	}
+}
+
+func TestARefreshSendsItsRunBeforeEachRecommendationsEvents(t *testing.T) {
+	var mu sync.Mutex
+	var names []string
+	s := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		var body struct{ Event string }
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		time.Sleep(50 * time.Millisecond)
+		mu.Lock()
+		names = append(names, body.Event)
+		mu.Unlock()
+	}))
+	t.Cleanup(s.Close)
+	events := []Event{}
+	for range 50 {
+		events = append(events, RecommendationCreated{Kind: KindConfig})
+	}
+	events = append(events, RunCompleted{Trigger: TriggerRefresh})
+	Send(context.Background(), on(t.TempDir(), s.URL), events)
+	// One at a time, 51 posts of 50ms would pass the deadline before the run.
+	if len(names) != 51 || names[0] != "dram-run-completed" {
+		t.Fatalf("sent %d events, first %q", len(names), names[0])
+	}
+}
+
+func TestARejectedRecommendationEventStopsTheRest(t *testing.T) {
+	var posts atomic.Int32
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ Event string }
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		posts.Add(1)
+		if body.Event != "dram-run-completed" {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+	}))
+	t.Cleanup(s.Close)
+	events := []Event{RunCompleted{Trigger: TriggerRefresh}}
+	for range 50 {
+		events = append(events, RecommendationCreated{Kind: KindConfig})
+	}
+	Send(context.Background(), on(t.TempDir(), s.URL), events)
+	if n := posts.Load(); n > 1+postsInFlight {
+		t.Fatalf("posted %d events after a rejection", n)
 	}
 }
 
@@ -218,4 +265,32 @@ func TestFinishDoesNotFollowRedirects(t *testing.T) {
 	if followed {
 		t.Fatal("followed the redirect")
 	}
+}
+
+func TestEveryEventCarriesTheInstallStateAndItsOwnPropertiesWin(t *testing.T) {
+	c := &collector{}
+	o := on(t.TempDir(), c.server(t))
+	reads := 0
+	o.Install = func() InstallState {
+		reads++
+		return InstallState{SinceFirstSetup: SinceUnder1d, ScheduleOn: true, PacksAdded: 3, InstallMethod: InstallGo}
+	}
+	Send(context.Background(), o, []Event{LoggedIn{Method: LoginBrowser}, SetupCompleted{ScheduleOn: false}})
+	if len(c.bodies) != 2 || reads != 1 {
+		t.Fatalf("sent %d, read the install state %d times", len(c.bodies), reads)
+	}
+	login, setup := c.bodies[0]["env"].(map[string]any), c.bodies[1]["env"].(map[string]any)
+	if login["sinceFirstSetup"] != "under-1d" || login["scheduleOn"] != true || login["packsAdded"] != float64(3) || login["pluginInstalled"] != false || login["installMethod"] != "go" {
+		t.Fatalf("login env %v", login)
+	}
+	if setup["scheduleOn"] != false {
+		t.Fatalf("the event's own scheduleOn lost to the install state: %v", setup)
+	}
+}
+
+func TestNoInstallStateIsReadWhenTelemetryIsOff(t *testing.T) {
+	o := on(t.TempDir(), TestEndpoint)
+	o.Consent = func() Status { return Status{Mode: Off} }
+	o.Install = func() InstallState { t.Fatal("read the install state with telemetry off"); return InstallState{} }
+	Send(context.Background(), o, []Event{LoggedIn{Method: LoginBrowser}})
 }

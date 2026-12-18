@@ -32,3 +32,11 @@ test('an absolute dram path is used as given', { options: { dram_path: 'C:\\Tool
   await askForSummary($)
   expect(runs[0]?.[0]).toBe('C:\\Tools\\dram.exe')
 })
+
+test('every dram the plugin runs is told the Claude Code plugin ran it', async ($, on) => {
+  const { envs } = engine(on, { usage: () => usageAt(20000), infracost: { report: REPORT } })
+  await turn($, 't1')
+  await askForSummary($)
+  expect(envs.length).toBeGreaterThan(0)
+  expect(envs.every(env => env?.DRAM_CLIENT === 'claude-code')).toBe(true)
+})

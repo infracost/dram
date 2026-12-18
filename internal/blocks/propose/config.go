@@ -256,7 +256,7 @@ func (c Config) callKey(account string) string {
 // joins every pack's records, so each is read with its own pattern's.
 type Configs map[string]Config
 
-// tag is how a record's kind reads, under the pattern that made it.
-func (c Configs) tag(i store.Recommendation) string {
+// Tag is how a record's kind reads, under the pattern that made it.
+func (c Configs) Tag(i store.Recommendation) string {
 	return c[i.PatternID].tag(i.Kind)
 }

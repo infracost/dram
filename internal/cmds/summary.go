@@ -56,7 +56,7 @@ func summaryCommand(g *globals, cmd *cobra.Command) error {
 func summaryFlags(c *cobra.Command) {
 	f := c.Flags()
 	f.Bool("summary", false, "With --json, keep only what the Claude Code plugin reads")
-	f.String("opened", "", "Who opened the Claude Code plugin's summary: command or agent")
+	f.String("opened", "", "What opened the Claude Code plugin's view: command or agent, or hint for the list")
 	_ = f.MarkHidden("opened")
 }
 

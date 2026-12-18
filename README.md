@@ -65,14 +65,23 @@ agent CLI with your own login. Infracost doesn't see them, and runs use your
 agent's quota.
 
 **What goes to Infracost.** Telemetry, on by default. `setup` says so before
-it changes anything, and lets you turn it off there. It says what happened
-(setup finished, a review ran and what the review cost to run, a report was
-viewed) and never includes prompts, code, paths, repo names or what you
-spend. Once you log in, it's linked to your Infracost login. Turn it off by
-running `dram setup` again, with `dram config set telemetry off`, or by
-setting `DO_NOT_TRACK=1`. The variable covers commands run in a shell that
-has it. Background runs get it when it is set at the time `dram setup` or
-`dram schedule on` turns them on (macOS and Linux).
+it changes anything, and lets you turn it off there. It says what happened:
+setup finished or stopped, a review ran and what it cost to run, a report or
+the recommendations were viewed, a recommendation was found, fixed or
+dismissed, a fix was confirmed, the plugin's hint was shown, the schedule or
+telemetry was turned off, or packs changed. Events carry counts, ranges and
+categories: a run's tokens and API-price cost by agent, how often a fixed
+problem was still seen, how long since your first setup, which tool asked
+(the CLI or the plugin), how dram was installed and where you found it,
+whether the schedule and the plugin are on, how many packs are added, and the
+id and version of the pack behind a recommendation. A recommendation's events
+share an id that is a one-way hash, salted with a secret kept on your machine.
+It never includes prompts, code, paths, repo names, what you spend or the text
+of a recommendation. Once you log in, it's linked to your Infracost login.
+Turn it off by running `dram setup` again, with `dram config set telemetry
+off`, or by setting `DO_NOT_TRACK=1`. The variable covers commands run in a
+shell that has it. Background runs get it when it is set at the time `dram
+setup` or `dram schedule on` turns them on (macOS and Linux).
 
 **Work and personal.** The `work.*` settings say which sessions are personal:
 `work.orgs` lists the git orgs that count as work, and `work.exclude_paths`

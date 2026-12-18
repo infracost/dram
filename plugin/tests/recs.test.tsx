@@ -512,7 +512,7 @@ test('refresh runs once at a time and reads the list again when it ends', async 
   let finish = () => {}
   const gate = new Promise<void>(resolve => (finish = resolve))
   const list = RECS()
-  const { clock, runs } = engine(on, { usage: () => usageAt(20000), infracost: { ...WITH(list), refreshGate: () => gate } })
+  const { clock, runs, envs } = engine(on, { usage: () => usageAt(20000), infracost: { ...WITH(list), refreshGate: () => gate } })
   await openRecs($, clock)
   const refreshes = () => runs.filter(argv => argv[2] === 'refresh')
 
@@ -524,6 +524,7 @@ test('refresh runs once at a time and reads the list again when it ends', async 
   expect(await summaryPane($)).toContain('refreshing')
   expect(await paneButtons($)).not.toContain('↻')
   expect(refreshes()).toEqual([['dram', 'recommendations', 'refresh', '--json']])
+  expect(envs[runs.findIndex(argv => argv[2] === 'refresh')]?.DRAM_CLIENT).toBe('claude-code')
 
   const listed = runs.filter(argv => argv[2] === '--all').length
   list.items.splice(1, 1)
@@ -655,4 +656,30 @@ test('copy puts the prompt on the clipboard and records nothing', async ($, on) 
   expect(toasts).toEqual(['Copied the prompt.'])
   expect(runs.some(argv => argv[2] === 'fix')).toBe(false)
   expect(await paneButtons($)).toEqual(expect.arrayContaining(['fix', 'copy', 'dismiss']))
+})
+
+test('only someone opening the recommendations counts as a view: never a background, refresh or after-change read', { options: { monthly_budget_usd: 500 } }, async ($, on) => {
+  const { clock, runs, envs } = engine(on, { usage: () => usageAt(20000), infracost: { ...WITH(), spend: {} } })
+  const lists = () => runs.filter(argv => argv[1] === 'recommendations' && argv[2] === '--all')
+  const opened = () => lists().map(argv => argv.find(arg => arg.startsWith('--opened')) ?? null)
+  await $.command.run({ command: 'dram', args: '' } as never)
+  await clock.settle()
+  expect(opened()).toEqual(['--opened=command'])
+
+  // A spend read redraws the open pane in the background.
+  await clock.advance(16 * 60 * 1000)
+  await turn($, 't1')
+  await clock.settle()
+  expect(opened()).toEqual(['--opened=command', null])
+  await pressInPane($, clock, 'tab/recs')
+  await pressInPane($, clock, 'tab/recs')
+  await select($, clock, 'r-pr')
+  await pressInPane($, clock, 'snooze/r-pr')
+  await pressInPane($, clock, 'tab/summary')
+  expect(opened().filter(Boolean)).toEqual(['--opened=command', '--opened=command'])
+
+  await $.tool.call({ tool: 'mcp__dram__usage_summary' } as never)
+  await clock.settle()
+  expect(opened().filter(Boolean)).toEqual(['--opened=command', '--opened=command', '--opened=agent'])
+  expect(envs.every(env => env?.DRAM_CLIENT === 'claude-code')).toBe(true)
 })

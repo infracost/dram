@@ -19,6 +19,7 @@ import (
 	"github.com/infracost/dram/internal/fsutil"
 	"github.com/infracost/dram/internal/schedule"
 	"github.com/infracost/dram/internal/sessions"
+	"github.com/infracost/dram/internal/telemetry"
 	"github.com/infracost/dram/internal/ui"
 )
 
@@ -90,7 +91,9 @@ func applySteps(g *globals, c, before setupChoices, agents []agent.Presence) ([]
 			label: scheduleLabel, undone: scheduleUndone,
 			skip: func() bool { return !c.Reviews && !before.Reviews },
 			run: func(ctx context.Context) error {
+				was := scheduleFileExists(w.Path)
 				started, scheduled = applySchedule(ctx, g, c, before)
+				g.scheduleChanged(was, telemetry.ViaSetup)
 				return nil
 			},
 		},
@@ -101,7 +104,7 @@ func applySteps(g *globals, c, before setupChoices, agents []agent.Presence) ([]
 		},
 	}
 	return steps, func(width int) string {
-		g.track(setupCompleted(agents, scheduled))
+		g.setupDone(agents, scheduled)
 		return clearStopped(w.Path) + setupEnding(before.Saved, plugin, reviewing, restart, width)
 	}
 }

@@ -89,7 +89,7 @@ var editChoices func(*setupChoices) error
 
 // runSetup is interactive setup: find the agents, show what Dram will do, wait
 // for Enter, then do it.
-func runSetup(cmd *cobra.Command, g *globals) error {
+func runSetup(cmd *cobra.Command, g *globals, a *setupAttempt) error {
 	ctx := cmd.Context()
 	out := cmd.ErrOrStderr()
 	_, savedErr := os.Stat(filepath.Join(g.state, config.SettingsFile))
@@ -115,8 +115,13 @@ func runSetup(cmd *cobra.Command, g *globals) error {
 	if ctx.Err() != nil {
 		return errSetupCancelled
 	}
+	a.detected(agents)
 	if len(choices.Plan.Selected()) == 0 {
-		return nothingToReview(out, choices.Plan)
+		reason := telemetry.SetupNoHistory
+		if len(choices.Plan.Blocked()) > 0 {
+			reason = telemetry.SetupAgentsBlocked
+		}
+		return setupFailure(reason, nothingToReview(out, choices.Plan))
 	}
 	if !saved {
 		choices.Plugin, choices.Reviews = choices.offersPlugin(), true
@@ -125,12 +130,31 @@ func runSetup(cmd *cobra.Command, g *globals) error {
 		choices = stopped.resume(choices)
 	}
 
+	a.step = telemetry.StepConfirm
 	program := newSetupProgram(ctx, g, choices, before, agents)
 	if err := runProgram(program); err != nil {
 		return err
 	}
 	_, _ = fmt.Fprint(out, program.said)
-	return program.err
+	return setupProgramResult(g, a, program, saved)
+}
+
+// setupProgramResult is the program's error, marked with why setup stopped.
+// A first setup left on its summary is sent as cancelled, though it returns
+// no error.
+func setupProgramResult(g *globals, a *setupAttempt, p *setupProgram, saved bool) error {
+	if p.framed {
+		a.step = telemetry.StepApply
+	}
+	switch {
+	case p.completed:
+		a.completed = true
+	case p.stopped:
+		return setupFailure(telemetry.SetupCancelled, p.err)
+	case p.err == nil && !saved:
+		g.track(setupFailed(errSetupCancelled, a))
+	}
+	return p.err
 }
 
 // releaseVersion is a release's version, or "" for a build from source,

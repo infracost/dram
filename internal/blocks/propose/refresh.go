@@ -28,6 +28,9 @@ type RefreshOptions struct {
 	Now      time.Time
 	// Paced holds the calls to the 7-day pace, as an automatic refresh is.
 	Paced bool
+	// Measured is told the count of each applied fix's signal after
+	// confirming.
+	Measured func(Measurement)
 }
 
 // Refresh proposes for every account with history in the window, verifies
@@ -94,11 +97,14 @@ func Refresh(ctx context.Context, dir string, r *collected.Report, o RefreshOpti
 	if proposeErr != nil {
 		return c, proposeErr
 	}
-	return c, status.Update(dir, func(s status.Statuses) error {
+	var measured []Measurement
+	err = status.Update(dir, func(s status.Statuses) error {
 		changed := false
+		measured = measured[:0]
 		for _, t := range all {
 			for _, cfg := range g {
 				changed = confirm(s, t.window(cfg), o.Now, cfg) || changed
+				measured = append(measured, Measure(s, t.window(cfg), o.Now, cfg)...)
 			}
 		}
 		if !changed {
@@ -106,6 +112,12 @@ func Refresh(ctx context.Context, dir string, r *collected.Report, o RefreshOpti
 		}
 		return nil
 	})
+	if err == nil && o.Measured != nil {
+		for _, m := range measured {
+			o.Measured(m)
+		}
+	}
+	return c, err
 }
 
 // targets are the report's accounts as calls would read them: the widest

@@ -46,8 +46,10 @@ func recommendationsCommand(g *globals) *cobra.Command {
 				}
 				return summaryCommand(g, cmd)
 			}
-			if f.Changed("opened") {
-				return fmt.Errorf("--opened needs --summary")
+			opened, _ := f.GetString("opened")
+			by, ok := pluginOpeners[opened]
+			if !ok {
+				return fmt.Errorf("--opened must be command, agent or hint")
 			}
 			l, run, err := recsLatest(g)
 			if err != nil {
@@ -57,10 +59,21 @@ func recommendationsCommand(g *globals) *cobra.Command {
 			if !all {
 				l = l.Active()
 			}
+			// The plugin's background reads are no one looking; it passes
+			// --opened when someone opens the list.
+			switch {
+			case by != "":
+				g.trackRecsViewed(l, telemetry.ViewPlugin, by)
+			case asJSON(cmd):
+			case browsing(cmd, l):
+				g.trackRecsViewed(l, telemetry.ViewBrowser, telemetry.OpenedByPerson)
+			default:
+				g.trackRecsViewed(l, telemetry.ViewCommand, telemetry.OpenedByPerson)
+			}
 			if full, _ := cmd.Flags().GetBool("full"); full {
 				return emitResult(cmd, l, render.RecommendationsFullWith(casesOf(run)))
 			}
-			if plain, _ := cmd.Flags().GetBool("plain"); !plain && canBrowse(cmd) && len(l.Items) > 0 {
+			if browsing(cmd, l) {
 				return tui.Browse(cmd.OutOrStdout(), cmd.InOrStdin(), l, recsRead(l), recsActions(g, all))
 			}
 			return emitResult(cmd, l, render.Recommendations)
@@ -79,8 +92,20 @@ func recommendationsCommand(g *globals) *cobra.Command {
 		recsStatusCommand(g, "restore", "Reopen a recommendation in progress, snoozed, fixed or dismissed", status.Open, "Restored"),
 		recsRefreshCommand(g),
 		recsMatchCommand(g),
+		recsHintedCommand(g),
 	)
 	return c
+}
+
+// pluginOpeners are --opened's values.
+var pluginOpeners = map[string]telemetry.Opener{
+	"": "", "command": telemetry.OpenedByPerson, "agent": telemetry.OpenedByAgent, "hint": telemetry.OpenedByHint,
+}
+
+func browsing(cmd *cobra.Command, l propose.List) bool {
+	full, _ := cmd.Flags().GetBool("full")
+	plain, _ := cmd.Flags().GetBool("plain")
+	return !full && !plain && len(l.Items) > 0 && canBrowse(cmd)
 }
 
 // recsConfigs reads every installed model pattern's propose configuration,
@@ -114,6 +139,17 @@ func recsLatest(g *globals) (propose.List, *store.Run, error) {
 	if err != nil {
 		return propose.List{}, nil, err
 	}
+	return latestWith(state, cfgs)
+}
+
+// listWith is recsList with the patterns' configurations already read.
+func listWith(state string, cfgs propose.Configs) (propose.List, error) {
+	l, _, err := latestWith(state, cfgs)
+	return l, err
+}
+
+// latestWith is recsLatest with the patterns' configurations already read.
+func latestWith(state string, cfgs propose.Configs) (propose.List, *store.Run, error) {
 	c, err := propose.LoadCandidates(state)
 	if err != nil {
 		return propose.List{}, nil, err
@@ -318,7 +354,7 @@ func recsShowCommand(g *globals) *cobra.Command {
 // it back on the list, so only a fixed, snoozed or dismissed one the latest
 // refresh still has can be restored; a fix in progress can always be
 // cancelled, and drops off the list where the refresh no longer has it.
-func setRec(g *globals, id, want string, note *string) (propose.Rec, error) {
+func setRec(g *globals, id, want string, note *string, via recVia) (propose.Rec, error) {
 	v, err := findRec(g, id)
 	if err != nil {
 		return v, err
@@ -335,8 +371,17 @@ func setRec(g *globals, id, want string, note *string) (propose.Rec, error) {
 	if note != nil {
 		kept = strings.TrimSpace(*note)
 	}
-	if err := status.Set(g.stateDir().Path, v.Recommendation, want, kept, time.Now()); err != nil {
+	at := time.Now()
+	if err := status.Set(g.stateDir().Path, v.Recommendation, want, kept, at); err != nil {
 		return v, err
+	}
+	// Repeating a status is no new action; a send is.
+	if v.Status != want || via.send {
+		e := recActioned(v, want, typedNote(want, note), via)
+		e.SinceFirstSetup, e.FirstImprovement = improvementMarks(g.state, e.Action, at)
+		e.Age = telemetry.AgeOf(telemetry.SeenAt(g.state, status.Key(v.Recommendation)), at)
+		e.RecID = recIDOf(g.state, status.Key(v.Recommendation))
+		g.track(e)
 	}
 	now, err := findRec(g, id)
 	if errors.Is(err, errNoRec) && v.Status == status.InProgress && want == status.Open {
@@ -345,6 +390,18 @@ func setRec(g *globals, id, want string, note *string) (propose.Rec, error) {
 		return v, nil
 	}
 	return now, err
+}
+
+// sessionHow is the --how the plugin gives a fix it put in the prompt box.
+const sessionHow = "session"
+
+// typedNote is whether a person wrote note, not the plugin.
+func typedNote(want string, note *string) bool {
+	if note == nil {
+		return false
+	}
+	n := strings.TrimSpace(*note)
+	return n != "" && (want != status.InProgress || n != sessionHow)
 }
 
 // noteFlag is a note flag's value, or nil when it was not given.
@@ -356,6 +413,8 @@ func noteFlag(cmd *cobra.Command, name string) *string {
 	return &v
 }
 
+var recVias = map[string]telemetry.RecVia{"": telemetry.ViaList, "list": telemetry.ViaList, "hint": telemetry.ViaHint}
+
 func recsStatusCommand(g *globals, use, short, want, confirmation string) *cobra.Command {
 	c := &cobra.Command{
 		Use:   use + " ID",
@@ -366,13 +425,20 @@ func recsStatusCommand(g *globals, use, short, want, confirmation string) *cobra
 			if want != status.Dismissed {
 				how = new(string)
 			}
-			v, err := setRec(g, args[0], want, how)
+			via, _ := cmd.Flags().GetString("via")
+			from, ok := recVias[via]
+			if !ok {
+				return fmt.Errorf("--via must be list or hint")
+			}
+			v, err := setRec(g, args[0], want, how, recVia{view: telemetry.ViewCommand, from: from})
 			if err != nil {
 				return err
 			}
 			return emitResult(cmd, v, render.RecommendationStatusChanged(confirmation))
 		},
 	}
+	c.Flags().String("via", "", "What led to it: list, or the Claude Code plugin's hint")
+	_ = c.Flags().MarkHidden("via")
 	if want == status.Dismissed {
 		c.Flags().String("reason", "", "Why it doesn't apply, which the next refresh reads")
 	}
@@ -387,7 +453,7 @@ func recsFixCommand(g *globals) *cobra.Command {
 			"Later refreshes confirm the fix when the problem's signal falls, or reopen it when it doesn't.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			v, err := setRec(g, args[0], status.InProgress, noteFlag(cmd, "how"))
+			v, err := setRec(g, args[0], status.InProgress, noteFlag(cmd, "how"), recVia{view: telemetry.ViewCommand})
 			if err != nil {
 				return err
 			}
@@ -408,11 +474,15 @@ func recsRefreshCommand(g *globals) *cobra.Command {
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			w := g.stateDir()
+			estimate, _ := cmd.Flags().GetBool("estimate")
 			s, err := config.LoadSettings(w.Path)
 			if err != nil {
+				if !estimate {
+					g.trackRun(nil, telemetry.TriggerRefresh, time.Now(), classed(telemetry.ErrorSettings, err), runOutcome{})
+				}
 				return err
 			}
-			if estimate, _ := cmd.Flags().GetBool("estimate"); estimate {
+			if estimate {
 				var es []propose.AccountEstimate
 				err = runAIProgress(cmd.Context(), cmd, "Reading your last two weeks", func(ctx context.Context) (err error) {
 					es, err = estimateRecs(ctx, w, s)
@@ -425,13 +495,14 @@ func recsRefreshCommand(g *globals) *cobra.Command {
 			}
 			started := time.Now()
 			defer markReviewRunning(w.Path, started, s.RunConfig().Duration)()
-			var usage collected.RunUsage
+			var out refreshOutcome
 			err = runAIProgress(cmd.Context(), cmd, "Finding recommendations in your last two weeks", func(ctx context.Context) error {
 				var err error
-				_, usage, err = refreshRecs(ctx, w, s, spinnerProgress(func(line string) { _, _ = fmt.Fprintln(cmd.ErrOrStderr(), line) }), false)
+				out, err = refreshRecs(ctx, w, s, spinnerProgress(func(line string) { _, _ = fmt.Fprintln(cmd.ErrOrStderr(), line) }), false)
 				return err
 			})
-			g.trackRun(nil, telemetry.TriggerRefresh, started, err, usage)
+			g.track(out.life.events...)
+			g.trackRun(nil, telemetry.TriggerRefresh, started, err, runOutcome{read: out.read, usage: out.usage, byAgent: out.byAgent, refresh: &out})
 			if err != nil {
 				return err
 			}
@@ -491,11 +562,11 @@ func configsOf(in []detection.Included) []propose.Config {
 func beginRecs(ctx context.Context, w *pipeline.StateDir, s *config.Settings) (*pipeline.Run, *pack.Set, *pipeline.Budget, error) {
 	cfg := s.RunConfig()
 	if err := cfg.Validate(w.Path); err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, classed(telemetry.ErrorSettings, err)
 	}
 	set, err := loadPacks(w.Path, "")
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, classed(telemetry.ErrorPacks, err)
 	}
 	cfg.Days = proposeDays(set)
 	run, err := w.Begin(ctx, pipeline.RunOptions{Config: cfg, Packs: set})
@@ -510,34 +581,48 @@ func beginRecs(ctx context.Context, w *pipeline.StateDir, s *config.Settings) (*
 	return run, set, budget, nil
 }
 
+// refreshOutcome is what a refresh did: a line per call, what its calls used
+// and how they ended, and what it did to each recommendation.
+type refreshOutcome struct {
+	sampled []string
+	usage   collected.RunUsage
+	byAgent map[string]collected.RunUsage
+	calls   propose.Outcomes
+	read    historyRead
+	life    recLife
+}
+
 // refreshRecs collects the last two weeks under the run lock, proposes from
 // them, and amends the newest saved run with what survived. It saves no
 // report, so the saved report keeps the window from settings. Paced holds
-// the calls to the 7-day pace. It returns a line for each call that read a
-// sample, and what the calls it sent used, even when it fails.
-func refreshRecs(ctx context.Context, w *pipeline.StateDir, s *config.Settings, progress func(string), paced bool) ([]string, collected.RunUsage, error) {
+// the calls to the 7-day pace. Its outcome is set even when it fails.
+func refreshRecs(ctx context.Context, w *pipeline.StateDir, s *config.Settings, progress func(string), paced bool) (refreshOutcome, error) {
+	var out refreshOutcome
 	ctx, cancel := context.WithTimeout(ctx, s.RunConfig().Duration)
 	defer cancel()
 	run, set, budget, err := beginRecs(ctx, w, s)
 	if err != nil {
-		return nil, collected.RunUsage{}, err
+		return out, err
 	}
 	defer run.Close()
+	out.read = readOf(run.Input)
 	// A refresh before any run has been saved has no record to amend, so it
 	// runs the code checks first. So does one after a working pack's run: its
 	// findings came from packs this refresh did not load.
 	latest, err := store.LoadLatest(w.Path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, collected.RunUsage{}, err
+		return out, err
 	}
 	if latest == nil || slices.ContainsFunc(latest.Packs, func(p store.Pack) bool { return p.Kind == "local" && p.Repo == "" }) {
 		if _, err := run.Check(ctx); err != nil {
-			return nil, collected.RunUsage{}, err
+			return out, err
 		}
 	}
 	agents := reviewOptions(s)
+	var measured []propose.Measurement
 	m := proposeModel{
 		dir: w.Path, report: run.Input, now: time.Now(), paced: paced,
+		measured: func(x propose.Measurement) { measured = append(measured, x) },
 		proposer: &propose.Proposer{Budget: budget, Headroom: agents.Headroom, AddedPercent: s.Budget.AddedPercent, Open: openAgent},
 		agentFor: func(source, root string) (agent.Config, string) {
 			return agents.AgentForLocation(source, root), s.Agents.Of(source).RecommendModel
@@ -546,19 +631,28 @@ func refreshRecs(ctx context.Context, w *pipeline.StateDir, s *config.Settings, 
 	}
 	before, err := propose.LoadCandidates(w.Path)
 	if err != nil {
-		return nil, collected.RunUsage{}, err
+		return out, err
 	}
-	if _, err = w.Amend(ctx, set, m); err != nil {
+	was, err := status.Load(w.Path)
+	if err != nil {
+		return out, err
+	}
+	_, err = w.Amend(ctx, set, m)
+	out.usage, out.byAgent, out.calls = m.proposer.Usage(), m.proposer.UsageByAgent(), m.proposer.Outcomes()
+	if err != nil {
 		// The refresh stamped the candidates before the amend failed, and the
 		// once-a-day gate reads that stamp, so it is put back.
-		return nil, m.proposer.Usage(), errors.Join(err, propose.Restamp(w.Path, before.RefreshedAt))
+		return out, errors.Join(err, propose.Restamp(w.Path, before.RefreshedAt))
 	}
-	// The refresh is saved; failing to re-read it only loses these lines.
+	// The refresh is saved; failing to re-read it only loses its events.
 	after, err := propose.LoadCandidates(w.Path)
 	if err != nil {
-		return nil, m.proposer.Usage(), nil
+		return out, nil
 	}
-	return after.SampledLines(m.now), m.proposer.Usage(), nil
+	out.sampled = after.SampledLines(m.now)
+	out.life = recLifeOf(w.Path, before, after, was, m.now)
+	out.life.events = append(out.life.events, measuredEvents(w.Path, measured, m.now)...)
+	return out, nil
 }
 
 // proposeModel runs detection.model blocks: it proposes for every account
@@ -571,6 +665,7 @@ type proposeModel struct {
 	proposer *propose.Proposer
 	agentFor func(source, root string) (agent.Config, string)
 	progress func(string)
+	measured func(propose.Measurement)
 }
 
 func (m proposeModel) Usage() collected.RunUsage { return m.proposer.Usage() }
@@ -584,6 +679,7 @@ func (m proposeModel) ProposeAll(ctx context.Context, in []detection.Included) (
 		Progress: m.progress,
 		Now:      m.now,
 		Paced:    m.paced,
+		Measured: m.measured,
 	})
 	if err != nil {
 		return nil, err

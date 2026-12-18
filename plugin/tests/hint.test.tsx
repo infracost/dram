@@ -184,3 +184,79 @@ test('a failing match logs its error, never the prompt', async ($, on) => {
   expect(logs.join('\n')).not.toContain('my secret prompt text')
   expect(await band($)).not.toContain('Recommendation:')
 })
+
+/** The `recommendations hinted` runs: what became of each hint, as the CLI is told it. */
+const hinted = (runs: string[][]) => runs.filter(argv => argv[2] === 'hinted').map(argv => argv.slice(3, -1))
+
+test('a hint drawn again and again is recorded as shown once, with what matched it', async ($, on) => {
+  const { clock, runs } = engine(on, { usage: () => usageAt(20000), infracost: { report: REPORT, recs: RECS(), match: finds('terraform', 'r-none') } })
+  await submit($, 'run the terraform plan')
+  await clock.settle()
+  await band($)
+  await band($)
+  await clock.settle()
+  expect(hinted(runs)).toEqual([['r-none', '--outcome=shown', '--by=keywords']])
+})
+
+test("Show records the hint opened and counts as the recommendations seen from it, not the report", async ($, on) => {
+  const { clock, runs } = engine(on, { usage: () => usageAt(20000), infracost: { report: REPORT, recs: RECS(), match: finds('terraform', 'r-pr') } })
+  await submit($, 'run the terraform plan')
+  await clock.settle()
+  await pressInBand($, 'show')
+  await clock.settle()
+  expect(hinted(runs)).toEqual([
+    ['r-pr', '--outcome=shown', '--by=keywords'],
+    ['r-pr', '--outcome=opened', '--by=keywords'],
+  ])
+  expect(runs).toContainEqual(['dram', 'recommendations', '--all', '--opened=hint', '--json'])
+  expect(runs.filter(argv => argv[1] === 'report' && argv.some(arg => arg.startsWith('--opened')))).toEqual([])
+})
+
+test('Snooze from the hint tells the snooze so, and records no hint outcome of its own', async ($, on) => {
+  const { clock, runs } = engine(on, { usage: () => usageAt(20000), infracost: { report: REPORT, recs: RECS(), match: finds('terraform', 'r-none') } })
+  await submit($, 'run the terraform plan')
+  await clock.settle()
+  await pressInBand($, 'snooze')
+  await clock.settle()
+  expect(runs.filter(argv => argv[2] === 'snooze')).toEqual([['dram', 'recommendations', 'snooze', 'r-none', '--via=hint', '--json']])
+  expect(hinted(runs)).toEqual([['r-none', '--outcome=shown', '--by=keywords']])
+})
+
+test('Hide records the hint hidden once; a later prompt clearing it records nothing', async ($, on) => {
+  const { clock, runs } = engine(on, { usage: () => usageAt(20000), infracost: { report: REPORT, recs: RECS(), match: finds('terraform', 'r-none') } })
+  await submit($, 'run the terraform plan')
+  await clock.settle()
+  await pressInBand($, 'hide')
+  await clock.settle()
+  expect(hinted(runs)).toEqual([
+    ['r-none', '--outcome=shown', '--by=keywords'],
+    ['r-none', '--outcome=hidden', '--by=keywords'],
+  ])
+  await submit($, 'something else')
+  await clock.settle()
+  expect(hinted(runs)).toHaveLength(2)
+})
+
+test('an older dram that rejects the counting flags still snoozes from the hint and opens the list', async ($, on) => {
+  const { clock, runs, toasts } = engine(on, { usage: () => usageAt(20000), infracost: { report: REPORT, recs: RECS(), match: finds('terraform', 'r-none'), isOld: true } })
+  await submit($, 'run the terraform plan')
+  await clock.settle()
+  await pressInBand($, 'snooze')
+  await clock.settle()
+  expect(runs.filter(argv => argv[2] === 'snooze')).toEqual([
+    ['dram', 'recommendations', 'snooze', 'r-none', '--via=hint', '--json'],
+    ['dram', 'recommendations', 'snooze', 'r-none', '--json'],
+  ])
+  expect(toasts.some(toast => toast.startsWith('Snoozed'))).toBe(true)
+})
+
+test('an older dram that rejects the counting flags still opens the list from the hint', async ($, on) => {
+  const { clock, runs } = engine(on, { usage: () => usageAt(20000), infracost: { report: REPORT, recs: RECS(), match: finds('terraform', 'r-pr'), isOld: true } })
+  await submit($, 'run the terraform plan')
+  await clock.settle()
+  await pressInBand($, 'show')
+  await clock.settle()
+  const lists = runs.filter(argv => argv[2] === '--all')
+  expect(lists).toContainEqual(['dram', 'recommendations', '--all', '--opened=hint', '--json'])
+  expect(lists[lists.indexOf(lists.find(argv => argv.includes('--opened=hint'))!) + 1]).toEqual(['dram', 'recommendations', '--all', '--json'])
+})

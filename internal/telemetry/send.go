@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/infracost/dram/internal/fsutil"
@@ -35,15 +36,26 @@ var loginEndpoint = DefaultEndpoint
 // reads it, so an opt-out in dram does not reset their id.
 var sharedIDFile = sharedIDPath()
 
+// UseSharedIDFile is for tests: it reads the shared install id from path and
+// returns a function that restores the default.
+func UseSharedIDFile(path string) (restore func()) {
+	was := sharedIDFile
+	sharedIDFile = path
+	return func() { sharedIDFile = was }
+}
+
 // Options say where a command's events go and how consent is read. An empty
 // Endpoint is DefaultEndpoint. Identity, when set, is read once before sending,
 // and only for DefaultEndpoint: another endpoint never receives the login.
 type Options struct {
 	State    string
 	Version  string
+	Client   Client
 	Endpoint string
 	Consent  func() Status
 	Identity func() Identity
+	// Install is read once, only when events are sent.
+	Install func() InstallState
 }
 
 // Identity is the Infracost Cloud login events are sent with, so the API can
@@ -58,14 +70,15 @@ type Identity struct {
 func Send(ctx context.Context, o Options, events []Event) {
 	switch o.Consent().Mode {
 	case Off:
-		// Opting back in starts with a new install id.
+		// Opting back in starts with a new install id and new recIds.
 		_ = os.Remove(filepath.Join(o.State, installIDFile))
+		_ = os.Remove(filepath.Join(o.State, recIDSaltFile))
 	case On:
 		send(ctx, o, events)
 	}
 }
 
-// send posts each event, and stops at the first that fails.
+// send stops at the first event that fails.
 func send(ctx context.Context, o Options, events []Event) {
 	if len(events) == 0 {
 		return
@@ -84,13 +97,64 @@ func send(ctx context.Context, o Options, events []Event) {
 	if o.Identity != nil && endpoint == loginEndpoint {
 		who = o.Identity()
 	}
-	base := baseEnv(o.Version, id)
-	for _, e := range events {
+	base := baseEnv(o.Version, id, o.Client)
+	if o.Install != nil {
+		addInstall(base, o.Install())
+	}
+	first, many := byRecommendation(events)
+	for _, e := range first {
 		if err := post(ctx, client, endpoint, e, base, who); err != nil {
 			slog.Debug("telemetry not sent", "event", e.Name(), "err", err)
 			return
 		}
 	}
+	postMany(ctx, many, func(ctx context.Context, e Event) error { return post(ctx, client, endpoint, e, base, who) })
+}
+
+type perRecommendation interface{ perRecommendation() }
+
+func (RecommendationCreated) perRecommendation()  {}
+func (RecommendationChecked) perRecommendation()  {}
+func (RecommendationMeasured) perRecommendation() {}
+
+// byRecommendation puts per-recommendation events last, so many of them
+// cannot use up the deadline before the command's own event is sent.
+func byRecommendation(events []Event) (first, many []Event) {
+	for _, e := range events {
+		if _, ok := e.(perRecommendation); ok {
+			many = append(many, e)
+		} else {
+			first = append(first, e)
+		}
+	}
+	return first, many
+}
+
+const postsInFlight = 8
+
+// postMany starts no more posts once one fails.
+func postMany(ctx context.Context, events []Event, post func(context.Context, Event) error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	slots := make(chan struct{}, postsInFlight)
+	var wg sync.WaitGroup
+	for _, e := range events {
+		select {
+		case slots <- struct{}{}:
+		case <-ctx.Done():
+		}
+		if ctx.Err() != nil {
+			break
+		}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			if err := post(ctx, e); err != nil {
+				slog.Debug("telemetry not sent", "event", e.Name(), "err", err)
+				cancel()
+			}
+		})
+	}
+	wg.Wait()
 }
 
 func post(ctx context.Context, client *http.Client, endpoint string, e Event, base map[string]any, who Identity) error {
@@ -129,14 +193,25 @@ func post(ctx context.Context, client *http.Client, endpoint string, e Event, ba
 	return nil
 }
 
-func baseEnv(cliVersion, installID string) map[string]any {
+func baseEnv(cliVersion, installID string, client Client) map[string]any {
 	return map[string]any{
 		"caller":    "dram",
+		"client":    string(cmp.Or(client, ClientCLI)),
 		"version":   string(VersionOf(cliVersion)),
 		"installId": installID,
 		"os":        string(OSOf(runtime.GOOS)),
 		"arch":      runtime.GOARCH,
 	}
+}
+
+// addInstall is merged first, so an event's own property of the same name
+// wins.
+func addInstall(base map[string]any, s InstallState) {
+	b, err := json.Marshal(s)
+	if err != nil {
+		return
+	}
+	_ = json.Unmarshal(b, &base)
 }
 
 // installID is the id the infracost CLI and LSP share, if one is saved. Else
