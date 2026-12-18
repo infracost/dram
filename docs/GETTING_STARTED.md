@@ -78,7 +78,7 @@ dram run --preview          # what a run would read and cost; no model call
 dram doctor                 # check agents, logs, git, schedule and last run
 ```
 
-Runs use your agent's quota. The default budget is $20 over 30 days. See
+Runs use your agent's quota. The default budget is $100 over 30 days. See
 [Background runs and budget](../README.md#background-runs-and-budget).
 
 ## Update to the latest `main`

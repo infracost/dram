@@ -120,7 +120,7 @@ own user. Each run reads new history, reviews what fits the budget, saves a
 report and exits.
 
 Reviews and recommendation refreshes cost money on your agent accounts, so
-every run, background or not, shares one budget: `budget.usd_30d`, $20 over a
+every run, background or not, shares one budget: `budget.usd_30d`, $100 over a
 rolling 30 days by default, priced at API rates. On a subscription plan that
 measures how much of the plan they use, not a bill. When the budget is used up, runs reuse earlier
 reviews until older ones age out. Prices come from cost.dev, fetched at most
@@ -128,13 +128,13 @@ once a day and kept in the state directory; until a run has reached it once,
 nothing is priced and no new reviews run.
 
 The recommendation refresh a run starts is paced: it may spend 7 days' share
-of the budget ($4.67 at the default) over any 7 days. When that can't cover
+of the budget ($23.33 at the default) over any 7 days. When that can't cover
 reading every session, it reads a sample, newest sessions first.
 `dram recommendations refresh` is not paced, and `--estimate` shows what a
 paced refresh would read and spend without calling a model.
 
 ```sh
-dram config set budget.usd_30d 40   # raise the budget
+dram config set budget.usd_30d 200  # raise the budget
 dram schedule                        # is it on, and when it last ran
 dram schedule off                    # stop background runs
 ```

@@ -76,7 +76,7 @@ keyed by its pack, its pattern and the account.
 Every call is planned before any is sent, so a refresh splits its money once.
 
 - **What a refresh may spend.** A refresh a run starts is paced: its calls
-  may spend 7/30 of `budget.usd_30d` over any 7 days ($4.67 at the default),
+  may spend 7/30 of `budget.usd_30d` over any 7 days ($23.33 at the default),
   less the recommendation calls already charged in those 7 days. Review calls
   don't count against the pace. `dram recommendations refresh` is not paced,
   and may spend what is left of the 30-day budget. Both also stay inside the
