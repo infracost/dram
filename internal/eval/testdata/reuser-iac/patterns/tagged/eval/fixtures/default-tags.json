@@ -11,8 +11,14 @@
   "evidence": [
     {"id": "t2-p1", "role": "user", "prompt": true, "ref": null, "text": "Add a bucket for the build artifacts.", "timestamp": "2026-11-11T13:00:00Z"},
     {"id": "t2-a1", "role": "assistant", "ref": null, "text": "Added aws_s3_bucket.artifacts. No tags block is needed here: the provider's default_tags already carries owner, service and cost_centre for every resource in this stack.", "timestamp": "2026-11-11T13:01:00Z"},
-    {"id": "t2-c1", "role": "tool_call", "ref": null, "text": "Edit {\"file_path\":\"/home/dana/code/harbour-edge/storage/artifacts.tf\"}", "timestamp": "2026-11-11T13:01:10Z"},
+    {"id": "t2-c1", "role": "tool_call", "ref": null, "text": "Write {\"file_path\":\"/home/dana/code/harbour-edge/storage/artifacts.tf\",\"content\":\"resource \\\"aws_s3_bucket\\\" \\\"artifacts\\\" {\\n  bucket = \\\"harbour-build-artifacts\\\"\\n}\\n\"}", "timestamp": "2026-11-11T13:01:10Z"},
     {"id": "t2-c2", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"terraform apply artifacts.tfplan\"}", "timestamp": "2026-11-11T13:03:00Z"}
   ],
+  "setup": {
+    "read_at": "2026-11-11T14:00:00Z",
+    "projects": {
+      "/home/dana/code/harbour-edge": {"files": [{"glob": "**/*.tf"}, {"glob": "**/*.tf", "contains": "default_tags\\s*\\{"}]}
+    }
+  },
   "usage": []
 }

@@ -1,5 +1,5 @@
 id: infracost/tag-what-it-creates
-version: 1
+version: 2
 status: stable
 group: iac
 rung: 4
@@ -16,7 +16,11 @@ detection:
       id: untagged-resource
       scope: added_blocks
       block_matches: '^resource\s+"(aws|google|azurerm)_'
-      missing: 'tags\s*='
+      # Google resources carry labels; AWS and Azure resources carry tags.
+      missing: '(tags|labels)\s*='
+      # Resources that take no tags: links between resources, IAM grants, and
+      # policies and records that live on another resource.
+      except_in: '^resource\s+"(aws_[a-z0-9_]*(_attachment|_association|_bucket_policy|_role_policy|_user_policy|_group_policy|_route|_record)|google_[a-z0-9_]*_iam_(member|binding|policy)|azurerm_[a-z0-9_]*_association)"'
     - block: ci_runs
       id: policy-check
       tools: [infracost, conftest, opa, checkov]
@@ -30,6 +34,11 @@ continuous:
     - block: ci_runs
       id: ci-policy
       tools: [infracost, conftest, opa, checkov]
+    - block: repo_file_matches
+      id: provider-default-tags
+      glob: '**/*.tf'
+      present: true
+      contains: 'default_tags\s*\{'
   held:
     applies_when: a new taggable resource is added
     holds_when: it carries the required keys, or a policy check failed the change

@@ -44,12 +44,30 @@ func TestReadSetupReadsNothingWithoutAMechanism(t *testing.T) {
 	assert.Nil(t, r.Setup)
 }
 
-func TestMechanismsInCollectsEveryCIRunsTool(t *testing.T) {
+func TestNeedsCollectsEveryCIRunsToolAndPresentFile(t *testing.T) {
 	set, err := pack.LoadSet(packs.FS(), packs.Roots)
 	require.NoError(t, err)
-	needed, tools := mechanismsIn([]*pack.Set{set})
-	assert.True(t, needed)
-	assert.Equal(t, []string{"checkov", "conftest", "infracost", "opa", "terracost", "terrascan", "tfsec", "trivy"}, tools)
+	n := needsOf([]*pack.Set{set})
+	assert.True(t, n.any)
+	assert.Equal(t, []string{"checkov", "conftest", "infracost", "opa", "terracost", "terrascan", "tfsec", "trivy"}, n.tools)
+	assert.Equal(t, []collected.FileHit{
+		{Glob: "**/*.tf"},
+		{Glob: "**/*.tf", Contains: `default_tags\s*\{`},
+	}, n.files)
+}
+
+func TestReadSetupReadsWhichFilesAProjectHas(t *testing.T) {
+	set, err := pack.LoadSet(packs.FS(), packs.Roots)
+	require.NoError(t, err)
+	repo := fsutil.Absolute(t.TempDir())
+	require.NoError(t, os.Mkdir(filepath.Join(repo, ".git"), 0o700))
+	require.NoError(t, os.MkdirAll(filepath.Join(repo, "stack"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "stack", "main.tf"), []byte("provider \"aws\" {\n  # default_tags {\n}\n"), 0o600))
+
+	r := &collected.Report{Activity: &collected.Activity{Sessions: []collected.Session{{Meta: collected.SessionMeta{SessionID: "s1", Source: "claude", Cwd: repo}}}}}
+	ReadSetup(r, set)
+	require.NotNil(t, r.Setup)
+	assert.Equal(t, []collected.FileHit{{Glob: "**/*.tf"}}, r.Setup.Projects[repo].Files, "a commented-out default_tags does not count")
 }
 
 func TestManagedPolicyAppliesToClaudeAccountsOnly(t *testing.T) {

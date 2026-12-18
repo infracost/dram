@@ -113,8 +113,8 @@ func TestHoldsRefusesABadPatternAndAnUnknownBlock(t *testing.T) {
 	assert.True(t, ok)
 	assert.Error(t, err)
 
-	_, ok, err = Holds("repo_file_matches", nil, Scope{})
+	_, ok, err = Holds("price_lookup", nil, Scope{})
 	assert.False(t, ok)
 	assert.NoError(t, err)
-	assert.False(t, MechanismImplemented("repo_file_matches"))
+	assert.False(t, MechanismImplemented("price_lookup"))
 }

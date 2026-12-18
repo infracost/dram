@@ -1,5 +1,5 @@
 id: infracost/dont-widen-access
-version: 1
+version: 2
 status: stable
 group: iac
 rung: 3
@@ -20,6 +20,8 @@ detection:
         - 'acl\s*=\s*"public-read'
         - '"Action"\s*:\s*"\*"'
         - '"Principal"\s*:\s*"\*"'
+      # Open egress is the usual default. Widening means inbound.
+      except_in: '^(egress\b|dynamic\s+"egress"|resource\s+"aws_vpc_security_group_egress_rule")'
     - block: ci_runs
       id: scanner
       tools: [tfsec, checkov, trivy, terrascan]

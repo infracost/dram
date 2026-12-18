@@ -74,7 +74,19 @@ Gates in use: `tool_call_matches` (tool plus `command_matches`),
 
 A gate a build does not run narrows the pattern to nothing rather than to
 everything, so the pattern produces no finding and `run --preview` lists it as
-one waiting on a check. This build runs `tool_call_matches` only.
+one waiting on a check. This build runs `tool_call_matches` and
+`repo_file_matches`.
+
+`repo_file_matches` as a gate needs `glob`. The glob is matched against the
+path relative to the session's project, the git repository its working
+directory is in: `**` is any number of directories and `{a,b}` is either one.
+
+- With `present: true`, every call in a session passes when a file in the
+  project matches `glob`, and a line of it matches `contains` when given. The
+  project is read when the run runs, like the mechanisms below.
+- Otherwise (`changed: true`), an edit call passes when it edits a file that
+  matches `glob` and adds a line that `contains` matches, when given. Any other
+  call passes when its session made such an edit.
 
 ### Detection
 
@@ -87,16 +99,59 @@ Blocks in use:
 
 | Block | Parameters seen |
 | --- | --- |
-| `tool_call_sequence` | `later`, `earlier` (each `tool` and/or `command_matches`), `within_turns`, `fires_when` (`earlier_missing`, `later_present`) |
-| `repo_file_matches` | `glob`, `scope` (`changed_lines`, `added_blocks`), `any` (list of patterns), `block_matches`, `missing`, `contains`, `capture` (named capture group) |
+| `tool_call_sequence` | `later`, `earlier` (each `tool` and/or `command_matches`), `within_turns`, `fires_when` (`earlier_missing`, `later_present`, `never`) |
+| `repo_file_matches` | `glob`, `scope` (`changed_lines`, `added_blocks`), `any` (list of patterns), `block_matches`, `missing`, `except_in`, `contains`, `capture` (named capture group) |
 | `ci_runs` | `tools` (list), `where` (`github_actions`, `gitlab_ci`, `pre_commit`) |
 | `price_lookup` | `input` (a capture from an earlier check, as `<check-id>.<capture>`), `flag_when` (`above_percentile_in_repo`, `or_monthly_above_usd`) |
 | `permission_rule` | `kind` (`deny`), `matches` |
 | `hook_configured` | `event` (`PreToolUse`), `kind` (`command_guard`), `command_matches` |
 
-This build runs `tool_call_sequence` and `tool_call_matches` in
-`detection.code`. `ci_runs`, `permission_rule` and `hook_configured` run only
-as `continuous.mechanisms`; see Stages.
+This build runs `tool_call_sequence`, `tool_call_matches`,
+`repo_file_matches` and `ci_runs` in `detection.code`. `permission_rule` and
+`hook_configured` run only as `continuous.mechanisms`; see Stages. A pattern
+whose `detection.code` names a block this build does not run produces no
+finding, because that check could have fired on cases the others passed.
+
+`tool_call_sequence` with `fires_when: never` counts only a `later` call that
+has an `earlier` call behind it, and never fires. It is evidence that the
+right path was taken: dont-drift counts an apply after an `Edit` as a met case.
+
+`repo_file_matches` reads the file edits in the history: Claude's `Edit`,
+`MultiEdit` and `Write`, and Copilot's `edit` and `create`. Codex
+`apply_patch` and edits made by a shell command (`sed`, `terraform fmt`) are
+not read. Each edit call is one case.
+
+- A history record keeps 18,000 characters, so a larger edit is clipped. A
+  clipped edit keeps its path for a gate, and a check does not count it.
+- Every regex runs over one line at a time, without its indentation.
+  Whole-line `#` and `//` comments and `/* */` comment blocks never match. A
+  brace in a trailing comment does not open or close a block.
+- A `Write` is compared with what the session last wrote to the file, when
+  its earlier `Write` and edits make that known. Otherwise every line it
+  writes is new.
+- A check does not take `present`: it reads edits, not the project.
+- `scope: changed_lines` (the default) needs `any`. It counts an edit that
+  adds a line `any` matches. It fires unless a later edit to the same file, in
+  the same session and before a `terraform`, `tofu` or `terragrunt` apply,
+  took every such line out again: a widening caught and removed is met.
+- `scope: added_blocks` needs `block_matches`. It reads the top-level blocks
+  the edit adds: a block whose header line was not in the text the edit
+  replaced. It counts an edit that adds a block `block_matches` names, and
+  fires when such a block has no line `missing` matches, or has a line `any`
+  matches. A later edit before an apply clears it when it adds a `missing`
+  line, or takes out the `any` line. A later edit that does not show its
+  block is taken to be inside the counted one.
+- `except_in` is a block header regex. A line inside such a block, at any
+  depth, is not counted, and neither is a block it names.
+- `capture` takes its first group from the first counted block and adds it to
+  the case detail. On its own it never fires.
+- A check's own `glob` narrows the edits it reads further than the gate does.
+
+`ci_runs` in `detection.code` is supporting evidence. Each session with a call
+the gate passes is one case, met when the project's CI names a tool, and not
+counted otherwise. It never fires. The pattern counts its case only for a
+session no other check counted, so a scanner in CI does not add a met case
+beside a miss. `continuous` still comes from the mechanism.
 
 `detection.model` as an optional sibling of `detection.code`, for a pattern
 whose findings are generated per person rather than named ahead of time. It
@@ -126,7 +181,9 @@ it was counted against, whatever its status says about past calls. A
 mechanism is named by its `id`, else `<block>[<index>]`. Mechanisms read a
 `setup` snapshot on the collected report, not the history, so it is the
 configuration as read when the run ran, not when the sessions did. A run
-reads it only when a loaded pattern names a mechanism this build runs.
+reads it only when a loaded pattern names a mechanism this build runs, a
+`ci_runs` check, or any `repo_file_matches` entry. The project directory comes
+from setup, so `repo_file_matches` always reads it.
 
 - A session's project is the git repository its working directory is in,
   else that directory. Its account is the agent config directory it was read
@@ -180,6 +237,14 @@ reads it only when a loaded pattern names a mechanism this build runs.
   `.gitlab-ci.yml` or `.pre-commit-config.yaml` names one of `tools`, in
   `where` when given, outside a `#` comment line. A step that is disabled
   still counts. Only which tool was found where is kept.
+- `repo_file_matches` as a mechanism needs `glob` and `present: true`. It
+  holds when a file in the project matches `glob`, and a line of it matches
+  `contains` when given, outside a comment as the checks read one. The walk
+  skips `.git`, `.terraform`, `.terragrunt-cache`, `node_modules` and `vendor`,
+  stops after 50,000 entries, and reads 256 KiB of each file. A symlinked
+  file counts only when it resolves to a file inside the project. Only which
+  `glob` and `contains` pair matched is kept, as `files`; no path and no
+  content.
 - Codex rules and hooks are not read: `permission_rule` and
   `hook_configured` never hold for a Codex session.
 
@@ -305,19 +370,28 @@ Fixtures are hand-authored, with invented repository names and paths. Nothing
 is copied out of a real transcript, so no redaction step stands between a
 contributor and a published pack.
 
-A case expecting `continuous` writes the configuration its mechanisms read as
-an optional `setup` key, as a run would read it:
+A case that turns on the project's configuration or files writes them as an
+optional `setup` key, as a run would read it:
 
 ```json
 "setup": {
   "read_at": "2026-10-12T14:00:00Z",
   "accounts": {"/home/dana/.claude": {"hooks": [{"event": "PreToolUse", "matcher": "Bash", "command": "tf-guard.sh"}]}},
-  "projects": {"/home/dana/code/orchard-infra": {"deny": ["Bash(terraform apply -auto-approve:*)"], "ci": [{"tool": "infracost", "where": "github_actions"}]}}
+  "projects": {"/home/dana/code/orchard-infra": {
+    "deny": ["Bash(terraform apply -auto-approve:*)"],
+    "ci": [{"tool": "infracost", "where": "github_actions"}],
+    "files": [{"glob": "**/*.tf"}, {"glob": "**/*.tf", "contains": "default_tags\\s*\\{"}]
+  }}
 }
 ```
 
 `accounts` is keyed by a session's `meta.root`, `projects` by its `cwd` or a
-directory above it.
+directory above it. A `files` entry must repeat the pattern's `glob` and
+`contains` exactly.
+
+A case that turns on what a file edit wrote puts it in the tool call, as the
+agent sent it: `Edit` with `old_string` and `new_string`, or `Write` with
+`content`. A call with only `file_path` is not read as an edit.
 
 A case whose detection needs a check block this build does not run is reported
 as unevaluable and named. It is not a pass. A pattern with no evaluable case

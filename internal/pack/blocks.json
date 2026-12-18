@@ -11,7 +11,7 @@
           "later": {"type": "object", "additionalProperties": false, "properties": {"tool": {"type": "string"}, "command_matches": {"type": "string"}}},
           "earlier": {"type": "object", "additionalProperties": false, "properties": {"tool": {"type": "string"}, "command_matches": {"type": "string"}}},
           "within_turns": {"type": "integer", "minimum": 1},
-          "fires_when": {"enum": ["earlier_missing", "later_present"]}
+          "fires_when": {"enum": ["earlier_missing", "later_present", "never"]}
         }
       }
     },
@@ -37,6 +37,7 @@
           "any": {"type": "array", "items": {"type": "string"}},
           "block_matches": {"type": "string"},
           "missing": {"type": "string", "description": "A pattern the matched block must not contain."},
+          "except_in": {"type": "string", "description": "A block header pattern. A line inside such a block, or a block it names, is not counted."},
           "present": {"type": "boolean"},
           "changed": {"type": "boolean"},
           "contains": {"type": "string"},

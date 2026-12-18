@@ -26,7 +26,7 @@ const (
 // continuous.mechanisms entry.
 func MechanismImplemented(block string) bool {
 	switch block {
-	case blockPermissionRule, blockHookConfigured, blockCIRuns:
+	case blockPermissionRule, blockHookConfigured, blockCIRuns, blockRepoFileMatches:
 		return true
 	}
 	return false
@@ -43,6 +43,8 @@ func Holds(block string, params map[string]any, s Scope) (held, ok bool, err err
 		held, err = hookConfigured(params, s)
 	case blockCIRuns:
 		held = ciRuns(params, s)
+	case blockRepoFileMatches:
+		held, err = fileHits(params, s)
 	default:
 		return false, false, nil
 	}

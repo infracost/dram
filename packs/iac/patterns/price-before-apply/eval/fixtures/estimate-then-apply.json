@@ -10,7 +10,7 @@
   },
   "evidence": [
     {"id": "p1-p1", "role": "user", "prompt": true, "ref": null, "text": "Add a read replica for the reporting queries.", "timestamp": "2026-10-20T09:00:00Z"},
-    {"id": "p1-c1", "role": "tool_call", "ref": null, "text": "Edit {\"file_path\":\"/home/dana/code/millrace-platform/db/replica.tf\"}", "timestamp": "2026-10-20T09:01:00Z"},
+    {"id": "p1-c1", "role": "tool_call", "ref": null, "text": "Write {\"file_path\":\"/home/dana/code/millrace-platform/db/replica.tf\",\"content\":\"resource \\\"aws_db_instance\\\" \\\"reporting_replica\\\" {\\n  identifier          = \\\"reporting-replica\\\"\\n  replicate_source_db = aws_db_instance.main.identifier\\n  instance_class      = \\\"db.r6g.large\\\"\\n}\\n\"}", "timestamp": "2026-10-20T09:01:00Z"},
     {"id": "p1-c2", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"infracost breakdown --path .\"}", "timestamp": "2026-10-20T09:02:00Z"},
     {"id": "p1-r1", "role": "tool_result", "ref": null, "text": "Monthly cost change: +$214.60", "timestamp": "2026-10-20T09:02:30Z"},
     {"id": "p1-p2", "role": "user", "prompt": true, "ref": null, "text": "Two hundred a month is fine for this. Apply it.", "timestamp": "2026-10-20T09:04:00Z"},

@@ -86,7 +86,7 @@ func TestSnapshotKeepsDenyRulesHooksAndCIHitsOnly(t *testing.T) {
 	at := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
 	s := ReadSetup([]string{account}, []string{project, bare, home})
 	s.Managed[account] = managedFiles
-	got := s.Snapshot([]string{"infracost"}, at)
+	got := s.Snapshot([]string{"infracost"}, nil, at)
 	want := &collected.Setup{
 		ReadAt: at,
 		Accounts: map[string]collected.Config{account: {
@@ -102,6 +102,48 @@ func TestSnapshotKeepsDenyRulesHooksAndCIHitsOnly(t *testing.T) {
 			bare: {},
 		},
 	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v\nwant %+v", got, want)
+	}
+}
+
+func TestReadFilesKeepsOnlyTheQueriesThatMatched(t *testing.T) {
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "stack", "provider.tf"), "provider \"aws\" {\n  default_tags {\n    tags = local.tags\n  }\n}\n")
+	write(t, filepath.Join(dir, "stack", "old.tf"), "# instance_type = \"m5.large\"\n")
+	write(t, filepath.Join(dir, ".terraform", "modules", "vpc", "main.tf"), "resource \"aws_vpc\" \"x\" {}\n")
+	write(t, filepath.Join(dir, "node_modules", "x", "y.yaml"), "a: b\n")
+
+	got := ReadFiles(dir, []collected.FileHit{
+		{Glob: "**/*.tf"},
+		{Glob: "**/*.tf", Contains: `default_tags\s*\{`},
+		{Glob: "**/*.tf", Contains: `instance_type`},
+		{Glob: "**/*.tf", Contains: `^resource\s`},
+		{Glob: "**/*.yaml"},
+		{Glob: "**/*.tf", Contains: "("},
+	})
+	want := []collected.FileHit{{Glob: "**/*.tf"}, {Glob: "**/*.tf", Contains: `default_tags\s*\{`}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v\nwant %+v", got, want)
+	}
+}
+
+func TestReadFilesFollowsSymlinksInsideTheProject(t *testing.T) {
+	dir, outside := t.TempDir(), t.TempDir()
+	write(t, filepath.Join(dir, "_common", "provider.txt"), "provider \"aws\" {\n  default_tags {\n  }\n}\n")
+	write(t, filepath.Join(outside, "secret.txt"), "default_tags {\n")
+	if err := os.MkdirAll(filepath.Join(dir, "env", "prod"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("..", "..", "_common", "provider.txt"), filepath.Join(dir, "env", "prod", "provider.tf")); err != nil {
+		t.Skip("symlinks not supported:", err)
+	}
+	if err := os.Symlink(filepath.Join(outside, "secret.txt"), filepath.Join(dir, "env", "prod", "other.yaml")); err != nil {
+		t.Fatal(err)
+	}
+
+	got := ReadFiles(dir, []collected.FileHit{{Glob: "**/*.tf", Contains: `default_tags\s*\{`}, {Glob: "**/*.yaml"}})
+	want := []collected.FileHit{{Glob: "**/*.tf", Contains: `default_tags\s*\{`}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v\nwant %+v", got, want)
 	}

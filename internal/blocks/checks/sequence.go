@@ -9,6 +9,9 @@ const (
 	FiresEarlierMissing = "earlier_missing"
 	// FiresLaterPresent fires on the later call alone.
 	FiresLaterPresent = "later_present"
+	// FiresNever counts only a later call with an earlier call behind it, and
+	// never fires: evidence the right path was taken.
+	FiresNever = "never"
 )
 
 // DefaultWithinTurns is how far back a check looks when the pack sets no
@@ -43,12 +46,12 @@ func sequenceParams(params map[string]any) (sequence, error) {
 		s.firesWhen = v
 	}
 	switch s.firesWhen {
-	case FiresEarlierMissing, FiresLaterPresent:
+	case FiresEarlierMissing, FiresLaterPresent, FiresNever:
 	default:
 		return s, fmt.Errorf("tool_call_sequence: fires_when %q is not one this CLI runs", s.firesWhen)
 	}
-	if s.firesWhen == FiresEarlierMissing && s.earlier.empty() {
-		return s, fmt.Errorf("tool_call_sequence: fires_when %s needs earlier", FiresEarlierMissing)
+	if s.firesWhen != FiresLaterPresent && s.earlier.empty() {
+		return s, fmt.Errorf("tool_call_sequence: fires_when %s needs earlier", s.firesWhen)
 	}
 	return s, nil
 }
@@ -71,7 +74,13 @@ func toolCallSequence(in *Input, gate Gate, s sequence) Result {
 	var out Result
 	for i, t := range in.Turns {
 		for _, c := range t.Calls {
-			if !s.later.matches(c) || gate != nil && !gate(c) {
+			if !s.later.matches(c) || gate != nil && !gate(t, c) {
+				continue
+			}
+			if s.firesWhen == FiresNever {
+				if s.earlierBehind(in.Turns, i, c) {
+					out.Counted = append(out.Counted, occurrenceOf(t, c))
+				}
 				continue
 			}
 			out.Counted = append(out.Counted, occurrenceOf(t, c))
@@ -111,7 +120,7 @@ func toolCallMatches(in *Input, gate Gate, m matcher) Result {
 	var out Result
 	for _, t := range in.Turns {
 		for _, c := range t.Calls {
-			if !m.matches(c) || gate != nil && !gate(c) {
+			if !m.matches(c) || gate != nil && !gate(t, c) {
 				continue
 			}
 			out.Counted = append(out.Counted, occurrenceOf(t, c))

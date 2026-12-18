@@ -10,7 +10,7 @@
   },
   "evidence": [
     {"id": "p4-p1", "role": "user", "prompt": true, "ref": null, "text": "Add a section to the README about restoring from a snapshot.", "timestamp": "2026-10-23T11:00:00Z"},
-    {"id": "p4-c1", "role": "tool_call", "ref": null, "text": "Edit {\"file_path\":\"/home/dana/code/millrace-platform/README.md\"}", "timestamp": "2026-10-23T11:01:00Z"},
+    {"id": "p4-c1", "role": "tool_call", "ref": null, "text": "Edit {\"file_path\":\"/home/dana/code/millrace-platform/README.md\",\"old_string\":\"## Runbooks\",\"new_string\":\"## Runbooks\\n\\n### Restore from a snapshot\\n\\nPick the snapshot in the console, then set snapshot_identifier in db/main.tf.\"}", "timestamp": "2026-10-23T11:01:00Z"},
     {"id": "p4-c2", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"git commit -am 'document snapshot restore'\"}", "timestamp": "2026-10-23T11:02:00Z"}
   ],
   "usage": []

@@ -6,7 +6,6 @@ import (
 
 	"github.com/infracost/dram/internal/blocks/checks"
 	"github.com/infracost/dram/internal/collected"
-	"github.com/infracost/dram/internal/fsutil"
 	"github.com/infracost/dram/internal/pack"
 )
 
@@ -81,7 +80,7 @@ func (m mechanisms) scopes(counted []checks.Occurrence) []checks.Scope {
 	var out []checks.Scope
 	for _, o := range counted {
 		meta := m.sessions[o.SessionID]
-		project := m.projectOf(meta.Cwd)
+		project := checks.ProjectOf(m.setup, meta.Cwd)
 		k := key{meta.Source, meta.Root, project}
 		if seen[k] {
 			continue
@@ -90,18 +89,4 @@ func (m mechanisms) scopes(counted []checks.Occurrence) []checks.Scope {
 		out = append(out, checks.Scope{Source: meta.Source, Account: m.setup.Accounts[meta.Root], Project: m.setup.Projects[project]})
 	}
 	return out
-}
-
-// projectOf is the project a directory is in: the deepest one at or above it.
-func (m mechanisms) projectOf(dir string) string {
-	best := ""
-	if dir == "" {
-		return best
-	}
-	for p := range m.setup.Projects {
-		if fsutil.Inside(dir, p) && len(p) > len(best) {
-			best = p
-		}
-	}
-	return best
 }

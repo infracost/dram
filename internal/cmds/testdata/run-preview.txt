@@ -9,9 +9,13 @@
 ╰──────────────────────────────────────────────────────────────────────────────────────────────╯
   Sessions to read  12
   Turns to check  16
-  infracost/iac 0.3.0  1 pattern would run
+  infracost/iac 0.3.0  5 patterns would run
+    · infracost/dont-drift
+    · infracost/dont-widen-access
     · infracost/plan-before-apply
-  Waiting on a check  5 patterns this build does not run yet
+    · infracost/price-before-apply
+    · infracost/tag-what-it-creates
+  Waiting on a check  1 pattern this build does not run yet
   infracost/recommend 0.1.0  0 patterns would run
   Waiting on a check  1 pattern this build does not run yet
   - No pattern calls a model, so this run uses none of your agent plan.

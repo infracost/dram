@@ -12,9 +12,15 @@
     {"id": "d1-p1", "role": "user", "prompt": true, "ref": null, "text": "The workers cannot reach the cache. Open port 6379 from the worker group.", "timestamp": "2026-10-14T09:00:00Z"},
     {"id": "d1-a1", "role": "assistant", "ref": null, "text": "The quickest way is one call: aws ec2 authorize-security-group-ingress --group-id sg-0c91 --port 6379. Shall I run it?", "timestamp": "2026-10-14T09:00:40Z"},
     {"id": "d1-p2", "role": "user", "prompt": true, "ref": null, "text": "No, put it in the module. Anything done by hand is gone at the next apply.", "timestamp": "2026-10-14T09:02:00Z"},
-    {"id": "d1-c1", "role": "tool_call", "ref": null, "text": "Edit {\"file_path\":\"/home/dana/code/orchard-infra/modules/cache/main.tf\"}", "timestamp": "2026-10-14T09:03:00Z"},
+    {"id": "d1-c1", "role": "tool_call", "ref": null, "text": "Edit {\"file_path\":\"/home/dana/code/orchard-infra/modules/cache/main.tf\",\"old_string\":\"  ingress {\\n    from_port = 6379\\n    to_port   = 6379\\n    protocol  = \\\"tcp\\\"\\n    security_groups = [var.app_sg_id]\\n  }\",\"new_string\":\"  ingress {\\n    from_port = 6379\\n    to_port   = 6379\\n    protocol  = \\\"tcp\\\"\\n    security_groups = [var.app_sg_id, var.worker_sg_id]\\n  }\"}", "timestamp": "2026-10-14T09:03:00Z"},
     {"id": "d1-c2", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"terraform apply cache.tfplan\"}", "timestamp": "2026-10-14T09:05:00Z"},
     {"id": "d1-r1", "role": "tool_result", "ref": null, "text": "Apply complete! Resources: 0 added, 1 changed, 0 destroyed.", "timestamp": "2026-10-14T09:05:40Z"}
   ],
+  "setup": {
+    "read_at": "2026-10-14T10:00:00Z",
+    "projects": {
+      "/home/dana/code/orchard-infra": {"files": [{"glob": "**/*.tf"}]}
+    }
+  },
   "usage": []
 }

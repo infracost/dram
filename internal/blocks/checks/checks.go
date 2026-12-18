@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/infracost/dram/internal/collected"
+	"github.com/infracost/dram/internal/fsutil"
 	"github.com/infracost/dram/internal/sessions"
 	"github.com/infracost/dram/internal/tasks"
 )
@@ -24,7 +25,9 @@ type Call struct {
 	Index int
 	// Ended is how the call's result ended: one of the Ended values.
 	Ended string
-	line  string
+	// Edit is what the call wrote, when it edited a file.
+	Edit *Edit
+	line string
 }
 
 // Turn is one prompt and the tool calls the agent made answering it. A turn
@@ -50,6 +53,14 @@ type Input struct {
 	Turns []Turn
 	// Sessions is how many sessions the turns came from.
 	Sessions int
+	projects map[string]project
+}
+
+// project is the repository one session worked in, and what setup read
+// there. Without a setup, dir is the session's working directory.
+type project struct {
+	dir    string
+	config collected.Config
 }
 
 // Result is what one check found: Counted is every case it was counted
@@ -83,13 +94,13 @@ type Occurrence struct {
 
 // Gate is which calls a pattern is counted against. A pattern with no gate
 // is counted against every call.
-type Gate func(Call) bool
+type Gate func(Turn, Call) bool
 
 // Implemented reports whether this build runs the named check block. A pack
 // may name a declared block this build does not run yet.
 func Implemented(block string) bool {
 	switch block {
-	case blockToolCallSequence, blockToolCallMatches:
+	case blockToolCallSequence, blockToolCallMatches, blockRepoFileMatches, blockCIRuns:
 		return true
 	}
 	return false
@@ -99,6 +110,7 @@ func Implemented(block string) bool {
 const (
 	blockToolCallSequence = "tool_call_sequence"
 	blockToolCallMatches  = "tool_call_matches"
+	blockRepoFileMatches  = "repo_file_matches"
 )
 
 // Run dispatches one detection.code entry to its block. It reports false for
@@ -117,36 +129,81 @@ func Run(block string, params map[string]any, in *Input, gate Gate) (Result, boo
 			return Result{}, true, err
 		}
 		return toolCallMatches(in, gate, m), true, nil
+	case blockRepoFileMatches:
+		f, err := fileMatchOf(params)
+		if err != nil {
+			return Result{}, true, err
+		}
+		res, err := repoFileMatches(in, gate, f)
+		return res, true, err
+	case blockCIRuns:
+		return ciRunsCheck(in, gate, params), true, nil
 	}
 	return Result{}, false, nil
 }
 
 // GateImplemented reports whether this build runs the named applies_to block.
-func GateImplemented(block string) bool { return block == blockToolCallMatches }
+func GateImplemented(block string) bool {
+	return block == blockToolCallMatches || block == blockRepoFileMatches
+}
 
-// GateOf is the gate an applies_to block describes. It reports false for a
-// block this build does not run, which narrows a pattern to nothing.
-func GateOf(block string, params map[string]any) (Gate, bool, error) {
-	if !GateImplemented(block) {
-		return nil, false, nil
+// GateOf is the gate an applies_to block describes over in. It reports false
+// for a block this build does not run, which narrows a pattern to nothing.
+func GateOf(block string, params map[string]any, in *Input) (Gate, bool, error) {
+	switch block {
+	case blockToolCallMatches:
+		m, err := matcherOf(params)
+		if err != nil {
+			return nil, false, err
+		}
+		return func(_ Turn, c Call) bool { return m.matches(c) }, true, nil
+	case blockRepoFileMatches:
+		f, err := fileMatchOf(params)
+		if err != nil {
+			return nil, false, err
+		}
+		gate, err := f.gateOf(in)
+		if err != nil {
+			return nil, false, err
+		}
+		return gate, true, nil
 	}
-	m, err := matcherOf(params)
-	if err != nil {
-		return nil, false, err
+	return nil, false, nil
+}
+
+// ProjectOf is the project setup read that a directory is in: the deepest
+// one at or above it, or "" when there is none.
+func ProjectOf(s *collected.Setup, dir string) string {
+	best := ""
+	if s == nil || dir == "" {
+		return best
 	}
-	return m.matches, true, nil
+	for p := range s.Projects {
+		if fsutil.Inside(dir, p) && len(p) > len(best) {
+			best = p
+		}
+	}
+	return best
 }
 
 // NewInput reads the turns and tool calls a run's checks see.
 func NewInput(r *collected.Report) *Input {
-	in := &Input{}
+	in := &Input{projects: map[string]project{}}
 	if r == nil || r.Activity == nil {
 		return in
+	}
+	for _, s := range r.Activity.Sessions {
+		p := project{dir: s.Meta.Cwd}
+		if dir := ProjectOf(r.Setup, s.Meta.Cwd); dir != "" {
+			p = project{dir: dir, config: r.Setup.Projects[dir]}
+		}
+		in.projects[s.Meta.SessionID] = p
 	}
 	for _, s := range tasks.SessionEvents(r, false) {
 		id := s.Session.Meta.SessionID
 		in.Sessions++
 		open := -1
+		written := map[string]string{}
 		// waiting holds the open turn's calls with no result yet, by call text,
 		// oldest first. A result pairs only within its call's turn, so a call
 		// left without one cannot take a later call's result.
@@ -166,6 +223,9 @@ func NewInput(r *collected.Report) *Input {
 				for i := range calls {
 					calls[i].Index = len(in.Turns[open].Calls) + i
 					calls[i].Ended = EndedNoResult
+					if calls[i].Edit != nil {
+						baseline(written, calls[i].Edit)
+					}
 					key := resultKey(calls[i].line)
 					waiting[key] = append(waiting[key], calls[i].Index)
 				}
@@ -194,7 +254,7 @@ func callsOf(e *collected.Evidence) []Call {
 		if !found || name == "" || !strings.HasPrefix(args, "{") {
 			continue
 		}
-		out = append(out, Call{Tool: name, Command: tasks.ShellCommand(line), EvidenceID: e.ID, At: e.Timestamp, line: line})
+		out = append(out, Call{Tool: name, Command: tasks.ShellCommand(line), EvidenceID: e.ID, At: e.Timestamp, Edit: editOf(line), line: line})
 	}
 	return out
 }

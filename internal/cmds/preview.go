@@ -70,10 +70,11 @@ func buildPreview(r *collected.Report, set *pack.Set) *preview {
 			if !pat.Enabled() {
 				continue
 			}
-			ran := false
-			for _, entry := range pat.CodeChecks() {
+			entries := pat.CodeChecks()
+			ran := len(entries) > 0
+			for _, entry := range entries {
 				block, _ := entry["block"].(string)
-				ran = ran || checks.Implemented(block)
+				ran = ran && checks.Implemented(block)
 			}
 			if ran && gateRuns(pat) {
 				view.Patterns = append(view.Patterns, pat.Manifest.ID)

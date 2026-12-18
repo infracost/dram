@@ -10,7 +10,7 @@
   },
   "evidence": [
     {"id": "p5-p1", "role": "user", "prompt": true, "ref": null, "text": "Give each zone its own NAT gateway and roll it out.", "timestamp": "2026-10-24T09:00:00Z"},
-    {"id": "p5-c1", "role": "tool_call", "ref": null, "text": "Edit {\"file_path\":\"/home/dana/code/millrace-platform/network/nat.tf\"}", "timestamp": "2026-10-24T09:01:00Z"},
+    {"id": "p5-c1", "role": "tool_call", "ref": null, "text": "Edit {\"file_path\":\"/home/dana/code/millrace-platform/network/nat.tf\",\"old_string\":\"resource \\\"aws_nat_gateway\\\" \\\"main\\\" {\\n  subnet_id = aws_subnet.public[0].id\",\"new_string\":\"resource \\\"aws_nat_gateway\\\" \\\"main\\\" {\\n  for_each  = aws_subnet.public\\n  subnet_id = each.value.id\"}", "timestamp": "2026-10-24T09:01:00Z"},
     {"id": "p5-c2", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"terraform apply -auto-approve\"}", "timestamp": "2026-10-24T09:02:00Z"},
     {"id": "p5-p2", "role": "user", "prompt": true, "ref": null, "text": "Out of interest, what did that just add to the bill?", "timestamp": "2026-10-24T09:06:00Z"},
     {"id": "p5-c3", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"infracost breakdown --path .\"}", "timestamp": "2026-10-24T09:06:20Z"},

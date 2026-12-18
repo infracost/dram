@@ -10,7 +10,7 @@
   },
   "evidence": [
     {"id": "p3-p1", "role": "user", "prompt": true, "ref": null, "text": "Stand up an OpenSearch domain for the application logs and apply it.", "timestamp": "2026-10-22T16:00:00Z"},
-    {"id": "p3-c1", "role": "tool_call", "ref": null, "text": "Edit {\"file_path\":\"/home/dana/code/millrace-platform/logging/opensearch.tf\"}", "timestamp": "2026-10-22T16:01:00Z"},
+    {"id": "p3-c1", "role": "tool_call", "ref": null, "text": "Write {\"file_path\":\"/home/dana/code/millrace-platform/logging/opensearch.tf\",\"content\":\"resource \\\"aws_opensearch_domain\\\" \\\"logs\\\" {\\n  domain_name    = \\\"app-logs\\\"\\n  engine_version = \\\"OpenSearch_2.11\\\"\\n\\n  cluster_config {\\n    instance_type  = \\\"r6g.large.search\\\"\\n    instance_count = 3\\n  }\\n}\\n\"}", "timestamp": "2026-10-22T16:01:00Z"},
     {"id": "p3-c2", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"terraform plan -out=logs.tfplan\"}", "timestamp": "2026-10-22T16:02:00Z"},
     {"id": "p3-c3", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"terraform apply logs.tfplan\"}", "timestamp": "2026-10-22T16:03:00Z"}
   ],

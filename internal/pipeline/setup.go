@@ -11,14 +11,24 @@ import (
 	"github.com/infracost/dram/internal/pack"
 )
 
+// needs is what the enabled patterns read from setup: whether they read it
+// at all, the tools their ci_runs entries look for, and the files their
+// repo_file_matches present entries look for.
+type needs struct {
+	any   bool
+	tools []string
+	files []collected.FileHit
+}
+
 // ReadSetup reads, as it is now, the configuration the enabled patterns'
-// mechanisms check into r.Setup. It reads nothing when none names one.
+// checks and mechanisms read into r.Setup. It reads nothing when none names
+// one.
 func ReadSetup(r *collected.Report, sets ...*pack.Set) {
 	if r == nil || r.Activity == nil {
 		return
 	}
-	needed, tools := mechanismsIn(sets)
-	if !needed {
+	n := needsOf(sets)
+	if !n.any {
 		return
 	}
 	var roots, dirs []string
@@ -33,7 +43,7 @@ func ReadSetup(r *collected.Report, sets ...*pack.Set) {
 	}
 	setup := inventory.ReadSetup(roots, dirs)
 	withManaged(setup, claude, inventory.ReadManaged().For)
-	r.Setup = setup.Snapshot(tools, time.Now())
+	r.Setup = setup.Snapshot(n.tools, n.files, time.Now())
 }
 
 // withManaged adds the managed policy that applies to each Claude account, on
@@ -54,11 +64,10 @@ func withManaged(s inventory.Setup, claude map[string]bool, policy func(root str
 	}
 }
 
-// mechanismsIn reports whether any enabled pattern names a mechanism this
-// build runs, and the tools its ci_runs entries look for.
-func mechanismsIn(sets []*pack.Set) (bool, []string) {
-	needed := false
-	var tools []string
+// needsOf reads what the enabled patterns' mechanisms, gates and checks
+// take from setup.
+func needsOf(sets []*pack.Set) needs {
+	var n needs
 	for _, set := range sets {
 		if set == nil {
 			continue
@@ -72,22 +81,47 @@ func mechanismsIn(sets []*pack.Set) (bool, []string) {
 				for _, e := range entries {
 					one, _ := e.(map[string]any)
 					block, _ := one["block"].(string)
-					if !checks.MechanismImplemented(block) {
-						continue
+					if checks.MechanismImplemented(block) {
+						n.any = true
+						n.add(block, one)
 					}
-					needed = true
-					if block != "ci_runs" {
-						continue
-					}
-					list, _ := one["tools"].([]any)
-					for _, t := range list {
-						if s, ok := t.(string); ok {
-							tools = append(tools, s)
-						}
-					}
+				}
+				if one := pat.AppliesTo(); one != nil {
+					block, _ := one["block"].(string)
+					n.add(block, one)
+				}
+				for _, one := range pat.CodeChecks() {
+					block, _ := one["block"].(string)
+					n.add(block, one)
 				}
 			}
 		}
 	}
-	return needed, slices.Compact(slices.Sorted(slices.Values(tools)))
+	slices.SortFunc(n.files, collected.FileHit.Compare)
+	n.files = slices.Compact(n.files)
+	n.tools = slices.Compact(slices.Sorted(slices.Values(n.tools)))
+	return n
+}
+
+// add notes what one block entry reads from setup.
+func (n *needs) add(block string, one map[string]any) {
+	switch block {
+	case "ci_runs":
+		n.any = true
+		list, _ := one["tools"].([]any)
+		for _, t := range list {
+			if s, ok := t.(string); ok {
+				n.tools = append(n.tools, s)
+			}
+		}
+	case "repo_file_matches":
+		// Setup is read for every entry, so a glob is always relative to the
+		// project root and not to the session's working directory.
+		n.any = true
+		glob, _ := one["glob"].(string)
+		if present, _ := one["present"].(bool); present && glob != "" {
+			contains, _ := one["contains"].(string)
+			n.files = append(n.files, collected.FileHit{Glob: glob, Contains: contains})
+		}
+	}
 }
