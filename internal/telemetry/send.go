@@ -69,11 +69,14 @@ type Identity struct {
 // Send reads consent once and sends one command's events when telemetry is
 // on. Failures are ignored.
 func Send(ctx context.Context, o Options, events []Event) {
-	switch o.Consent().Mode {
+	switch s := o.Consent(); s.Mode {
 	case Off:
-		// Opting back in starts with a new install id and new recIds.
-		_ = os.Remove(filepath.Join(o.State, installIDFile))
-		_ = os.Remove(filepath.Join(o.State, recIDSaltFile))
+		// Opting back in starts with a new install id and new recIds. An
+		// environment opt-out lasts one process, so it keeps them.
+		if s.Reason == ReasonSetting {
+			_ = os.Remove(filepath.Join(o.State, installIDFile))
+			_ = os.Remove(filepath.Join(o.State, recIDSaltFile))
+		}
 	case On:
 		send(ctx, o, events)
 	}

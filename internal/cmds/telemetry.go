@@ -74,6 +74,9 @@ func readOf(r *collected.Report) historyRead {
 
 // runCompletedEvent describes a finished run in buckets, with what the model
 // calls this command made used.
+// maxPacks is the most packs a run's event lists.
+const maxPacks = 20
+
 func runCompletedEvent(r *store.Run, trigger analytics.DramRunCompletedTrigger, took time.Duration, err error, o runOutcome) analytics.DramRunCompletedProperties {
 	u := o.usage
 	e := analytics.DramRunCompletedProperties{
@@ -84,8 +87,8 @@ func runCompletedEvent(r *store.Run, trigger analytics.DramRunCompletedTrigger, 
 	}
 	if r != nil {
 		e.SessionCount = telemetry.SessionBucketOf(r.Sessions)
-		packs := make([]string, 0, len(r.Packs))
-		for _, p := range r.Packs {
+		packs := make([]string, 0, min(len(r.Packs), maxPacks))
+		for _, p := range r.Packs[:min(len(r.Packs), maxPacks)] {
 			packs = append(packs, p.ID+"@"+p.Version)
 		}
 		if len(packs) > 0 {
@@ -273,10 +276,16 @@ func (g *globals) trackRecsViewed(l propose.List, view analytics.DramRecommendat
 	}))
 }
 
+// telemetryOn is whether events are sent now. State only telemetry needs is
+// written while it is on.
+func telemetryOn(state string) bool {
+	s, err := config.LoadSettings(state)
+	return err == nil && telemetryConsent(s).Mode == telemetry.On
+}
+
 // recIDOf is empty while telemetry is off, so the salt is never written then.
 func recIDOf(state, key string) string {
-	s, err := config.LoadSettings(state)
-	if err != nil || telemetryConsent(s).Mode != telemetry.On {
+	if !telemetryOn(state) {
 		return ""
 	}
 	return telemetry.RecIDOf(state, key)

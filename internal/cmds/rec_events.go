@@ -58,7 +58,7 @@ func recLifeOf(state string, before, after *propose.Candidates, was status.Statu
 	}
 	for _, f := range checkedFixes(was, is) {
 		e := checkedEvent(state, f, cfgs, since, now)
-		if e.Outcome == analytics.DramRecommendationCheckedOutcome_Confirmed {
+		if e.Outcome == analytics.DramRecommendationCheckedOutcome_Confirmed && telemetryOn(state) {
 			e.FirstConfirmed, _ = telemetry.MarkConfirmed(state, now)
 		}
 		out.events = append(out.events, telemetry.Of(analytics.TrackDramRecommendationChecked, e))

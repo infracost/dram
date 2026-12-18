@@ -124,7 +124,7 @@ func TestOptOutSendsNothingAndDeletesTheInstallID(t *testing.T) {
 	Send(context.Background(), on(state, endpoint), []Event{Of(a.TrackDramLogin, a.DramLoginProperties{Method: a.DramLoginMethod_Browser})})
 	first, _ := installID(state)
 	off := on(state, endpoint)
-	off.Consent = func() Status { return Status{Mode: Off, Reason: EnvDoNotTrack} }
+	off.Consent = func() Status { return Status{Mode: Off, Reason: ReasonSetting} }
 	Send(context.Background(), off, []Event{Of(a.TrackDramLogin, a.DramLoginProperties{Method: a.DramLoginMethod_Browser})})
 	if len(c.bodies) != 1 {
 		t.Fatalf("sent %d after the opt-out", len(c.bodies)-1)
@@ -135,6 +135,19 @@ func TestOptOutSendsNothingAndDeletesTheInstallID(t *testing.T) {
 	Send(context.Background(), on(state, endpoint), []Event{Of(a.TrackDramLogin, a.DramLoginProperties{Method: a.DramLoginMethod_Browser})})
 	if again, _ := installID(state); again == first {
 		t.Fatal("opting back in kept the old install id")
+	}
+}
+
+func TestAnEnvironmentOptOutKeepsTheIDs(t *testing.T) {
+	state := t.TempDir()
+	Send(context.Background(), on(state, TestEndpoint), []Event{Of(a.TrackDramLogin, a.DramLoginProperties{Method: a.DramLoginMethod_Browser})})
+	first, _ := installID(state)
+	salt := RecIDOf(state, "key")
+	off := on(state, TestEndpoint)
+	off.Consent = func() Status { return Status{Mode: Off, Reason: EnvDoNotTrack} }
+	Send(context.Background(), off, nil)
+	if again, _ := installID(state); again != first || RecIDOf(state, "key") != salt {
+		t.Fatal("DO_NOT_TRACK for one command reset the install id or the recId salt")
 	}
 }
 

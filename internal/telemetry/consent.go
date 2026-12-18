@@ -29,6 +29,9 @@ const (
 	On
 )
 
+// ReasonSetting is a Status decided by the saved setting.
+const ReasonSetting = "telemetry"
+
 // Status is whether events are sent, and what decided it.
 type Status struct {
 	Mode   Mode
@@ -47,9 +50,9 @@ func Resolve(setting string, getenv func(string) string) Status {
 	}
 	switch setting {
 	case "on":
-		return Status{Mode: On, Reason: "telemetry"}
+		return Status{Mode: On, Reason: ReasonSetting}
 	case "off":
-		return Status{Mode: Off, Reason: "telemetry"}
+		return Status{Mode: Off, Reason: ReasonSetting}
 	}
 	return Status{Mode: Unanswered}
 }
