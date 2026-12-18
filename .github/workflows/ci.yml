@@ -27,6 +27,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
         with:
@@ -34,7 +35,7 @@ jobs:
           go-version-file: go.mod
 
       - name: Set up access to private Go modules
-        uses: infracost/lib/.github/actions/setup-netrc@main
+        uses: infracost/lib/.github/actions/setup-netrc@e390149b7df46efb51f1972d6e0993e5ba495ca7 # main
         with:
           identity: shared-deps
 
@@ -100,6 +101,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
         with:
@@ -107,7 +110,7 @@ jobs:
           go-version-file: go.mod
 
       - name: Set up access to private Go modules
-        uses: infracost/lib/.github/actions/setup-netrc@main
+        uses: infracost/lib/.github/actions/setup-netrc@e390149b7df46efb51f1972d6e0993e5ba495ca7 # main
         with:
           identity: shared-deps
 
@@ -120,6 +123,8 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
         with:
@@ -127,7 +132,7 @@ jobs:
           go-version-file: go.mod
 
       - name: Set up access to private Go modules
-        uses: infracost/lib/.github/actions/setup-netrc@main
+        uses: infracost/lib/.github/actions/setup-netrc@e390149b7df46efb51f1972d6e0993e5ba495ca7 # main
         with:
           identity: shared-deps
 
@@ -146,6 +151,8 @@ jobs:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
         with:
@@ -153,7 +160,7 @@ jobs:
           go-version-file: go.mod
 
       - name: Set up access to private Go modules
-        uses: infracost/lib/.github/actions/setup-netrc@main
+        uses: infracost/lib/.github/actions/setup-netrc@e390149b7df46efb51f1972d6e0993e5ba495ca7 # main
         with:
           identity: shared-deps
 
