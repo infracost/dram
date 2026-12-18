@@ -129,7 +129,7 @@ func TestParseCleansKeywords(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := shipped().parse([]byte(`{"items":[{"kind":"script","title":"t","change":"x","effect":"removes-turns","signal":{"type":"none"},"keywords":` + tt.in + `}]}`))
 			if err != nil || len(got) != 1 || !slices.Equal(got[0].Keywords, tt.want) {
-				t.Fatalf("got %q, %v; want %q", got, err, tt.want)
+				t.Fatalf("got %+v, %v; want %q", got, err, tt.want)
 			}
 		})
 	}
@@ -138,6 +138,6 @@ func TestParseCleansKeywords(t *testing.T) {
 func TestParseDropsControlCharactersAModelWrote(t *testing.T) {
 	got, err := shipped().parse([]byte(`{"items":[{"kind":"script","effect":"removes-turns","title":"Clear \u001b[2Jscreen","unit":"prompts\u001b[2J","forks":"rev\u0007iew","problem":"p\u0007","change":"line one\nline two\u001b]0;x\u0007","citations":["S1:p1"],"signal":{"type":"none","value":"","project":""}}]}`))
 	if err != nil || len(got) != 1 || got[0].Title != "Clear screen" || got[0].Problem != "p" || got[0].Change != "line one\nline two" || got[0].Unit != "prompts" || got[0].Forks != "review" {
-		t.Fatalf("%q %v", got, err)
+		t.Fatalf("%#v %v", got, err)
 	}
 }
