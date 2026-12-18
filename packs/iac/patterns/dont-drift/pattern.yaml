@@ -26,7 +26,7 @@ detection:
         tool: Edit
       later:
         tool: Bash
-        command_matches: '^(terraform|tofu|terragrunt)\b.*\bapply\b'
+        command_matches: '(^|&&|;|\|)\s*(terraform|tofu|terragrunt)(\s+-\S+)*\s+(run-all\s+|run\s+(-\S+\s+)*)?apply\b'
       within_turns: 3
       fires_when: never
 

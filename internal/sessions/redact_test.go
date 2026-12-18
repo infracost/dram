@@ -45,6 +45,9 @@ func TestRedact(t *testing.T) {
 		{`{"new_string":"password = var.db_password\n}\nresource \"x\" {"}`, `{"new_string":"password = [REDACTED]\n}\nresource \"x\" {"}`},
 		{`{"new_string":"password = \"hunter2\"\n"}`, `{"new_string":"password = [REDACTED]\n"}`},
 		{`{"command":"DB_PASSWORD=a\\b ./run"}`, `{"command":"DB_PASSWORD=[REDACTED] ./run"}`},
+		// The price of keeping JSON escapes whole: in plain text, a value
+		// holding a literal \t, \n or \r keeps what follows it.
+		{`PASSWORD=ab\tcd`, `PASSWORD=[REDACTED]\tcd`},
 		// Tasks read remotes, branches and names from event text, so these stay.
 		{"To git@github.com:org/repo.git", "To git@github.com:org/repo.git"},
 		{"https://jo@github.com/org/repo", "https://jo@github.com/org/repo"},

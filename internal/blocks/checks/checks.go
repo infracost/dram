@@ -240,6 +240,10 @@ func NewInput(r *collected.Report) *Input {
 						if c.Edit != nil && c.Edit.Whole && c.Edit.Old == "" && strings.Contains(seg.Result, overwrote) {
 							c.Edit.Replaced = true
 						}
+						// An edit that did not run leaves the file's text unknown.
+						if c.Edit != nil && c.Ended != EndedRan {
+							delete(written, c.Edit.Path)
+						}
 						waiting[key] = q[1:]
 					}
 				}

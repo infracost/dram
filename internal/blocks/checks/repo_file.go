@@ -111,14 +111,16 @@ func (f fileMatch) admits(in *Input, t Turn, c Call) bool {
 }
 
 // repoFileMatches counts each edit the gate admits that adds what the check
-// looks for. A clipped edit, or a write over a file whose earlier text is
-// not known, is not read, so it is not counted.
+// looks for. A clipped edit, a write over a file whose earlier text is not
+// known, and an edit that failed or was refused are not read or counted.
 func repoFileMatches(in *Input, gate Gate, f fileMatch) (Result, error) {
 	var out Result
 	read := f.changedLines
 	switch {
 	case f.present:
 		return out, fmt.Errorf("repo_file_matches: a check reads edits, so it takes no present")
+	case f.hit.Glob != "" || f.contains != nil:
+		return out, fmt.Errorf("repo_file_matches: a check reads the edits its gate passes, so glob and contains go on applies_to")
 	case f.scope == scopeChangedLines && len(f.any) == 0:
 		return out, fmt.Errorf("repo_file_matches: scope %s needs any", scopeChangedLines)
 	case f.scope == scopeAddedBlocks && f.blockMatches == nil:
@@ -128,7 +130,7 @@ func repoFileMatches(in *Input, gate Gate, f fileMatch) (Result, error) {
 	}
 	for i, t := range in.Turns {
 		for _, c := range t.Calls {
-			if c.Edit == nil || !c.Edit.Known || c.Edit.Replaced || gate != nil && !gate(t, c) {
+			if c.Edit == nil || !c.Edit.Known || c.Edit.Replaced || c.Ended == EndedRefused || c.Ended == EndedFailed || gate != nil && !gate(t, c) {
 				continue
 			}
 			counted, fired, captured := read(in, i, c)
@@ -169,16 +171,24 @@ func (f fileMatch) changedLines(in *Input, at int, c Call) (counted, fired bool,
 // the first block that has it, is the detail.
 func (f fileMatch) addedBlocks(in *Input, at int, c Call) (counted, fired bool, detail string) {
 	copies := map[string]int{}
-	for _, b := range c.Edit.addedBlocks() {
+	blocks := c.Edit.addedBlocks()
+	// holders is how many of the edit's blocks hold each line.
+	holders := map[string]int{}
+	for _, b := range blocks {
+		for _, s := range slices.Compact(slices.Sorted(slices.Values(b.lines))) {
+			holders[s]++
+		}
+	}
+	for _, b := range blocks {
 		if !f.blockMatches.MatchString(b.header) || f.exceptIn != nil && f.exceptIn.MatchString(b.header) {
 			continue
 		}
 		counted = true
 		if f.missing != nil && !slices.ContainsFunc(b.lines, f.missing.MatchString) && !in.fixedLater(at, c, func(e *Edit) bool {
 			// A later edit that shows no block is inside this one when the text
-			// it replaces is one of this block's lines.
+			// it replaces holds a line only this block has.
 			old := counts(e.Old)
-			inside := slices.ContainsFunc(b.lines, func(s string) bool { return old[s] > 0 })
+			inside := slices.ContainsFunc(b.lines, func(s string) bool { return old[s] > 0 && holders[s] == 1 && strings.Trim(s, "{}") != "" })
 			return slices.ContainsFunc(e.added(), func(l line) bool {
 				return f.missing.MatchString(l.text) && (len(l.headers) == 0 && inside || slices.Contains(l.headers, b.header))
 			})

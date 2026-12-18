@@ -209,6 +209,8 @@ func TestACheckRejectsParametersItCannotRead(t *testing.T) {
 		"added_blocks without block_matches": {"scope": "added_blocks", "missing": `tags\s*=`},
 		"present":                            {"glob": "**/*.tf", "present": true, "scope": "added_blocks", "block_matches": "^resource"},
 		"unknown scope":                      {"scope": "whole_file", "any": []any{"x"}},
+		"glob":                               {"glob": "**/*.tf", "any": []any{"x"}},
+		"contains":                           {"contains": "x", "any": []any{"x"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, _, err := Run("repo_file_matches", params, NewInput(calls("s1")), nil)
@@ -239,6 +241,7 @@ func TestAddedBlocksFiresOnAMissingLine(t *testing.T) {
 		{"tagged by a later edit", write("s3.tf", bucket) + "\n" + edit("s3.tf", `  bucket = "exports"`, "  bucket = \"exports\"\n  tags = local.tags"), 1, 0},
 		{"on one line", write("s3.tf", `resource "aws_s3_bucket" "scratch" {}`), 1, 1},
 		{"on one line, tagged", write("s3.tf", `resource "aws_s3_bucket" "scratch" { tags = local.tags }`), 1, 0},
+		{"a later tag that shows only a closing brace", write("s3.tf", bucket+"\n"+strings.ReplaceAll(bucket, "exports", "archive")) + "\n" + edit("s3.tf", "  bucket = \"archive\"\n}", "  bucket = \"archive\"\n  tags = local.tags\n}"), 1, 1},
 		{"a later tag in the other block", write("s3.tf", bucket+"\n"+strings.ReplaceAll(bucket, "exports", "archive")) + "\n" + edit("s3.tf", `  bucket = "exports"`, "  bucket = \"exports\"\n  tags = local.tags"), 1, 1},
 		{"tagged after an apply", write("s3.tf", bucket) + "\n" + bash("terraform apply") + "\n" + edit("s3.tf", `  bucket = "exports"`, "  bucket = \"exports\"\n  tags = local.tags"), 1, 1},
 	} {
@@ -303,6 +306,32 @@ func TestAFixCountsOnlyWhenItRanBeforeAnApplyThatRan(t *testing.T) {
 			res, _, err := Run("repo_file_matches", widened, NewInput(r), nil)
 			require.NoError(t, err)
 			assert.Equal(t, 1, res.Applicable())
+			assert.Len(t, res.Occurrences, tc.fired)
+		})
+	}
+}
+
+func TestAnEditThatDidNotRunIsNotRead(t *testing.T) {
+	open := "ingress {\n  cidr_blocks = [\"0.0.0.0/0\"]\n}"
+	created := "File created successfully at: " + repo + "/sg.tf"
+	for _, tc := range []struct {
+		name           string
+		recs           [][]collected.Evidence
+		counted, fired int
+	}{
+		{"a refused edit", [][]collected.Evidence{ended(edit("sg.tf", "", open), "declined", EndedRefused)}, 0, 0},
+		{"a failed edit", [][]collected.Evidence{ended(edit("sg.tf", "", open), "old_string not found", EndedFailed)}, 0, 0},
+		// The refused Write is not what the next Write is compared with.
+		{"a write after a refused one", [][]collected.Evidence{ended(write("sg.tf", open), "declined", EndedRefused), ended(write("sg.tf", open+"\n"), created, EndedRan)}, 1, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := calls("s1")
+			for _, recs := range tc.recs {
+				r = withEvents(r, recs...)
+			}
+			res, _, err := Run("repo_file_matches", widened, NewInput(r), nil)
+			require.NoError(t, err)
+			assert.Equal(t, tc.counted, res.Applicable())
 			assert.Len(t, res.Occurrences, tc.fired)
 		})
 	}

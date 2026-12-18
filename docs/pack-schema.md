@@ -101,7 +101,7 @@ Blocks in use:
 | Block | Parameters seen |
 | --- | --- |
 | `tool_call_sequence` | `later`, `earlier` (each `tool` and/or `command_matches`), `within_turns`, `fires_when` (`earlier_missing`, `later_present`, `never`) |
-| `repo_file_matches` | `glob`, `scope` (`changed_lines`, `added_blocks`), `any` (list of patterns), `block_matches`, `missing`, `except_in`, `contains`, `capture` (named capture group) |
+| `repo_file_matches` | `scope` (`changed_lines`, `added_blocks`), `any` (list of patterns), `block_matches`, `missing`, `except_in`, `capture` (named capture group) |
 | `ci_runs` | `tools` (list), `where` (`github_actions`, `gitlab_ci`, `pre_commit`) |
 | `price_lookup` | `input` (a capture from an earlier check, as `<check-id>.<capture>`), `flag_when` (`above_percentile_in_repo`, `or_monthly_above_usd`) |
 | `permission_rule` | `kind` (`deny`), `matches` |
@@ -129,6 +129,8 @@ not read. Each edit call is one case.
 
 - A history record keeps 18,000 characters, so a larger edit is clipped. A
   clipped edit keeps its path for a gate, and a check does not count it.
+- A check does not count an edit that failed or that the person refused. The
+  next `Write` to that file is then not compared with it.
 - Every regex runs over one line at a time, without its indentation and
   comments. Whole-line `#` and `//` comments and `/* */` comment blocks never
   match, and neither does a trailing `#`, `//` or `/*` comment or a `/* */`
@@ -137,8 +139,8 @@ not read. Each edit call is one case.
   its earlier `Write` and edits make that known. A Claude `Write` over a file
   that was already there, with no such text, is not counted: what it added
   is not known. Otherwise every line it writes is new.
-- A check does not take `present`: it reads edits, not the project. It reads
-  every edit the gate passes; the gate's `glob` says which files.
+- A check does not take `present`, `glob` or `contains`: it reads every edit
+  the gate passes, so they go on `applies_to`.
 - `scope: changed_lines` (the default) needs `any`. It counts an edit that
   adds a line `any` matches. It fires unless later edits to the same file, in
   the same session and before a `terraform`, `tofu` or `terragrunt` apply,
@@ -153,8 +155,8 @@ not read. Each edit call is one case.
   fires when such a block has no line `missing` matches, or has a line `any`
   matches. A later edit before an apply clears it when it adds a `missing`
   line, or takes out the `any` line. A later edit that does not show its
-  block is taken to be inside the counted one when the text it replaces is
-  one of that block's lines.
+  block is taken to be inside the counted one when the text it replaces holds
+  a line that only that block has. A line of braces alone does not count.
 - `except_in` is a block header regex. A line inside such a block, at any
   depth, is not counted, and neither is a block it names. Only the headers in
   the edit's own text are seen: an edit that changes one line inside an
