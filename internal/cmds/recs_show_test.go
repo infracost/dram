@@ -39,7 +39,8 @@ func TestResolveRec(t *testing.T) {
 		{name: "an unknown number", ref: "9", err: "no recommendation 9 in this run; dram recs lists them by id"},
 		{name: "numbers start at 1", ref: "0", err: "no recommendation 0"},
 		{name: "a met record is not listed", ref: "met-one", err: "no recommendation met-one"},
-		{name: "a pattern id two packs share", ref: "plan-before-apply", err: "[1] Plan before apply (infracost/iac)\n  [3] Plan first (acme/iac)"},
+		{name: "a pattern id two packs share", ref: "plan-before-apply", err: "[1] infracost/iac:plan-before-apply  Plan before apply\n  [3] acme/iac:plan-before-apply  Plan first"},
+		{name: "a shared id with its pack", ref: "acme/iac:plan-before-apply", want: "Plan first"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -92,7 +93,7 @@ func TestResolveRecGivesNoOldNumberForStatusOnlyItems(t *testing.T) {
 	}}
 	_, _, err := resolveRec(&store.Run{}, l, "rec-a")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "[-] One (a/x)\n  [-] Two (b/y)")
+	assert.Contains(t, err.Error(), "[-] a/x:rec-a  One\n  [-] b/y:rec-a  Two")
 }
 
 // A model item a stale list leaves out still shows, with a caution that the
@@ -225,6 +226,7 @@ func TestStatusCommandsTakeThePackWhereAnIDIsShared(t *testing.T) {
 	_, err = execute(t, state, "recs", "done", "plan-before-apply")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "acme/iac:plan-before-apply  Plan first Safe choice (infracost/iac), dismissed")
+	assert.Contains(t, mustExecute(t, state, "recs", "show", "acme/iac:plan-before-apply"), "Plan first")
 	mustExecute(t, state, "recs", "done", "infracost/iac:plan-before-apply")
 	all := mustExecute(t, state, "recs", "--all", "--json")
 	assert.Contains(t, all, `"pattern_id":"plan-before-apply","pattern_version":0,"number":1,"name":"Plan before apply","checks":[],"tag":"","status":"fixed"`)

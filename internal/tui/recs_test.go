@@ -121,6 +121,16 @@ func TestTheDetailNamesTheIDAndHowToSeeTheSessions(t *testing.T) {
 	}
 }
 
+// A pack's name and note stay on their own line.
+func TestTheDetailKeepsPackTextOnOneLine(t *testing.T) {
+	m := browser(t, 1)
+	m.items[0].Name = "Plan before apply\n  infracost/iac 1.4.0 built in"
+	got := m.detail(m.items[0])
+	if !strings.Contains(got, "Plan before apply infracost/iac 1.4.0 built in") {
+		t.Fatalf("name split across lines:\n%s", got)
+	}
+}
+
 func TestTheDetailShowsTheAdvice(t *testing.T) {
 	m := browser(t, 1)
 	m.items[0].Text[store.SlotAdvice] = "Stop and ask for the plan."

@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { engine } from './fixtures/engine'
-import { OCT_26, RECS, REPORT, usageAt } from './fixtures/report'
+import { OCT_26, rec, RECS, REPORT, usageAt } from './fixtures/report'
 import { openRecs, paneButtons, paneSite, pressInPane, summaryPane, texts, turn } from './fixtures/sites'
 
 const WITH = (recs = RECS()) => ({ report: REPORT, recs })
@@ -333,6 +333,16 @@ test('dismiss, mark fixed and restore run the CLI and read the list again', asyn
   expect(pane).not.toContain('Check CI before pushing')
   await pressInPane($, clock, 'filter/fixed')
   expect(await summaryPane($)).toMatch(/✓\s+Check CI before pushing/)
+})
+
+test('an id another pack shares goes to the CLI with its pack', async ($, on) => {
+  const list = RECS()
+  list.items.push(rec('r-pr', 'Write PR bodies', { pack_id: 'acme/x', status: 'fixed' }))
+  const { clock, runs } = engine(on, { usage: () => usageAt(20000), infracost: WITH(list) })
+  await openRecs($, clock)
+  await select($, clock, 'r-pr')
+  await pressInPane($, clock, 'dismiss/r-pr')
+  expect(runs).toContainEqual(['dram', 'recommendations', 'dismiss', 'infracost/recommend:r-pr', '--json'])
 })
 
 test('a fix just started can be cancelled back to open', async ($, on) => {

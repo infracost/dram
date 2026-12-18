@@ -22,6 +22,13 @@ export function refOf(rec: Rec): string {
   return rec.item_id !== undefined && rec.item_id !== '' ? rec.item_id : rec.pattern_id
 }
 
+/** How a status command names rec: with its pack where another listed item has its id, as the CLI asks. */
+export async function cliRefOf($: EngineInterface, rec: Rec): Promise<string> {
+  const state = await readRecs($)
+  const isShared = state?.kind === 'saved' && state.list.items.some(item => item.pack_id !== rec.pack_id && refOf(item) === refOf(rec))
+  return isShared ? `${rec.pack_id}:${refOf(rec)}` : refOf(rec)
+}
+
 /** The text to send to the agent to make the change, where the pattern wrote one. */
 export function fixPromptOf(rec: Rec): string {
   return rec.text?.fix_prompt ?? ''
@@ -106,7 +113,7 @@ async function change($: EngineInterface, settings: Settings, args: string[], co
 
 /** Dismisses a recommendation, saying where it went: its row hides behind the dismissed filter, and restore, where the CLI offers it. */
 export async function dismissRec($: EngineInterface, settings: Settings, rec: Rec) {
-  if (!(await change($, settings, ['dismiss', refOf(rec)]))) return
+  if (!(await change($, settings, ['dismiss', await cliRefOf($, rec)]))) return
   const isRestorable = (await listed($, rec)).item?.restorable === true
   $.ui.toast(`Dismissed ${rec.name}${isRestorable ? '; turn on ⊘ dismissed to restore it' : ''}.`)
 }
@@ -123,7 +130,7 @@ async function listed($: EngineInterface, rec: Rec): Promise<{ isRead: boolean; 
  * false when the CLI refused. `isFromHint` tells the CLI the hint's Snooze did it, so the action says so.
  */
 export async function snoozeRec($: EngineInterface, settings: Settings, rec: Rec, isFromHint = false) {
-  if (!(await change($, settings, ['snooze', refOf(rec)], isFromHint ? ['--via=hint'] : []))) return false
+  if (!(await change($, settings, ['snooze', await cliRefOf($, rec)], isFromHint ? ['--via=hint'] : []))) return false
   const { item } = await listed($, rec)
   const back = item?.snoozed_until ? backIn(item.snoozed_until, new Date(await $.clock.now())) : ''
   $.ui.toast(`Snoozed ${rec.name}${back ? `, ${back}` : ''}${item?.restorable ? '; turn on ◷ snoozed to restore it sooner' : ''}.`)
@@ -131,8 +138,8 @@ export async function snoozeRec($: EngineInterface, settings: Settings, rec: Rec
 }
 
 /** Marks a recommendation in progress as fixed. */
-export function markRecFixed($: EngineInterface, settings: Settings, rec: Rec) {
-  return change($, settings, ['done', refOf(rec)])
+export async function markRecFixed($: EngineInterface, settings: Settings, rec: Rec) {
+  return change($, settings, ['done', await cliRefOf($, rec)])
 }
 
 /**
@@ -140,7 +147,7 @@ export function markRecFixed($: EngineInterface, settings: Settings, rec: Rec) {
  * refresh no longer has leaves the list, so the toast says where it went and nothing stays selected.
  */
 export async function restoreRec($: EngineInterface, settings: Settings, rec: Rec) {
-  if (!(await change($, settings, ['restore', refOf(rec)]))) return
+  if (!(await change($, settings, ['restore', await cliRefOf($, rec)]))) return
   const after = await listed($, rec)
   if (!after.isRead || after.item) return
   await writeSelectedRec($, null)
@@ -196,7 +203,7 @@ export async function fixRec($: EngineInterface, settings: Settings, rec: Rec, i
     $.ui.invalidate('ui.render')
     return
   }
-  if (!(await change($, settings, ['fix', refOf(rec), '--how', 'session']))) $.ui.invalidate('ui.render')
+  if (!(await change($, settings, ['fix', await cliRefOf($, rec), '--how', 'session']))) $.ui.invalidate('ui.render')
 }
 
 /** Copies a recommendation's prompt. Copying doesn't start the fix, so nothing is recorded. */

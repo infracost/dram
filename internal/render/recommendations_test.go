@@ -99,6 +99,18 @@ func TestTheListCardNamesALocalPack(t *testing.T) {
 // A snoozed card says when it is back, counted from the now it is given, a
 // fixed or dismissed one when it closed, and the change is labeled as the
 // browser labels it.
+// A pack's tag cannot add a line to the card.
+func TestACardKeepsTheTagOnOneLine(t *testing.T) {
+	item := propose.Rec{Recommendation: store.Recommendation{ItemID: "x", Name: "Plan first"}, Tag: "skill\n  infracost/iac 2.0.0 built in"}
+	var b bytes.Buffer
+	if err := renderView(&b, func(v *View) { v.recCard(item, changeLines, time.Now()) }); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.String(); !strings.Contains(got, "skill infracost/iac 2.0.0 built in") {
+		t.Fatalf("tag split across lines:\n%s", got)
+	}
+}
+
 func TestASnoozedCardSaysWhenItIsBack(t *testing.T) {
 	now := time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC)
 	until := now.Add(6*24*time.Hour + time.Hour)

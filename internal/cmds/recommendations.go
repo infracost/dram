@@ -205,13 +205,13 @@ func resolveRec(run *store.Run, l propose.List, ref string) (propose.Rec, store.
 	var named []propose.Rec
 	var records []store.Recommendation
 	for _, f := range found {
-		if f.Ref() == ref {
+		if f.Ref() == ref || qualified(f) == ref {
 			named, records = append(named, recIn(l, f)), append(records, f)
 		}
 	}
 	if len(named) == 0 {
 		for _, v := range l.Items {
-			if v.Ref() == ref {
+			if v.Ref() == ref || qualified(v.Recommendation) == ref {
 				// Its number is from an older run, which show does not read.
 				r := v.Recommendation
 				r.Number = 0
@@ -240,9 +240,9 @@ func resolveRec(run *store.Run, l propose.List, ref string) (propose.Rec, store.
 		if n := records[i].Number; n > 0 {
 			number = "[" + strconv.Itoa(n) + "]"
 		}
-		lines = append(lines, fmt.Sprintf("  %s %s (%s)", number, render.Text(v.Name), render.Text(v.PackID)))
+		lines = append(lines, fmt.Sprintf("  %s %s  %s", number, oneLine(render.Text(qualified(records[i]))), oneLine(render.Text(v.Name))))
 	}
-	return propose.Rec{}, store.Recommendation{}, fmt.Errorf("%s names more than one recommendation; use its number:\n%s", ref, strings.Join(lines, "\n"))
+	return propose.Rec{}, store.Recommendation{}, fmt.Errorf("%s names more than one recommendation; use its number or the id with its pack:\n%s", ref, strings.Join(lines, "\n"))
 }
 
 // recIn is f as l lists it, or as an open item where l leaves it out, as it
@@ -327,7 +327,7 @@ func findRec(g *globals, id string) (propose.Rec, error) {
 	}
 	var found []propose.Rec
 	for _, v := range l.Items {
-		if v.Ref() == id || qualified(v) == id {
+		if v.Ref() == id || qualified(v.Recommendation) == id {
 			found = append(found, v)
 		}
 	}
@@ -341,16 +341,16 @@ func findRec(g *globals, id string) (propose.Rec, error) {
 		// Acting on the first of 2 packs' items would change one the person may not have read.
 		lines := make([]string, 0, len(found))
 		for _, v := range found {
-			lines = append(lines, fmt.Sprintf("  %s  %s, %s", oneLine(render.Text(qualified(v))), oneLine(render.Text(v.Name)), v.Status))
+			lines = append(lines, fmt.Sprintf("  %s  %s, %s", oneLine(render.Text(qualified(v.Recommendation))), oneLine(render.Text(v.Name)), v.Status))
 		}
 		return propose.Rec{}, fmt.Errorf("%s names more than one recommendation; use the id with its pack:\n%s", id, strings.Join(lines, "\n"))
 	}
 	return found[0], nil
 }
 
-// qualified is v's id with its pack, which status commands take where 2
-// packs share an id.
-func qualified(v propose.Rec) string { return v.PackID + ":" + v.Ref() }
+// qualified is f's id with its pack, which show and the status commands take
+// where 2 packs share an id.
+func qualified(f store.Recommendation) string { return f.PackID + ":" + f.Ref() }
 
 func recsShowCommand(g *globals) *cobra.Command {
 	c := &cobra.Command{

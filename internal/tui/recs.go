@@ -495,12 +495,13 @@ func (m *recs) footer() string {
 // problem, change and advice as Markdown.
 func (m *recs) detail(one propose.Rec) string {
 	var b strings.Builder
-	b.WriteString(ui.BoldBrand(visible(one.Name)) + "\n")
+	// One line each: visible keeps newlines, which would let a pack forge lines.
+	b.WriteString(ui.BoldBrand(strings.Join(strings.Fields(visible(one.Name)), " ")) + "\n")
 	if line := summary(one, time.Now()); line != "" {
-		b.WriteString(ui.Muted(visible(line)) + "\n")
+		b.WriteString(ui.Muted(strings.Join(strings.Fields(visible(line)), " ")) + "\n")
 	}
 	if note := one.PackNote(); note != "" {
-		b.WriteString(ui.Caution(visible(note)) + "\n")
+		b.WriteString(ui.Caution(strings.Join(strings.Fields(visible(note)), " ")) + "\n")
 	}
 	width := max(20, m.width-2)
 	for _, part := range []struct{ label, body string }{

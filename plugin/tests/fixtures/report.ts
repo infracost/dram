@@ -23,7 +23,8 @@ export const SPEND = { high_usd: '300.5' }
 
 export const HELD = { drop: "Held by your team's budget policy. Your prompt is kept as a draft." }
 
-const rec = (id: string, name: string, extra: object = {}) => ({
+export const rec = (id: string, name: string, extra: object = {}) => ({
+  pack_id: 'infracost/recommend',
   pattern_id: 'infracost/recommend',
   item_id: id,
   kind: 'new-skill',
