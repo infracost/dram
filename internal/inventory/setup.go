@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -16,9 +15,12 @@ import (
 
 // Setup is what accounts, and the projects their sessions worked in, have set
 // up. Accounts are keyed by agent config directory, projects by directory.
+// Managed names the managed policy source each Claude account's rules came
+// from.
 type Setup struct {
 	Accounts map[string]Inventory
 	Projects map[string]Inventory
+	Managed  map[string]string
 }
 
 // ciFiles are the CI and pre-commit files a project is searched for tools in,
@@ -34,7 +36,7 @@ var ciFiles = []struct{ where, glob string }{
 // The home directory, and the directory holding an account's config, are not
 // projects: reading them would list the account's setup again.
 func ReadSetup(roots, dirs []string) Setup {
-	s := Setup{Accounts: map[string]Inventory{}, Projects: map[string]Inventory{}}
+	s := Setup{Accounts: map[string]Inventory{}, Projects: map[string]Inventory{}, Managed: map[string]string{}}
 	home, _ := os.UserHomeDir()
 	for _, root := range roots {
 		if _, read := s.Accounts[root]; root != "" && !read {
@@ -51,40 +53,6 @@ func ReadSetup(roots, dirs []string) Setup {
 		s.Projects[dir] = ReadProject(dir)
 	}
 	return s
-}
-
-// ReadManaged reads Claude Code's managed policy files: managed-settings.json
-// and the managed-settings.d/*.json drop-ins beside it. The plist, registry and
-// server-managed sources are not read.
-func ReadManaged() Inventory { return readManaged(managedDir()) }
-
-func readManaged(dir string) Inventory {
-	inv := Inventory{}
-	if dir == "" {
-		return inv
-	}
-	r := reader{}
-	inv.readClaudeSettings(r, filepath.Join(dir, "managed-settings.json"))
-	drops, _ := filepath.Glob(filepath.Join(dir, "managed-settings.d", "*.json"))
-	for _, path := range drops {
-		if !strings.HasPrefix(filepath.Base(path), ".") {
-			inv.readClaudeSettings(r, path)
-		}
-	}
-	inv.sort()
-	return inv
-}
-
-func managedDir() string {
-	switch runtime.GOOS {
-	case "darwin":
-		return "/Library/Application Support/ClaudeCode"
-	case "linux":
-		return "/etc/claude-code"
-	case "windows":
-		return `C:\Program Files\ClaudeCode`
-	}
-	return ""
 }
 
 // ProjectRoot is the repository a directory is in: the nearest directory at
@@ -113,7 +81,9 @@ func ProjectRoot(dir string) string {
 func (s Setup) Snapshot(tools []string, at time.Time) *collected.Setup {
 	out := &collected.Setup{ReadAt: at.UTC(), Accounts: map[string]collected.Config{}, Projects: map[string]collected.Config{}}
 	for root, inv := range s.Accounts {
-		out.Accounts[root] = configOf(inv, nil)
+		c := configOf(inv, nil)
+		c.Managed = s.Managed[root]
+		out.Accounts[root] = c
 	}
 	for dir, inv := range s.Projects {
 		out.Projects[dir] = configOf(inv, ReadCI(dir, tools))

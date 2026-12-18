@@ -165,9 +165,11 @@ jobs:
       - name: Vet
         run: go vet ./...
 
-      # Session discovery and parsing are ported, so their tests run here.
-      - name: Test session reading
+      # Session discovery and parsing, and the registry policy reader, are
+      # ported, so their tests run here.
+      - name: Test session and policy reading
         shell: bash
         run: |
           go test ./internal/sessions/
           go test -run TestSavedLocationsReplaceFoundOnesAndDeduplicate ./internal/config/
+          go test -run 'TestReadRegistryReadsTheSettingsValue|TestSelectManagedRanksSourcesAsClaudeCodeDoes' ./internal/inventory/

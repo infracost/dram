@@ -56,9 +56,12 @@ func TestManagedPolicyAppliesToClaudeAccountsOnly(t *testing.T) {
 	s := inventory.Setup{Accounts: map[string]inventory.Inventory{
 		"/home/dana/.claude": {Permissions: inventory.Permissions{Deny: []string{"Bash(git push:*)"}}},
 		"/home/dana/.codex":  {},
-	}}
-	managed := inventory.Inventory{Permissions: inventory.Permissions{Deny: []string{"Bash(terraform apply -auto-approve:*)"}}}
-	withManaged(s, map[string]bool{"/home/dana/.claude": true}, managed)
+	}, Managed: map[string]string{}}
+	policy := func(string) (inventory.Inventory, string) {
+		return inventory.Inventory{Permissions: inventory.Permissions{Deny: []string{"Bash(terraform apply -auto-approve:*)"}}}, "files"
+	}
+	withManaged(s, map[string]bool{"/home/dana/.claude": true}, policy)
 	assert.Equal(t, []string{"Bash(git push:*)", "Bash(terraform apply -auto-approve:*)"}, s.Accounts["/home/dana/.claude"].Permissions.Deny)
 	assert.Empty(t, s.Accounts["/home/dana/.codex"].Permissions.Deny)
+	assert.Equal(t, map[string]string{"/home/dana/.claude": "files"}, s.Managed)
 }
