@@ -95,7 +95,7 @@ func (a *AgentSettings) Of(name string) *Agent {
 // Defaults are the settings with nothing saved.
 func Defaults() *Settings {
 	s := &Settings{Name: "Local engineer", Days: 7}
-	s.Work.NoRepo, s.Budget.USD30d, s.Budget.HeadroomPercent = "work", decimal.NewFromInt(20), 80
+	s.Work.NoRepo, s.Budget.USD30d, s.Budget.HeadroomPercent = "work", decimal.NewFromInt(100), 80
 	s.Budget.AddedPercent = 25
 	s.Limits.ParallelCalls, s.Limits.Duration = 4, 15*time.Minute
 	s.Schedule.Every = 6 * time.Hour
