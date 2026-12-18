@@ -48,7 +48,10 @@ version.
 ## The installer
 
 The installer needs only a POSIX shell, curl, tar and shasum or sha256sum.
-`DRAM_VERSION` selects a version. It installs the complete bundle and a
+`DRAM_VERSION` selects a version. `DRAM_SOURCE` names the page the install
+command came from (for example `docs`), which setup records once for
+telemetry; pages that show the command should set it after the pipe:
+`curl -fsSL .../install.sh | DRAM_SOURCE=docs sh`. It installs the complete bundle and a
 separate CLI executable at the scheduler's stable path. With a terminal
 present it then starts `dram setup`, which changes nothing until you press
 Enter. Without a terminal it says to run

@@ -92,6 +92,8 @@ type setupProgram struct {
 	interrupted int
 	// stopped is set once setup has ended partway.
 	stopped bool
+	// completed is set once every step has run.
+	completed bool
 
 	// said is everything setup has to leave on screen when it ends.
 	said     string
@@ -299,6 +301,7 @@ func (m *setupProgram) nextStep() (tea.Model, tea.Cmd) {
 			}
 		}
 	}
+	m.completed = true
 	return m.finish(m.progress() + m.ending(m.width))
 }
 

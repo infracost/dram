@@ -88,7 +88,7 @@ func Listed(items []store.Recommendation, s status.Statuses, refreshedAt *time.T
 		return cmp.Compare(slices.Index(status.Order, a.Status), slices.Index(status.Order, b.Status))
 	})
 	for i := range l.Items {
-		l.Items[i].Tag = cfgs.tag(l.Items[i].Recommendation)
+		l.Items[i].Tag = cfgs.Tag(l.Items[i].Recommendation)
 		// The plugin reads this list; quoted prompts stay in the saved run.
 		l.Items[i].Recommendation = l.Items[i].WithoutCases()
 		l.Items[i].Caution = l.Items[i].PackNote()

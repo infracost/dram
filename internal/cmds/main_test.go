@@ -33,6 +33,13 @@ func TestMain(m *testing.M) {
 	if err := os.Setenv(telemetry.EnvEndpoint, telemetry.TestEndpoint); err != nil {
 		panic(err)
 	}
+	// The same shared install id on every machine, so no test depends on
+	// whether the developer has the infracost CLI, or writes an id of its own.
+	sharedID := filepath.Join(login, "installId")
+	if err := os.WriteFile(sharedID, []byte("00000000-0000-4000-8000-000000000001\n"), 0o600); err != nil {
+		panic(err)
+	}
+	restoreID := telemetry.UseSharedIDFile(sharedID)
 	home, _ := os.UserHomeDir()
 	config, _ := os.UserConfigDir()
 	targets := []string{
@@ -48,6 +55,7 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	code := m.Run()
+	restoreID()
 	cleanup()
 	_ = os.RemoveAll(login)
 	for _, t := range targets {

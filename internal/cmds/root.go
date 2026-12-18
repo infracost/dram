@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"time"
 
 	"github.com/infracost/dram/internal/auth"
 	"github.com/infracost/dram/internal/config"
@@ -46,8 +47,16 @@ func (g *globals) finishTelemetry(ctx context.Context) {
 		}
 		return telemetryConsent(s)
 	}
-	o := telemetry.Options{State: state, Version: version.Version, Endpoint: os.Getenv(telemetry.EnvEndpoint), Consent: consent, Identity: telemetryIdentity}
-	telemetry.Send(ctx, o, events)
+	telemetry.Send(ctx, g.telemetryOptions(consent), events)
+}
+
+func (g *globals) telemetryOptions(consent func() telemetry.Status) telemetry.Options {
+	state := g.state
+	return telemetry.Options{
+		State: state, Version: version.Version, Client: telemetry.ClientOf(os.Getenv(telemetry.EnvClient)),
+		Endpoint: os.Getenv(telemetry.EnvEndpoint), Consent: consent, Identity: telemetryIdentity,
+		Install: func() telemetry.InstallState { return installState(state, time.Now()) },
+	}
 }
 
 // telemetryIdentity is the saved Infracost Cloud login, read without a

@@ -1,12 +1,15 @@
 package cmds
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"strings"
 
+	analytics "github.com/infracost/analytics-go"
 	"github.com/infracost/dram/internal/config"
+	"github.com/infracost/dram/internal/telemetry"
 	"github.com/infracost/dram/internal/ui"
 	"github.com/spf13/cobra"
 )
@@ -80,6 +83,9 @@ func configCommand(g *globals) *cobra.Command {
 }
 
 func changeSetting(cmd *cobra.Command, g *globals, name string, change func(*config.Settings) error) error {
+	if name == "telemetry" {
+		g.sendIfTurningOff(cmd.Context(), change)
+	}
 	var row configRow
 	err := config.UpdateSettings(g.state, func(s *config.Settings) error {
 		if err := change(s); err != nil {
@@ -175,4 +181,19 @@ func listCell(v any) string {
 		return "-"
 	}
 	return s
+}
+
+// sendIfTurningOff sends the turned-off event before the change is saved:
+// once it is saved, sending stops and the install id is deleted.
+func (g *globals) sendIfTurningOff(ctx context.Context, change func(*config.Settings) error) {
+	before, err := config.LoadSettings(g.state)
+	if err != nil || telemetryConsent(before).Mode != telemetry.On {
+		return
+	}
+	after, err := config.LoadSettings(g.state)
+	if err != nil || change(after) != nil || telemetryConsent(after).Mode == telemetry.On {
+		return
+	}
+	on := func() telemetry.Status { return telemetry.Status{Mode: telemetry.On} }
+	telemetry.Send(context.WithoutCancel(ctx), g.telemetryOptions(on), []telemetry.Event{telemetry.Of(analytics.TrackDramTelemetryTurnedOff, analytics.DramTelemetryTurnedOffProperties{})})
 }

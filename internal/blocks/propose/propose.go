@@ -86,8 +86,10 @@ type Proposer struct {
 	Open func(ctx context.Context, name string, c agent.Config) (agent.Runner, func(), error)
 	// mu guards the candidates, and the budget check with its reservation,
 	// while calls for several accounts run at once.
-	mu    sync.Mutex
-	usage collected.RunUsage
+	mu       sync.Mutex
+	usage    collected.RunUsage
+	byAgent  map[string]collected.RunUsage
+	outcomes Outcomes
 }
 
 // Usage is what the calls this proposer settled used.
@@ -97,10 +99,59 @@ func (p *Proposer) Usage() collected.RunUsage {
 	return p.usage
 }
 
+// UsageByAgent is Usage split by the agent each call went through.
+func (p *Proposer) UsageByAgent() map[string]collected.RunUsage {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return maps.Clone(p.byAgent)
+}
+
+// Outcomes count how the calls this proposer sent ended. A call left
+// unchanged was not sent and is not counted.
+type Outcomes struct {
+	Done, Failed                                                  int
+	SkippedBudget, SkippedLimit, SkippedUnavailable, SkippedOther int
+}
+
+func (p *Proposer) Outcomes() Outcomes {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.outcomes
+}
+
+func (o *Outcomes) count(call Call, skip *skipError) {
+	switch {
+	case call.Status == CallDone:
+		o.Done++
+	case skip != nil && skip.kind == skipBudget:
+		o.SkippedBudget++
+	case skip != nil && skip.kind == skipLimit:
+		o.SkippedLimit++
+	case skip != nil && skip.kind == skipUnavailable:
+		o.SkippedUnavailable++
+	case call.Status == CallSkipped:
+		o.SkippedOther++
+	default:
+		o.Failed++
+	}
+}
+
+// skipKind is what stopped a call: the budget, the agent's limit, an agent
+// that would not start, or anything else.
+type skipKind int
+
+const (
+	skipOther skipKind = iota
+	skipBudget
+	skipLimit
+	skipUnavailable
+)
+
 // skipError is a call that was not made, or was refused: nothing was
 // charged. action, when set, says what would let it run.
 type skipError struct {
 	reason, action string
+	kind           skipKind
 }
 
 func (e *skipError) Error() string { return e.reason }
@@ -204,6 +255,7 @@ func (p *Proposer) send(ctx context.Context, c *Candidates, s status.Statuses, p
 		call.Problem = fmt.Sprintf("%s: the last refresh couldn't read every pattern's answer: %s", call.AccountLabel, strings.Join(failed, "; "))
 	}
 	c.Calls[req.cfgs.callKey(t.digest.Account.Key)] = call
+	p.outcomes.count(call, skip)
 	return nil
 }
 
@@ -329,6 +381,7 @@ func (p *Proposer) sampled(pl *planned) (request, map[*history.Session]bool, err
 		return pl.req, nil, &skipError{
 			reason: fmt.Sprintf("%s has $%s left, too little to read one session", budgetName(pl.paced), pl.allot.StringFixed(2)),
 			action: budgetAction(pl.paced),
+			kind:   skipBudget,
 		}
 	}
 	req := pl.req
@@ -390,7 +443,7 @@ func (p *Proposer) call(ctx context.Context, t proposeTarget, req request, model
 	}
 	runner, closeRunner, err := p.Open(ctx, t.agent, t.config)
 	if err != nil {
-		return nil, &skipError{reason: err.Error()}
+		return nil, &skipError{reason: err.Error(), kind: skipUnavailable}
 	}
 	defer closeRunner()
 	rc := collected.ReviewCall{At: time.Now().UTC(), Kind: string(agent.KindRecommend), Agent: t.agent, Account: ledgerAccount, Model: model, PackTrust: req.cfgs[0].PackTrust, Priced: collected.PricedExact, EstimateUSD: estimate, ChargedUSD: estimate, Status: collected.CallPending}
@@ -409,11 +462,17 @@ func (p *Proposer) call(ctx context.Context, t proposeTarget, req request, model
 	defer p.mu.Unlock()
 	settled, limit, err := review.Settle(p.Budget, id, rc, resp, runErr)
 	p.usage.Add(settled)
+	if p.byAgent == nil {
+		p.byAgent = map[string]collected.RunUsage{}
+	}
+	u := p.byAgent[settled.Agent]
+	u.Add(settled)
+	p.byAgent[settled.Agent] = u
 	switch {
 	case err != nil:
 		return nil, fmt.Errorf("%w: %w", errLedger, err)
 	case limit != nil:
-		return nil, &skipError{reason: limit.Error()}
+		return nil, &skipError{reason: limit.Error(), kind: skipLimit}
 	}
 	return resp.Output, runErr
 }
@@ -428,7 +487,7 @@ func (p *Proposer) refused(t proposeTarget, model string) error {
 		return &skipError{reason: "Copilot's usage has no prices yet, so nothing it proposed could be figured"}
 	}
 	if limit := review.Blocked(p.Budget, p.Headroom, t.agent, review.AccountID(t.agent, t.config), t.config); limit != nil {
-		return &skipError{reason: limit.Error()}
+		return &skipError{reason: limit.Error(), kind: skipLimit}
 	}
 	return nil
 }
@@ -444,12 +503,14 @@ func (p *Proposer) reserve(rc collected.ReviewCall, allot decimal.Decimal, paced
 		return "", &skipError{
 			reason: fmt.Sprintf("the AI budget has $%s left of $%s, and this call is estimated at $%s", decimal.Max(limit.Sub(spent), decimal.Zero).StringFixed(2), limit.StringFixed(2), rc.EstimateUSD.StringFixed(2)),
 			action: budgetAction(false),
+			kind:   skipBudget,
 		}
 	}
 	if allot.LessThan(rc.EstimateUSD) {
 		return "", &skipError{
 			reason: fmt.Sprintf("%s has $%s left for this call, and it is estimated at $%s", budgetName(paced), allot.StringFixed(2), rc.EstimateUSD.StringFixed(2)),
 			action: budgetAction(paced),
+			kind:   skipBudget,
 		}
 	}
 	if err := p.reserveAdded(rc, limit); err != nil {
@@ -478,6 +539,7 @@ func (p *Proposer) reserveAdded(rc collected.ReviewCall, limit decimal.Decimal) 
 	return &skipError{
 		reason: fmt.Sprintf("packs that are not built in may spend $%s of the $%s budget, and %s has spent $%s", share.StringFixed(2), limit.StringFixed(2), rc.PackID, spent.StringFixed(2)),
 		action: config.CommandName + " config set budget.added_percent <percent> changes their share",
+		kind:   skipBudget,
 	}
 }
 

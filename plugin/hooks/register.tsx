@@ -7,9 +7,9 @@ import type { ElementTable, EngineInterface, Register, RenderElement, RenderNode
 import type { Rec, RecNews, Spend } from '../types'
 import { spentBeforeOf } from './budget'
 import { isOnFallback } from './exception'
-import { clearHint, newHints, startHint } from './reader/hint'
-import { loadRecs, refOf, ROW_PREFIX, selectRec } from './reader/recs'
-import { loadReport, type Opener } from './reader/report'
+import { clearHint, hintDrawn, newHints, recordHint, startHint, type Hints } from './reader/hint'
+import { loadRecs, type RecsOpener, refOf, ROW_PREFIX, selectRec } from './reader/recs'
+import { loadReport } from './reader/report'
 import { isSpendReadDue, loadSpend, newSpendReads, type SpendReads } from './reader/spend'
 import { summaryText } from './report/summary'
 import { units } from './text'
@@ -99,8 +99,11 @@ export const register: Register = (on, options) => {
       $.ui.resolve(e),
       settings,
       () => background($, 'opening the summary', () => openSummary($, settings, 'command')),
-      rec => background($, 'opening the recommendation', () => openHinted($, settings, rec)),
-      rec => hints.shown.add(refOf(rec)),
+      {
+        drawn: rec => hintDrawn($, settings, hints, rec),
+        show: rec => background($, 'opening the recommendation', () => openHinted($, settings, hints, rec)),
+        hidden: rec => recordHint($, settings, hints, rec, 'hidden'),
+      },
     )
     return band ?? next(e)
   })
@@ -236,8 +239,11 @@ async function isSummaryOpen($: EngineInterface) {
   return (await $.ui.panes()).some(pane => pane.id === SUMMARY_PANE)
 }
 
-/** Opens the summary and reads the report and recommendations it shows, so the pane draws from the latest. */
-async function openSummary($: EngineInterface, settings: Settings, openedBy: Opener) {
+/**
+ * Opens the summary and reads the report and recommendations it shows, so the pane draws from the latest.
+ * Either tab shows recommendations, so each opening counts as them seen; a hint's Show opens them, not the report.
+ */
+async function openSummary($: EngineInterface, settings: Settings, openedBy: RecsOpener) {
   // A pane not yet open starts the Recommendations list on todo alone, at its top; a toggle or a selection
   // lasts until the pane closes, so the tool or band reopening it changes neither.
   if (!(await isSummaryOpen($))) {
@@ -245,21 +251,22 @@ async function openSummary($: EngineInterface, settings: Settings, openedBy: Ope
     await writeSelectedRec($, null)
   }
   await $.ui.open({ id: SUMMARY_PANE, title: SUMMARY_TITLE })
-  const state = await loadReport($, settings, openedBy)
-  await loadRecs($, settings)
+  const state = await loadReport($, settings, openedBy === 'hint' ? undefined : openedBy)
+  await loadRecs($, settings, openedBy)
   $.ui.invalidate('ui.render')
   return state
 }
 
 /** Opens the summary on the Recommendations tab. */
-async function openRecs($: EngineInterface, settings: Settings) {
+async function openRecs($: EngineInterface, settings: Settings, openedBy: RecsOpener = 'command') {
   await writePaneTab($, 'recs')
-  await openSummary($, settings, 'command')
+  await openSummary($, settings, openedBy)
 }
 
 /** Opens the summary on the Recommendations tab with `rec`'s card shown. */
-async function openHinted($: EngineInterface, settings: Settings, rec: Rec) {
-  await openRecs($, settings)
+async function openHinted($: EngineInterface, settings: Settings, hints: Hints, rec: Rec) {
+  recordHint($, settings, hints, rec, 'opened')
+  await openRecs($, settings, 'hint')
   await selectRec($, refOf(rec))
 }
 

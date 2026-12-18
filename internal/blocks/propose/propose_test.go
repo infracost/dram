@@ -291,3 +291,52 @@ func TestCallsAtOnceCannotBothSpendTheLastOfTheBudget(t *testing.T) {
 		t.Fatalf("spent %s of one call's %s", spent, most)
 	}
 }
+
+// Each sent call is tallied by how it ended, so a refresh that proposed
+// nothing can say whether the budget, a limit or a failure stopped it.
+func TestEachCallIsTalliedByHowItEnded(t *testing.T) {
+	fresh := func() *Candidates { return &Candidates{Items: map[string]*Candidate{}, Calls: map[string]Call{}} }
+	send := func(p *Proposer, tg proposeTarget, ctx context.Context) Outcomes {
+		t.Helper()
+		if err := p.propose(ctx, fresh(), status.Statuses{}, tg, refreshed, shipped()); err != nil {
+			t.Fatal(err)
+		}
+		return p.Outcomes()
+	}
+	f := &fakeRunner{answer: oneProposal}
+	p, budget := proposer(t, 100, f)
+	if got := send(p, target(), context.Background()); got != (Outcomes{Done: 1}) {
+		t.Errorf("done: %+v", got)
+	}
+	if err := budget.Pause(review.AccountID("claude", target().config), &agent.LimitError{Agent: "claude", ResetsAt: time.Now().Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := send(p, target(), context.Background()); got != (Outcomes{Done: 1, SkippedLimit: 1}) {
+		t.Errorf("paused: %+v", got)
+	}
+	p, _ = proposer(t, 100, &fakeRunner{err: &agent.LimitError{Agent: "claude"}})
+	if got := send(p, target(), context.Background()); got != (Outcomes{SkippedLimit: 1}) {
+		t.Errorf("refused: %+v", got)
+	}
+	p, _ = proposer(t, 0, f)
+	if got := send(p, target(), context.Background()); got != (Outcomes{SkippedBudget: 1}) {
+		t.Errorf("no budget: %+v", got)
+	}
+	p, _ = proposer(t, 100, &fakeRunner{answer: "not json"})
+	if got := send(p, target(), context.Background()); got != (Outcomes{Failed: 1}) {
+		t.Errorf("unreadable answer: %+v", got)
+	}
+	p, _ = proposer(t, 100, f)
+	p.Open = func(context.Context, string, agent.Config) (agent.Runner, func(), error) {
+		return nil, nil, agent.ErrUnavailable
+	}
+	if got := send(p, target(), context.Background()); got != (Outcomes{SkippedUnavailable: 1}) {
+		t.Errorf("unavailable: %+v", got)
+	}
+	p, _ = proposer(t, 100, f)
+	unpriced := target()
+	unpriced.modelChoice = "no-such-model"
+	if got := send(p, unpriced, context.Background()); got != (Outcomes{SkippedOther: 1}) {
+		t.Errorf("unpriced: %+v", got)
+	}
+}

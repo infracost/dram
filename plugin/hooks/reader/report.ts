@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import type { Report, ReportState } from '../../types'
 import type { Settings } from '../state'
 import { writeReport } from '../store'
-import { runCli } from './cli'
+import { runCliCounted } from './cli'
 
 /** Who opened the summary: the developer's `/dram`, or the agent's tool. */
 export type Opener = 'command' | 'agent'
@@ -25,7 +25,7 @@ export function checked(state: ReportState | null): ReportState | null {
  * flag or the command reads as unreadable, which asks for an update.
  */
 export async function loadReport($: EngineInterface, settings: Settings, openedBy?: Opener): Promise<ReportState> {
-  const run = await runCli($, settings, ['recommendations', '--summary', ...(openedBy ? [`--opened=${openedBy}`] : [])])
+  const run = await runCliCounted($, settings, ['recommendations', '--summary'], openedBy ? [`--opened=${openedBy}`] : [])
   let state: ReportState = { kind: 'unavailable' }
   if (run?.exitCode === 0) {
     state = { kind: 'unreadable' }

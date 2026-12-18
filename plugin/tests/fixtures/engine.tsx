@@ -28,6 +28,8 @@ export type Infracost =
       /** What `recommendations match` prints for a run, given its argv and stdin; 'failing' exits 1. */
       match?: ((argv: readonly string[], stdin: string) => object) | 'failing'
       isBundled?: boolean
+      /** An older dram, which rejects the flags only usage counting reads. */
+      isOld?: boolean
       gate?: (command?: string) => Promise<void>
     }
   | 'missing'
@@ -54,6 +56,7 @@ export function engine(on: On, { usage, hold, infracost = 'missing', model = () 
   const opened: string[] = []
   const runs: string[][] = []
   const cwds: (string | undefined)[] = []
+  const envs: (Record<string, string> | undefined)[] = []
   const stdins: string[] = []
   const logs: string[] = []
   const clock = mock.clock(on, { now: OCT_26 })
@@ -69,8 +72,11 @@ export function engine(on: On, { usage, hold, infracost = 'missing', model = () 
   on('process.run', async (_, e) => {
     runs.push([...e.argv])
     cwds.push(e.init?.cwd)
+    envs.push(e.init?.env)
     if (infracost === 'missing') throw new Error('dram: command not found')
     await infracost.gate?.(e.argv[1])
+    const counted = e.argv.find(arg => arg.startsWith('--opened') || arg.startsWith('--via'))
+    if (infracost.isOld && counted) return { value: failed(`Error: unknown flag: ${counted.split('=')[0]}`) }
     const { spend, report, recs, match } = infracost
     if (e.argv[1] === 'recommendations' && e.argv[2] === 'match') {
       stdins.push(e.init?.stdin ?? '')
@@ -100,8 +106,9 @@ export function engine(on: On, { usage, hold, infracost = 'missing', model = () 
     if (e.argv[1] === 'stats' && spend) return { value: printed(typeof spend === 'function' ? spend() : spend) }
     return { value: { ...printed({}), exitCode: 1 } }
   })
-  on('process.spawn', async function* (_: unknown, e: { argv: readonly string[] }) {
+  on('process.spawn', async function* (_: unknown, e: { argv: readonly string[]; env?: Record<string, string> }) {
     runs.push([...e.argv])
+    envs.push(e.env)
     if (infracost === 'missing') throw new Error('dram: command not found')
     await infracost.refreshGate?.()
     if (infracost.refreshError) {
@@ -140,5 +147,5 @@ export function engine(on: On, { usage, hold, infracost = 'missing', model = () 
     const { Text } = $.ui.resolve(e)
     return <Text>{e.component === 'TurnDuration' ? 'Baked for 1s' : 'engine'}</Text>
   })
-  return { toasts, fills, opened, clock, runs, cwds, submits, copies, stdins, logs, store }
+  return { toasts, fills, opened, clock, runs, cwds, envs, submits, copies, stdins, logs, store }
 }

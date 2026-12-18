@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
+	analytics "github.com/infracost/analytics-go"
 	"github.com/infracost/dram/internal/agent"
 	"github.com/infracost/dram/internal/claudeplugin"
 	"github.com/infracost/dram/internal/collected"
@@ -90,7 +91,9 @@ func applySteps(g *globals, c, before setupChoices, agents []agent.Presence) ([]
 			label: scheduleLabel, undone: scheduleUndone,
 			skip: func() bool { return !c.Reviews && !before.Reviews },
 			run: func(ctx context.Context) error {
+				was := scheduleFileExists(w.Path)
 				started, scheduled = applySchedule(ctx, g, c, before)
+				g.scheduleChanged(was, analytics.DramScheduleChangedVia_Setup)
 				return nil
 			},
 		},
@@ -101,7 +104,7 @@ func applySteps(g *globals, c, before setupChoices, agents []agent.Presence) ([]
 		},
 	}
 	return steps, func(width int) string {
-		g.track(setupCompleted(agents, scheduled))
+		g.setupDone(agents, scheduled)
 		return clearStopped(w.Path) + setupEnding(before.Saved, plugin, reviewing, restart, width)
 	}
 }

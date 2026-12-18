@@ -50,6 +50,8 @@ github.com/hexops/gotextdiff v1.0.3 h1:gitA9+qJrrTCsiCl7+kh75nPqQt1cx4ZkudSTLoUq
 github.com/hexops/gotextdiff v1.0.3/go.mod h1:pSWU5MAI3yDq+fZBTazCSJysOMbxWL1BSow5/V2vxeg=
 github.com/inconshreveable/mousetrap v1.1.0 h1:wN+x4NVGpMsO7ErUn/mUI3vEoE6Jt13X2s0bqwp9tc8=
 github.com/inconshreveable/mousetrap v1.1.0/go.mod h1:vpF70FUmC8bwa3OWnCshd2FqLfsEA9PFc4w1p2J65bw=
+github.com/infracost/analytics-go v0.5.0 h1:/E85SI9YywuH92iaNppzYBBkwgRjeU8dZpfQ5bnmcEE=
+github.com/infracost/analytics-go v0.5.0/go.mod h1:qcJ5rVhxMOYrsdfVvZfpOBkxgo+4RzWFg3AdyJooav4=
 github.com/infracost/cliux v0.0.2 h1:1t12sNTGISGVurkbhEWz3ODhnoV0GFlBi1YCVV6KuFI=
 github.com/infracost/cliux v0.0.2/go.mod h1:nP4E+45FfpjXwNl+Mm7uZOcpLJvUYWtLYavGVNoOMwE=
 github.com/kr/pretty v0.2.1/go.mod h1:ipq/a2n7PKx3OHsz4KJII5eveXtPO4qwEXGdVfWzfnI=

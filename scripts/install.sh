@@ -1,5 +1,7 @@
 #!/bin/sh
 # Install the Dram release bundle, then start setup in the terminal.
+# DRAM_SOURCE names the page the command was copied from, such as docs; setup
+# records it once for telemetry: curl -fsSL .../install.sh | DRAM_SOURCE=docs sh
 set -eu
 
 fail() {

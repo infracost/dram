@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	analytics "github.com/infracost/analytics-go"
 	"github.com/infracost/dram/internal/auth"
 	"github.com/infracost/dram/internal/blocks/propose"
 	"github.com/infracost/dram/internal/collected"
@@ -18,7 +19,6 @@ import (
 	"github.com/infracost/dram/internal/render"
 	"github.com/infracost/dram/internal/schedule"
 	"github.com/infracost/dram/internal/store"
-	"github.com/infracost/dram/internal/telemetry"
 	"github.com/infracost/dram/internal/text"
 	"github.com/infracost/dram/internal/tui"
 	"github.com/infracost/dram/internal/ui"
@@ -113,13 +113,22 @@ func runDate(v string, end bool) (time.Time, error) {
 func runNow(cmd *cobra.Command, g *globals) (err error) {
 	ctx := cmd.Context()
 	w := g.stateDir()
+	var result *store.Run
+	var out runOutcome
+	started, preview := time.Now(), false
+	// Sent for a run that fails before it reads, too; a preview is not a run.
+	defer func() {
+		if !preview {
+			g.trackRun(result, analytics.DramRunCompletedTrigger_Manual, started, err, out)
+		}
+	}()
 	s, err := config.LoadSettings(w.Path)
 	if err != nil {
-		return err
+		return classed(analytics.DramRunCompletedErrorClass_Settings, err)
 	}
 	cfg, err := runConfig(cmd, w.Path, s)
 	if err != nil {
-		return err
+		return classed(analytics.DramRunCompletedErrorClass_Settings, err)
 	}
 	local, _ := cmd.Flags().GetString("local-pack")
 	if local != "" {
@@ -127,9 +136,9 @@ func runNow(cmd *cobra.Command, g *globals) (err error) {
 	}
 	set, err := loadWithLocal(g.state, local)
 	if err != nil {
-		return err
+		return classed(analytics.DramRunCompletedErrorClass_Packs, err)
 	}
-	if preview, _ := cmd.Flags().GetBool("preview"); preview {
+	if preview, _ = cmd.Flags().GetBool("preview"); preview {
 		return runPreview(cmd, w, cfg, set)
 	}
 	o := runOptions(cfg, set)
@@ -137,27 +146,27 @@ func runNow(cmd *cobra.Command, g *globals) (err error) {
 	// A working pack's run, or one that is thrown away, is read as it is:
 	// no model refresh and no browser over the saved recommendations.
 	asIs := local != "" || o.NoSave
-	var result *store.Run
-	var usage collected.RunUsage
-	started := time.Now()
 	if !asIs {
 		defer markReviewRunning(w.Path, started, cfg.Duration)()
 	}
-	defer func() {
-		g.track(runCompletedEvent(result, telemetry.TriggerManual, time.Since(started), err, usage))
-	}()
 	err = runAIProgress(ctx, cmd, "Reading local AI histories…", func(ctx context.Context) error {
-		result, err = checkNow(ctx, w, o)
+		var read *collected.Report
+		result, read, err = checkNow(ctx, w, o)
+		out.read = readOf(read)
 		if err != nil || asIs {
 			return err
 		}
 		// The model blocks run on the same gate the scheduled run uses, so
 		// one run a day proposes and the rest carry forward.
 		progress := spinnerProgress(func(line string) { _, _ = fmt.Fprintln(cmd.ErrOrStderr(), line) })
-		what, sampled, u, recsErr := recsAfterRun(ctx, w, s, cfg.Duration-time.Since(started), progress)
-		usage = u
-		for _, line := range sampled {
-			_, _ = fmt.Fprintln(cmd.ErrOrStderr(), ui.Muted(line+"."))
+		what, f, recsErr := recsAfterRun(ctx, w, s, cfg.Duration-time.Since(started), progress)
+		out.refresh, out.refreshErr = f, recsErr
+		if f != nil {
+			out.usage, out.byAgent = f.usage, f.byAgent
+			g.track(f.life.events...)
+			for _, line := range f.sampled {
+				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), ui.Muted(line+"."))
+			}
 		}
 		if recsErr != nil {
 			// The code checks are saved; only the propose stage failed, so
@@ -177,6 +186,7 @@ func runNow(cmd *cobra.Command, g *globals) (err error) {
 	plain, _ := cmd.Flags().GetBool("plain")
 	if !plain && !asIs && canBrowse(cmd) {
 		if l, lErr := recsList(g); lErr == nil && len(l.Active().Items) > 0 {
+			g.trackRecsViewed(l.Active(), analytics.DramRecommendationActionedView_Browser, analytics.DramRecommendationsViewedOpenedBy_Run)
 			return tui.Browse(cmd.OutOrStdout(), cmd.InOrStdin(), l.Active(), runRead(result), recsActions(g, false))
 		}
 	}
@@ -195,15 +205,17 @@ func emitRun(cmd *cobra.Command, result *store.Run) error {
 }
 
 // checkNow is one run that reads the histories and runs the packs' checks.
-func checkNow(ctx context.Context, w *pipeline.StateDir, o pipeline.RunOptions) (*store.Run, error) {
+// It returns what it read too, which is nil when it could not read.
+func checkNow(ctx context.Context, w *pipeline.StateDir, o pipeline.RunOptions) (*store.Run, *collected.Report, error) {
 	ctx, cancel := o.Bounded(ctx)
 	defer cancel()
 	p, err := w.Begin(ctx, o)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer p.Close()
-	return p.Check(ctx)
+	r, err := p.Check(ctx)
+	return r, p.Input, err
 }
 
 // scheduledRun is one bounded background run from the saved settings. It
@@ -213,20 +225,20 @@ func scheduledRun(cmd *cobra.Command, g *globals) error {
 	w := g.stateDir()
 	started := time.Now()
 	failed := func(err error) error {
-		g.trackRun(nil, telemetry.TriggerScheduled, started, err, collected.RunUsage{})
+		g.trackRun(nil, analytics.DramRunCompletedTrigger_Scheduled, started, err, runOutcome{})
 		return errors.Join(err, recordScheduledRun(w.Path, started, nil, err))
 	}
 	s, err := config.LoadSettings(w.Path)
 	if err != nil {
-		return failed(err)
+		return failed(classed(analytics.DramRunCompletedErrorClass_Settings, err))
 	}
 	cfg := s.RunConfig()
 	if err := cfg.Validate(w.Path); err != nil {
-		return failed(err)
+		return failed(classed(analytics.DramRunCompletedErrorClass_Settings, err))
 	}
 	set, err := loadPacks(g.state, "")
 	if err != nil {
-		return failed(err)
+		return failed(classed(analytics.DramRunCompletedErrorClass_Packs, err))
 	}
 	o := runOptions(cfg, set)
 	ctx, cancel := o.Bounded(cmd.Context())
@@ -243,8 +255,8 @@ func scheduledRun(cmd *cobra.Command, g *globals) error {
 	defer markReviewRunning(w.Path, started, cfg.Duration)()
 	run, runErr := p.Check(ctx)
 	// The event is sent after the refresh, so it counts the refresh's calls.
-	var usage collected.RunUsage
-	defer func() { g.trackRun(run, telemetry.TriggerScheduled, started, runErr, usage) }()
+	out := runOutcome{read: readOf(p.Input)}
+	defer func() { g.trackRun(run, analytics.DramRunCompletedTrigger_Scheduled, started, runErr, out) }()
 	if err := recordScheduledRun(w.Path, started, run, runErr); err != nil {
 		return err
 	}
@@ -252,11 +264,15 @@ func scheduledRun(cmd *cobra.Command, g *globals) error {
 	// they never hold up the result. Close first: the refresh takes the lock.
 	p.Close()
 	if runErr == nil {
-		what, sampled, u, recsErr := recsAfterRun(ctx, w, s, cfg.Duration-time.Since(started), func(string) {})
-		usage = u
+		what, f, recsErr := recsAfterRun(ctx, w, s, cfg.Duration-time.Since(started), func(string) {})
+		out.refresh, out.refreshErr = f, recsErr
 		logRecs(w, what, recsErr)
-		for _, line := range sampled {
-			logRecs(w, line, nil)
+		if f != nil {
+			out.usage, out.byAgent = f.usage, f.byAgent
+			g.track(f.life.events...)
+			for _, line := range f.sampled {
+				logRecs(w, line, nil)
+			}
 		}
 	}
 	return runErr
@@ -278,27 +294,26 @@ func logRecs(w *pipeline.StateDir, what string, err error) {
 }
 
 // recsAfterRun proposes within left, at most once per recsInterval, held to
-// the 7-day pace. It says what happened, and has a line for each call that
-// read a sample, and what its calls used; the code checks are already saved
-// either way.
-func recsAfterRun(ctx context.Context, w *pipeline.StateDir, s *config.Settings, left time.Duration, progress func(string)) (string, []string, collected.RunUsage, error) {
+// the 7-day pace. It says what happened, and what the refresh did when it
+// made one; the code checks are already saved either way.
+func recsAfterRun(ctx context.Context, w *pipeline.StateDir, s *config.Settings, left time.Duration, progress func(string)) (string, *refreshOutcome, error) {
 	if left < minRecsTime {
-		return "skipped, the run used its time", nil, collected.RunUsage{}, nil
+		return "skipped, the run used its time", nil, nil
 	}
 	c, err := propose.LoadCandidates(w.Path)
 	if err != nil {
-		return "", nil, collected.RunUsage{}, err
+		return "", nil, err
 	}
 	if c.RefreshedAt != nil && time.Since(*c.RefreshedAt) < recsInterval {
-		return "skipped, refreshed in the last day", nil, collected.RunUsage{}, nil
+		return "skipped, refreshed in the last day", nil, nil
 	}
 	bounded := *s
 	bounded.Limits.Duration = left
-	sampled, usage, err := refreshRecs(ctx, w, &bounded, progress, true)
+	out, err := refreshRecs(ctx, w, &bounded, progress, true)
 	if err != nil {
-		return "", nil, usage, err
+		return "", &out, err
 	}
-	return "refreshed", sampled, usage, nil
+	return "refreshed", &out, nil
 }
 
 // refreshLogin renews an expired Infracost login, so telemetry, which never
