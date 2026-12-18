@@ -10,13 +10,35 @@ not depend on or change an installed `infracost`.
 
 ## Install
 
+Choose 1 of these options, then run `dram setup`.
+
+**Homebrew** (macOS and Linux):
+
 ```sh
-brew install infracost/tap/dram                              # macOS and Linux
-curl -fsSL https://releases.infracost.io/dram/install.sh | sh  # macOS and Linux
-go install github.com/infracost/dram/cmd/dram@latest         # executable only, no Claude Code plugin
+brew install infracost/tap/dram
 ```
 
-Then run `dram setup`.
+**Install script** (macOS and Linux). This downloads and runs
+[`scripts/install.sh`](scripts/install.sh) from the latest release:
+
+```sh
+curl -fsSL https://releases.infracost.io/dram/install.sh | sh
+```
+
+To run the script from a clone of this repository:
+
+```sh
+sh scripts/install.sh
+```
+
+Both commands install the latest release bundle, not a build of your clone.
+In a terminal, the script starts `dram setup` for you.
+
+**Go** (the executable only, without the Claude Code plugin):
+
+```sh
+go install github.com/infracost/dram/cmd/dram@latest
+```
 
 - Platform downloads, checksums and plugin setup: the
   [installation guide](https://www.infracost.io/docs/dram/).
