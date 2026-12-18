@@ -2,45 +2,40 @@ package fsutil
 
 import "strings"
 
-// Comments finds the whole-line comments in one file read line by line:
-// HCL, YAML and JSONC #, // and /* */ comments.
+// Comments reads one file line by line and drops its HCL, YAML and JSONC
+// comments: #, // and /* */, which can span lines.
 type Comments struct{ open bool }
 
-// Skip reports whether a line, without its indentation, is a comment, and
-// notes a /* */ block the line opens or closes. A line with code after a
-// closed /* */ is not a comment; Code reads it.
-func (c *Comments) Skip(t string) bool {
+// Code is a line without its indentation and comments, "" for a comment
+// line. A marker starts a comment only at the start or after a space.
+func (c *Comments) Code(t string) string {
+	t = strings.TrimSpace(t)
 	if c.open {
-		c.open = !strings.Contains(t, "*/")
-		return true
+		_, after, closed := strings.Cut(t, "*/")
+		if !closed {
+			return ""
+		}
+		c.open, t = false, after
 	}
-	if rest, ok := strings.CutPrefix(t, "/*"); ok {
-		_, after, closed := strings.Cut(rest, "*/")
-		c.open = !closed
-		return !closed || strings.TrimSpace(after) == ""
-	}
-	return strings.HasPrefix(t, "#") || strings.HasPrefix(t, "//")
-}
-
-// Code is a line without its comments: a /* */ span, and a trailing #, //
-// or unclosed /* comment. Text in double quotes is kept.
-func Code(t string) string {
 	var b strings.Builder
 	quoted := false
 	for i := 0; i < len(t); i++ {
-		c := t[i]
+		ch := t[i]
 		switch {
-		case c == '\\' && quoted && i+1 < len(t):
-			b.WriteByte(c)
+		case ch == '\\' && quoted && i+1 < len(t):
+			b.WriteByte(ch)
 			i++
-		case c == '"':
+		case ch == '"':
 			quoted = !quoted
 		case quoted:
-		case c == '#' || c == '/' && i+1 < len(t) && t[i+1] == '/':
+		// A marker inside a word, as in arn:...:logs/* or https://, is not one.
+		case i > 0 && t[i-1] != ' ' && t[i-1] != '\t':
+		case ch == '#' || ch == '/' && i+1 < len(t) && t[i+1] == '/':
 			return strings.TrimSpace(b.String())
-		case c == '/' && i+1 < len(t) && t[i+1] == '*':
+		case ch == '/' && i+1 < len(t) && t[i+1] == '*':
 			end := strings.Index(t[i+2:], "*/")
 			if end < 0 {
+				c.open = true
 				return strings.TrimSpace(b.String())
 			}
 			i += end + 3

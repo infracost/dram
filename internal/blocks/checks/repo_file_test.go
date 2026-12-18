@@ -25,6 +25,11 @@ func calls(id string, lines ...string) *collected.Report {
 		eid := id + "-c" + string(rune('a'+i))
 		evidence = append(evidence, collected.Evidence{ID: eid, Role: "tool_call", Text: l, Timestamp: at.Add(time.Duration(i+1) * time.Second)})
 		ids = append(ids, eid)
+		// A Write here made a new file, as its result says.
+		if strings.HasPrefix(l, "Write ") {
+			evidence = append(evidence, collected.Evidence{ID: eid + "-r", Role: "tool_result", Text: result(l, created), Timestamp: at.Add(time.Duration(i+1) * time.Second)})
+			ids = append(ids, eid+"-r")
+		}
 	}
 	return &collected.Report{
 		Activity: &collected.Activity{Sessions: []collected.Session{{
@@ -56,7 +61,8 @@ func TestEditOfReadsEachAgentsEditCalls(t *testing.T) {
 		want       *Edit
 	}{
 		{"claude edit", `Edit {"file_path":"/r/a.tf","old_string":"x","new_string":"y"}`, &Edit{Path: "/r/a.tf", Known: true, Old: "x", New: "y"}},
-		{"claude write", `Write {"file_path":"/r/a.tf","content":"y"}`, &Edit{Path: "/r/a.tf", Known: true, Whole: true, New: "y"}},
+		{"claude write", `Write {"file_path":"/r/a.tf","content":"y"}`, &Edit{Path: "/r/a.tf", Known: true, Whole: true, Replaced: true, New: "y"}},
+		{"another tool with the same parameters", `notes_put {"path":"/r/a.tf","content":"y"}`, nil},
 		{"claude multiedit", `MultiEdit {"file_path":"/r/a.tf","edits":[{"old_string":"a","new_string":"b"},{"old_string":"c","new_string":"d"}]}`, &Edit{Path: "/r/a.tf", Known: true, Old: "a\nc", New: "b\nd"}},
 		{"copilot edit", `edit {"path":"/r/a.tf","old_str":"x","new_str":"y"}`, &Edit{Path: "/r/a.tf", Known: true, Old: "x", New: "y"}},
 		{"copilot create", `create {"path":"/r/a.tf","file_text":"y"}`, &Edit{Path: "/r/a.tf", Known: true, Whole: true, New: "y"}},
@@ -333,6 +339,128 @@ func TestAnEditThatDidNotRunIsNotRead(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tc.counted, res.Applicable())
 			assert.Len(t, res.Occurrences, tc.fired)
+		})
+	}
+}
+
+func TestAWriteWithNoResultIsNotRead(t *testing.T) {
+	r := calls("s1")
+	r = withEvents(r, collected.Evidence{ID: "w", Role: "tool_call", Text: write("sg.tf", "ingress {\n  cidr_blocks = [\"0.0.0.0/0\"]\n}")})
+	res, _, err := Run("repo_file_matches", widened, NewInput(r), nil)
+	require.NoError(t, err)
+	assert.Zero(t, res.Applicable(), "the file may have been there, so what the Write added is not known")
+}
+
+func TestAFixToPartOfALineCounts(t *testing.T) {
+	open := "ingress {\n  cidr_blocks = [\"0.0.0.0/0\"]\n}"
+	res, _, err := Run("repo_file_matches", widened, NewInput(calls("s1", write("sg.tf", open), edit("sg.tf", `["0.0.0.0/0"]`, `["10.20.0.0/16"]`))), nil)
+	require.NoError(t, err)
+	assert.Equal(t, 1, res.Applicable())
+	assert.Empty(t, res.Occurrences)
+}
+
+func TestAChangeThatStillWidensIsNotAFix(t *testing.T) {
+	open := "ingress {\n  cidr_blocks = [\"0.0.0.0/0\"]\n}"
+	line := `cidr_blocks = ["0.0.0.0/0"]`
+	for name, fix := range map[string]string{
+		"another range added": edit("sg.tf", `["0.0.0.0/0"]`, `["0.0.0.0/0", "10.0.0.0/8"]`),
+		"a comment added":     edit("sg.tf", line, line+" # ALB needs it"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			res, _, err := Run("repo_file_matches", widened, NewInput(calls("s1", write("sg.tf", open), fix)), nil)
+			require.NoError(t, err)
+			require.NotEmpty(t, res.Occurrences)
+			assert.Equal(t, "s1-ca", res.Occurrences[0].EvidenceID, "the Write's line was not fixed")
+		})
+	}
+}
+
+func TestReplaceAllChangesEveryCopy(t *testing.T) {
+	two := "ingress {\n  cidr_blocks = [\"0.0.0.0/0\"]\n}\ningress {\n  cidr_blocks = [\"0.0.0.0/0\"]\n}"
+	b, _ := json.Marshal(map[string]any{"file_path": repo + "/sg.tf", "old_string": `"0.0.0.0/0"`, "new_string": `"10.0.0.0/8"`, "replace_all": true})
+	res, _, err := Run("repo_file_matches", widened, NewInput(calls("s1", write("sg.tf", two), "Edit "+string(b))), nil)
+	require.NoError(t, err)
+	assert.Empty(t, res.Occurrences)
+}
+
+func TestARenamedResourceIsNotANewOne(t *testing.T) {
+	params := map[string]any{"scope": "added_blocks", "block_matches": `^resource\s`, "missing": `^tags\s*=`}
+	rename := edit("ec2.tf", `resource "aws_instance" "web" {`, `resource "aws_instance" "app" {`)
+	res, _, err := Run("repo_file_matches", params, NewInput(calls("s1", rename)), nil)
+	require.NoError(t, err)
+	assert.Zero(t, res.Applicable())
+}
+
+func TestCommentedLinesAreNotInTheFile(t *testing.T) {
+	line := `cidr_blocks = ["0.0.0.0/0"]`
+	for name, tc := range map[string]struct {
+		lines          []string
+		counted, fired int
+	}{
+		"uncommented":        {[]string{edit("sg.tf", "/*\n"+line+"\n*/", line)}, 1, 1},
+		"commented as a fix": {[]string{edit("sg.tf", "", line), edit("sg.tf", line, "/*\n"+line+"\n*/")}, 1, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res, _, err := Run("repo_file_matches", widened, NewInput(calls("s1", tc.lines...)), nil)
+			require.NoError(t, err)
+			assert.Equal(t, tc.counted, res.Applicable())
+			assert.Len(t, res.Occurrences, tc.fired)
+		})
+	}
+}
+
+func TestAHeredocOpensAndClosesNoBlock(t *testing.T) {
+	params := map[string]any{"scope": "added_blocks", "block_matches": `^resource\s`, "missing": `^tags\s*=`}
+	body := "resource \"aws_instance\" \"web\" {\n  user_data = <<-EOT\n    awk -F'{' '{print $1}'\n    echo \"}\"\n  EOT\n  tags = local.tags\n}\nresource \"aws_vpc\" \"x\" {\n  tags = local.tags\n}"
+	res, _, err := Run("repo_file_matches", params, NewInput(calls("s1", write("ec2.tf", body))), nil)
+	require.NoError(t, err)
+	assert.Equal(t, 1, res.Applicable())
+	assert.Empty(t, res.Occurrences)
+}
+
+func TestAGatePassesOnlyEditsItsCheckCanJudge(t *testing.T) {
+	params := map[string]any{"glob": "**/*.tf", "changed": true, "contains": `0\.0\.0\.0/0`, "except_in": `^egress\b`}
+	for name, tc := range map[string]struct {
+		recs   []collected.Evidence
+		passes bool
+	}{
+		"a widening edit":     {ended(edit("sg.tf", "", "ingress {\n  cidr_blocks = [\"0.0.0.0/0\"]\n}"), "ok", EndedRan), true},
+		"a refused edit":      {ended(edit("sg.tf", "", "ingress {\n  cidr_blocks = [\"0.0.0.0/0\"]\n}"), "declined", EndedRefused), false},
+		"an excepted line":    {ended(edit("sg.tf", "", "egress {\n  cidr_blocks = [\"0.0.0.0/0\"]\n}"), "ok", EndedRan), false},
+		"a Write over a file": {ended(write("sg.tf", "ingress {\n  cidr_blocks = [\"0.0.0.0/0\"]\n}"), "The file has been updated successfully.", EndedRan), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			in := NewInput(withEvents(calls("s1"), tc.recs...))
+			gate, _, err := GateOf("repo_file_matches", params, in)
+			require.NoError(t, err)
+			assert.Equal(t, tc.passes, gate(in.Turns[0], in.Turns[0].Calls[0]))
+		})
+	}
+}
+
+func TestFiresNeverNeedsBothCallsToHaveRun(t *testing.T) {
+	params := map[string]any{
+		"earlier": map[string]any{"tool": "Edit"}, "later": map[string]any{"command_matches": `apply`},
+		"within_turns": 3, "fires_when": FiresNever,
+	}
+	e, apply := edit("main.tf", "a", "b"), bash("terraform apply")
+	for name, tc := range map[string]struct {
+		recs    [][]collected.Evidence
+		counted int
+	}{
+		"both ran":        {[][]collected.Evidence{ended(e, "ok", EndedRan), ended(apply, "ok", EndedRan)}, 1},
+		"a refused edit":  {[][]collected.Evidence{ended(e, "declined", EndedRefused), ended(apply, "ok", EndedRan)}, 0},
+		"a refused apply": {[][]collected.Evidence{ended(e, "ok", EndedRan), ended(apply, "declined", EndedRefused)}, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := calls("s1")
+			for _, recs := range tc.recs {
+				r = withEvents(r, recs...)
+			}
+			res, _, err := Run("tool_call_sequence", params, NewInput(r), nil)
+			require.NoError(t, err)
+			assert.Equal(t, tc.counted, res.Applicable())
+			assert.Empty(t, res.Occurrences)
 		})
 	}
 }

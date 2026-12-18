@@ -72,15 +72,14 @@ func hitOf(params map[string]any) collected.FileHit {
 	return h
 }
 
-// gateOf is the calls a repo_file_matches gate admits. With present, every
-// call in a session whose project has a matching file. Otherwise, an edit to
-// a matching file, and every other call in a session that made one.
+// gateOf admits, with present, every call in a project that has a matching
+// file; else each edit admits accepts, and every call in its session.
 func (f fileMatch) gateOf(in *Input) (Gate, error) {
 	if f.hit.Glob == "" {
 		return nil, fmt.Errorf("repo_file_matches: a gate needs glob")
 	}
 	if f.present {
-		return func(t Turn, _ Call) bool { return slices.Contains(in.projects[t.SessionID].config.Files, f.hit) }, nil
+		return func(t Turn, _ Call) bool { return f.held(in.projects[t.SessionID].config.Files) }, nil
 	}
 	touched := map[string]bool{}
 	for _, t := range in.Turns {
@@ -98,21 +97,26 @@ func (f fileMatch) gateOf(in *Input) (Gate, error) {
 	}, nil
 }
 
-// admits reports an edit to a file the glob matches, which adds a line
-// contains matches when the gate names one.
+// admits reports an edit that ran to a file the glob matches. With contains,
+// it must add a known line contains matches and except_in does not name.
 func (f fileMatch) admits(in *Input, t Turn, c Call) bool {
-	if c.Edit == nil || !fsutil.MatchGlob(f.hit.Glob, in.rel(t.SessionID, c.Edit.Path)) {
+	if c.Edit == nil || !c.ran() || !fsutil.MatchGlob(f.hit.Glob, in.rel(t.SessionID, c.Edit.Path)) {
 		return false
 	}
 	if f.contains == nil {
 		return true
 	}
-	return c.Edit.Known && slices.ContainsFunc(c.Edit.added(), func(l line) bool { return f.contains.MatchString(l.text) })
+	return c.Edit.Known && !c.Edit.Replaced && slices.ContainsFunc(c.Edit.added(), func(l line) bool {
+		return !f.excepted(l) && f.contains.MatchString(l.text)
+	})
 }
 
+// held reports a project file that matches the glob, and contains when it
+// names one, as setup read them.
+func (f fileMatch) held(files []collected.FileHit) bool { return slices.Contains(files, f.hit) }
+
 // repoFileMatches counts each edit the gate admits that adds what the check
-// looks for. A clipped edit, a write over a file whose earlier text is not
-// known, and an edit that failed or was refused are not read or counted.
+// looks for. Clipped, Replaced and failed or refused edits are not read.
 func repoFileMatches(in *Input, gate Gate, f fileMatch) (Result, error) {
 	var out Result
 	read := f.changedLines
@@ -130,7 +134,7 @@ func repoFileMatches(in *Input, gate Gate, f fileMatch) (Result, error) {
 	}
 	for i, t := range in.Turns {
 		for _, c := range t.Calls {
-			if c.Edit == nil || !c.Edit.Known || c.Edit.Replaced || c.Ended == EndedRefused || c.Ended == EndedFailed || gate != nil && !gate(t, c) {
+			if c.Edit == nil || !c.Edit.Known || c.Edit.Replaced || !c.ran() || gate != nil && !gate(t, c) {
 				continue
 			}
 			counted, fired, captured := read(in, i, c)
@@ -162,13 +166,11 @@ func (f fileMatch) changedLines(in *Input, at int, c Call) (counted, fired bool,
 			copies[l.text]++
 		}
 	}
-	return len(copies) > 0, !in.allGone(at, c, copies), ""
+	return len(copies) > 0, !f.allGone(in, at, c, copies), ""
 }
 
-// addedBlocks counts an edit that adds a block block_matches names. It fires
-// when such a block has no line missing names, or has a line any names, and
-// a later edit did not fix it before an apply. capture's first group, from
-// the first block that has it, is the detail.
+// addedBlocks counts an edit that adds a block block_matches names, and fires
+// on one that lacks missing or holds any, unless fixed before an apply.
 func (f fileMatch) addedBlocks(in *Input, at int, c Call) (counted, fired bool, detail string) {
 	copies := map[string]int{}
 	blocks := c.Edit.addedBlocks()
@@ -209,7 +211,7 @@ func (f fileMatch) addedBlocks(in *Input, at int, c Call) (counted, fired bool, 
 			}
 		}
 	}
-	return counted, fired || !in.allGone(at, c, copies), detail
+	return counted, fired || !f.allGone(in, at, c, copies), detail
 }
 
 func (f fileMatch) matchesAny(t string) bool {
@@ -225,19 +227,29 @@ func (f fileMatch) excepted(l line) bool {
 }
 
 // allGone reports whether later edits took every copy of each line out of
-// the file before an apply.
-func (in *Input) allGone(at int, c Call, copies map[string]int) bool {
+// the file before an apply. A copy changed into a line any still matches stays.
+func (f fileMatch) allGone(in *Input, at int, c Call, copies map[string]int) bool {
 	for text, n := range copies {
-		if !in.fixedLater(at, c, func(e *Edit) bool { n = e.left(text, n); return n <= 0 }) {
+		if !in.fixedLater(at, c, func(e *Edit) bool {
+			if after := e.left(text, n); after < n {
+				still := 0
+				for _, l := range e.added() {
+					if !f.excepted(l) && f.matchesAny(l.text) {
+						still++
+					}
+				}
+				n = min(n, after+still)
+			}
+			return n <= 0
+		}) {
 			return false
 		}
 	}
 	return true
 }
 
-// fixedLater reports whether an edit to the same file that ran, after c in
-// its session and before an apply that was not refused, is one fixed
-// accepts.
+// fixedLater reports a later edit to c's file, in its session, that ran and
+// that fixed accepts, before an apply that was not refused.
 func (in *Input) fixedLater(at int, c Call, fixed func(*Edit) bool) bool {
 	session := in.Turns[at].SessionID
 	path := in.rel(session, c.Edit.Path)
@@ -249,8 +261,7 @@ func (in *Input) fixedLater(at int, c Call, fixed func(*Edit) bool) bool {
 			if applied(after) && after.Ended != EndedRefused {
 				return false
 			}
-			ran := after.Ended != EndedRefused && after.Ended != EndedFailed
-			if ran && after.Edit != nil && after.Edit.Known && in.rel(session, after.Edit.Path) == path && fixed(after.Edit) {
+			if after.ran() && after.Edit != nil && after.Edit.Known && in.rel(session, after.Edit.Path) == path && fixed(after.Edit) {
 				return true
 			}
 		}
@@ -295,5 +306,5 @@ func fileHits(params map[string]any, s Scope) (bool, error) {
 	if present, _ := params["present"].(bool); !present || hit.Glob == "" {
 		return false, fmt.Errorf("repo_file_matches: a mechanism needs glob and present")
 	}
-	return slices.Contains(s.Project.Files, hit), nil
+	return fileMatch{hit: hit}.held(s.Project.Files), nil
 }

@@ -8,7 +8,10 @@ applies_to:
   block: repo_file_matches
   glob: '**/*.tf'
   changed: true
-  contains: '^resource\s'
+  contains: '^resource\s+"(aws|azurerm)_'
+  # The check's except_in, so a session that adds only untaggable resources
+  # does not become a met policy-check case.
+  except_in: '^resource\s+"(aws_([a-z0-9_]*_)?(attachment|association|role_policy|user_policy|group_policy|route|record|security_group_rule|permission)|aws_s3_bucket_[a-z0-9_]+|azurerm_[a-z0-9_]*_association)"'
 
 detection:
   code:

@@ -77,10 +77,8 @@ func ProjectRoot(dir string) string {
 	return dir
 }
 
-// Snapshot is the setup as the checks read it: deny rules, hooks, which of
-// tools each project's CI and pre-commit files name, and which of files its
-// files match. A project with none is kept, so a session in it is not matched
-// to a parent project.
+// Snapshot is the setup as the checks read it. A project with nothing found
+// is kept, so a session in it is not matched to a parent project.
 func (s Setup) Snapshot(tools []string, files []collected.FileHit, at time.Time) *collected.Setup {
 	out := &collected.Setup{ReadAt: at.UTC(), Accounts: map[string]collected.Config{}, Projects: map[string]collected.Config{}}
 	for root, inv := range s.Accounts {
@@ -104,10 +102,8 @@ var skippedDirs = map[string]bool{".git": true, ".terraform": true, ".terragrunt
 // tree costs a bounded time and reads as no match past it.
 const maxWalked = 50_000
 
-// ReadFiles lists which of queries a file in the project matches: its glob,
-// and when it has one a line of the file matching contains. Only the queries
-// that matched are kept; the files are not. Only a git repository is read,
-// so a session started above many repositories does not read them all.
+// ReadFiles lists which queries a file in the project matches; the files are
+// not kept. Only a git repository is read, so a parent of many repos is not.
 func ReadFiles(dir string, queries []collected.FileHit) []collected.FileHit {
 	if dir == "" || len(queries) == 0 {
 		return nil
@@ -193,8 +189,7 @@ func ReadFiles(dir string, queries []collected.FileHit) []collected.FileHit {
 func anyLine(b []byte, re *regexp.Regexp) bool {
 	var c fsutil.Comments
 	for l := range strings.SplitSeq(string(b), "\n") {
-		t := strings.TrimSpace(l)
-		if !c.Skip(t) && re.MatchString(fsutil.Code(t)) {
+		if t := c.Code(l); t != "" && re.MatchString(t) {
 			return true
 		}
 	}

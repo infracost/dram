@@ -237,8 +237,8 @@ func NewInput(r *collected.Report) *Input {
 					if q := waiting[key]; len(q) > 0 && seg.Call != sessions.UnknownToolCall {
 						c := &in.Turns[open].Calls[q[0]]
 						c.Ended = endedOf(e, segments, seg)
-						if c.Edit != nil && c.Edit.Whole && c.Edit.Old == "" && strings.Contains(seg.Result, overwrote) {
-							c.Edit.Replaced = true
+						if c.Edit != nil && strings.Contains(seg.Result, created) {
+							c.Edit.Replaced = false
 						}
 						// An edit that did not run leaves the file's text unknown.
 						if c.Edit != nil && c.Ended != EndedRan {
@@ -342,6 +342,10 @@ func sameTool(want, got string) bool {
 // detailRunes is how much of a command line a case keeps, the same cap the
 // history digest uses.
 const detailRunes = 200
+
+// ran reports a call that neither failed nor was refused. A call with no
+// result is taken to have run.
+func (c Call) ran() bool { return c.Ended != EndedRefused && c.Ended != EndedFailed }
 
 // detail is what a renderer shows for a matched call. A command line is the
 // person's own text, so it is redacted and clipped before it is saved.

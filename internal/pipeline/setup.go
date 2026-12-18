@@ -11,9 +11,8 @@ import (
 	"github.com/infracost/dram/internal/pack"
 )
 
-// needs is what the enabled patterns read from setup: whether they read it
-// at all, the tools their ci_runs entries look for, and the files their
-// repo_file_matches present entries look for.
+// needs is what the enabled patterns read from setup: whether any do, the
+// ci_runs tools and the repo_file_matches files they look for.
 type needs struct {
 	any   bool
 	tools []string

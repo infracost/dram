@@ -80,14 +80,18 @@ one waiting on a check. This build runs `tool_call_matches` and
 `repo_file_matches` as a gate needs `glob`. The glob is matched against the
 path relative to the session's project, the git repository its working
 directory is in: `**` is any number of directories and `{a,b}` is either one.
+A glob whose `{a,b}` groups stand for more than 64 globs matches nothing.
 
 - With `present: true`, every call in a session passes when a file in the
   project matches `glob`, and a line of it matches `contains` when given. The
   project is read when the run runs, like the mechanisms below. A directory
   that is not in a git repository is not read, so nothing passes.
-- Otherwise (`changed: true`), an edit call passes when it edits a file that
-  matches `glob` and adds a line that `contains` matches, when given. Any other
-  call passes when its session made such an edit.
+- Otherwise (`changed: true`), an edit call passes when it ran (it did not
+  fail and was not refused), edits a file that matches `glob`, and adds a line
+  that `contains` matches, when given. With `contains`, a line `except_in`
+  names does not count, and an edit whose added lines are not known (clipped,
+  or a `Write` over a file) does not pass. Any other call passes when its
+  session made such an edit.
 
 ### Detection
 
@@ -118,12 +122,14 @@ A `tool` of `Edit`, `MultiEdit`, `Write` or `create` matches any file-editing
 call, the same way a named shell tool matches any agent's shell tool.
 
 `tool_call_sequence` with `fires_when: never` counts only a `later` call that
-has an `earlier` call behind it, and never fires. It is evidence that the
+has an `earlier` call behind it, both of which ran (neither failed nor was
+refused), and never fires. It is evidence that the
 right path was taken: dont-drift counts an apply after an edit as a met case.
 The edit can be to any file.
 
 `repo_file_matches` reads the file edits in the history: Claude's `Edit`,
-`MultiEdit` and `Write`, and Copilot's `edit` and `create`. Codex
+`MultiEdit` and `Write`, and Copilot's `edit` and `create`, by tool name. A
+call from another tool with the same parameters is not read. Codex
 `apply_patch` and edits made by a shell command (`sed`, `terraform fmt`) are
 not read. Each edit call is one case.
 
@@ -134,11 +140,18 @@ not read. Each edit call is one case.
 - Every regex runs over one line at a time, without its indentation and
   comments. Whole-line `#` and `//` comments and `/* */` comment blocks never
   match, and neither does a trailing `#`, `//` or `/*` comment or a `/* */`
-  span inside a line. Text in double quotes is kept.
+  span inside a line. A `/*` that leaves a line open opens a comment block. A
+  marker counts only at the start of a line or after a space or tab, so
+  `arn:...:logs/*` and `https://` are not comments. Text in double quotes is
+  kept. A commented-out line is not in the file, so
+  uncommenting it adds it and commenting it out takes it out.
+- A heredoc's body (`<<EOF` or `<<-EOF` to its end marker) is read line by
+  line but opens and closes no block.
 - A `Write` is compared with what the session last wrote to the file, when
-  its earlier `Write` and edits make that known. A Claude `Write` over a file
-  that was already there, with no such text, is not counted: what it added
-  is not known. Otherwise every line it writes is new.
+  its earlier `Write` and edits make that known. Otherwise a Claude `Write`
+  is counted only when its result says it created the file: without that
+  result, the file may have been there and what it added is not known.
+  Copilot's `create` always makes a new file.
 - A check does not take `present`, `glob` or `contains`: it reads every edit
   the gate passes, so they go on `applies_to`.
 - `scope: changed_lines` (the default) needs `any`. It counts an edit that
@@ -147,18 +160,23 @@ not read. Each edit call is one case.
   took every copy of such a line out again: a widening caught and removed is
   met. An apply the person refused does not stop the search, and an edit
   that failed or was refused does not fix anything. A whole-file write takes
-  out every line it does not hold.
+  out every line it does not hold. An edit whose replaced text is part of
+  one line changes that line, because the text an edit replaces is unique in
+  the file; with `replace_all` it changes every copy. A copy changed into a
+  line `any` still matches, outside `except_in`, is not taken out. A comment
+  added to the line does not change it.
 - `scope: added_blocks` needs `block_matches`. It reads the top-level blocks
   the edit adds: a block whose header line was not in the text the edit
-  replaced. A block opened and closed on one line counts, and its body is its
-  one line. It counts an edit that adds a block `block_matches` names, and
+  replaced, and whose closing brace is in the edit too. A renamed header with
+  no body in the edit is not a new block. A block opened and closed on one
+  line counts, and its body is its one line. It counts an edit that adds a block `block_matches` names, and
   fires when such a block has no line `missing` matches, or has a line `any`
   matches. A later edit before an apply clears it when it adds a `missing`
   line, or takes out the `any` line. A later edit that does not show its
   block is taken to be inside the counted one when the text it replaces holds
   a line that only that block has. A line of braces alone does not count.
 - `except_in` is a block header regex. A line inside such a block, at any
-  depth, is not counted, and neither is a block it names. Only the headers in
+  depth, is not counted, and neither is a line or block it names. Only the headers in
   the edit's own text are seen: an edit that changes one line inside an
   existing `egress` block shows no header, so `except_in` cannot clear it.
 - `capture` takes its first group from the first counted block and adds it to
@@ -169,7 +187,8 @@ the gate passes is one case, met when the project's CI names a tool, and not
 counted otherwise. It never fires. The pattern counts its case only for a
 session no other check counted, so a scanner in CI does not add a met case
 beside a miss. Every session the gate passes can become a met case, so a
-pattern with a `ci_runs` check needs a gate as narrow as what it judges.
+pattern with a `ci_runs` check needs a gate as narrow as what it judges:
+`contains`, and `except_in` for the lines its check does not count.
 `continuous` still comes from the mechanism.
 
 `detection.model` as an optional sibling of `detection.code`, for a pattern

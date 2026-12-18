@@ -5,9 +5,8 @@ import (
 	"strings"
 )
 
-// MatchGlob reports whether a slash-separated relative path matches a glob.
-// `**` matches zero or more directories, `{a,b}` either alternative, and the
-// rest is path.Match within one segment. A malformed glob matches nothing.
+// MatchGlob reports whether a relative slash path matches a glob: `**` is any
+// number of directories, `{a,b}` either one, the rest path.Match per segment.
 func MatchGlob(glob, rel string) bool {
 	parts := strings.Split(strings.TrimPrefix(rel, "/"), "/")
 	for _, one := range expandBraces(glob) {
@@ -37,8 +36,12 @@ func matchSegments(glob, parts []string) bool {
 	return err == nil && ok && matchSegments(glob[1:], parts[1:])
 }
 
+// maxGlobs is how many globs one glob's {a,b} groups may stand for. A glob
+// past it is malformed and matches nothing, so a pack cannot stall a run.
+const maxGlobs = 64
+
 // expandBraces turns one glob with {a,b} groups into the globs it stands
-// for. Groups do not nest.
+// for, or nil past maxGlobs. Groups do not nest.
 func expandBraces(glob string) []string {
 	open := strings.IndexByte(glob, '{')
 	if open < 0 {
@@ -50,8 +53,12 @@ func expandBraces(glob string) []string {
 	}
 	end += open
 	var out []string
-	for _, alt := range strings.Split(glob[open+1:end], ",") {
-		for _, rest := range expandBraces(glob[end+1:]) {
+	alts, rests := strings.Split(glob[open+1:end], ","), expandBraces(glob[end+1:])
+	if len(alts)*len(rests) > maxGlobs {
+		return nil
+	}
+	for _, alt := range alts {
+		for _, rest := range rests {
 			out = append(out, glob[:open]+alt+rest)
 		}
 	}

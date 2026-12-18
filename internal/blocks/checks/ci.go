@@ -20,9 +20,8 @@ func ciRuns(params map[string]any, s Scope) bool {
 	return false
 }
 
-// ciRunsCheck is ci_runs in detection.code: supporting evidence, never a
-// miss. Each session with a call the gate admits is one case, met when its
-// project's CI names a tool, and not counted otherwise.
+// ciRunsCheck is ci_runs in detection.code: one met case per session the gate
+// admits whose project's CI names a tool. It never fires.
 func ciRunsCheck(in *Input, gate Gate, params map[string]any) Result {
 	var out Result
 	seen := map[string]bool{}
