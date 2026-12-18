@@ -3,6 +3,7 @@ package cmds
 import (
 	"bytes"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -206,16 +207,28 @@ func TestStatusCommandsTakeAnIDOnly(t *testing.T) {
 	assert.Contains(t, err.Error(), "unknown flag: --run")
 }
 
-// An id 2 packs share is refused, not applied to the first.
-func TestStatusCommandsRefuseASharedID(t *testing.T) {
+// An id 2 packs share is refused, not applied to the first; the id with its
+// pack names one.
+func TestStatusCommandsTakeThePackWhereAnIDIsShared(t *testing.T) {
 	state := filepath.Join(t.TempDir(), "state")
 	run := showFixture()
+	acme := slices.IndexFunc(run.Recommendations, func(f store.Recommendation) bool { return f.PackID == "acme/iac" })
+	run.Recommendations[acme].Name = "Plan first\n  Safe choice (infracost/iac)"
 	run.SchemaVersion, run.ID, run.StartedAt, run.FinishedAt = store.SchemaVersion, store.NewID(showAt), showAt, showAt
 	require.NoError(t, store.Save(state, run))
 	_, err := execute(t, state, "recs", "done", "plan-before-apply")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "Plan before apply (infracost/iac)\n  Plan first (acme/iac)")
-	assert.Contains(t, mustExecute(t, state, "recs", "--all"), "Plan first")
+	assert.Contains(t, err.Error(), "  infracost/iac:plan-before-apply  Plan before apply, open\n  acme/iac:plan-before-apply  Plan first Safe choice (infracost/iac), open")
+
+	// A dismissed item still shares the id, and the pack still names the open one.
+	mustExecute(t, state, "recs", "dismiss", "acme/iac:plan-before-apply")
+	_, err = execute(t, state, "recs", "done", "plan-before-apply")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "acme/iac:plan-before-apply  Plan first Safe choice (infracost/iac), dismissed")
+	mustExecute(t, state, "recs", "done", "infracost/iac:plan-before-apply")
+	all := mustExecute(t, state, "recs", "--all", "--json")
+	assert.Contains(t, all, `"pattern_id":"plan-before-apply","pattern_version":0,"number":1,"name":"Plan before apply","checks":[],"tag":"","status":"fixed"`)
+	assert.Contains(t, all, `"counts":{"dismissed":1,"fixed":1,`)
 }
 
 func TestEvidenceAndReportAreHidden(t *testing.T) {

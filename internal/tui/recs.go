@@ -492,14 +492,12 @@ func (m *recs) footer() string {
 }
 
 // detail is the item under the cursor: its name, what it saves, then its
-// problem, change and advice as Markdown. The fix prompt, built from the
-// problem and change, shows only on the confirm screen. The sessions stay in
-// recs show, which its last line names.
+// problem, change and advice as Markdown.
 func (m *recs) detail(one propose.Rec) string {
 	var b strings.Builder
 	b.WriteString(ui.BoldBrand(visible(one.Name)) + "\n")
 	if line := summary(one, time.Now()); line != "" {
-		b.WriteString(ui.Muted(line) + "\n")
+		b.WriteString(ui.Muted(visible(line)) + "\n")
 	}
 	if note := one.PackNote(); note != "" {
 		b.WriteString(ui.Caution(visible(note)) + "\n")

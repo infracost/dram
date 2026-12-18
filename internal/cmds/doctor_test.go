@@ -183,7 +183,13 @@ func TestLastReportNamesThePacksBehindIt(t *testing.T) {
 		{
 			"packs with only met records name no pack",
 			&store.Run{Sessions: 2, Packs: []store.Pack{iac, tagging}, Recommendations: []store.Recommendation{{Status: store.Met, PackID: "infracost/iac"}}},
-			"2 sessions, 0 recommendations, 2 packs ran, none matched",
+			"2 sessions, 0 recommendations, 2 packs ran",
+		},
+		{
+			"a pack with only met records is not named",
+			&store.Run{Sessions: 2, Packs: []store.Pack{iac, tagging},
+				Recommendations: []store.Recommendation{{Status: store.Opportunity, PackID: "infracost/iac"}, {Status: store.Met, PackID: "acme/aws-tagging"}}},
+			"2 sessions, 1 recommendation, infracost/iac 1.4.0 built in",
 		},
 		{
 			"no label on a run saved before kinds",

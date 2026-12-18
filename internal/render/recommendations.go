@@ -113,7 +113,7 @@ func (v *View) recDetails(i propose.Rec, cases []store.Occurrence, now time.Time
 	if i.Evidence != nil || i.Signal != nil || len(cases) == 0 {
 		v.b.WriteString("\n")
 		v.hang("    ", v.paint("evidence", ui.Muted))
-		v.hang("    ", Text(evidence(i.Recommendation)))
+		v.hang("    ", oneLine(evidence(i.Recommendation)))
 	}
 	v.sessions(i, cases)
 	v.advice(i.Text[store.SlotAdvice])

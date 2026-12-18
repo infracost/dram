@@ -325,25 +325,32 @@ func findRec(g *globals, id string) (propose.Rec, error) {
 	if err != nil {
 		return propose.Rec{}, err
 	}
-	v, ok := l.Find(id)
-	if _, err := strconv.Atoi(id); !ok && err == nil {
-		return v, fmt.Errorf("%w %s: status commands take the id, not the number; %s recs show %s prints it", errNoRec, id, config.CommandName, id)
-	}
-	if !ok {
-		return v, fmt.Errorf("%w %s; %s recs --all lists them", errNoRec, id, config.CommandName)
-	}
-	// Acting on the first of 2 packs' items would change one the person may not have read.
-	var lines []string
-	for _, i := range l.Items {
-		if i.Ref() == id {
-			lines = append(lines, fmt.Sprintf("  %s (%s)", render.Text(i.Name), render.Text(i.PackID)))
+	var found []propose.Rec
+	for _, v := range l.Items {
+		if v.Ref() == id || qualified(v) == id {
+			found = append(found, v)
 		}
 	}
-	if len(lines) > 1 {
-		return propose.Rec{}, fmt.Errorf("%s names more than one recommendation, and status commands cannot tell them apart:\n%s", id, strings.Join(lines, "\n"))
+	if _, err := strconv.Atoi(id); len(found) == 0 && err == nil {
+		return propose.Rec{}, fmt.Errorf("%w %s: status commands take the id, not the number; %s recs show %s prints it", errNoRec, id, config.CommandName, id)
 	}
-	return v, nil
+	if len(found) == 0 {
+		return propose.Rec{}, fmt.Errorf("%w %s; %s recs --all lists them", errNoRec, id, config.CommandName)
+	}
+	if len(found) > 1 {
+		// Acting on the first of 2 packs' items would change one the person may not have read.
+		lines := make([]string, 0, len(found))
+		for _, v := range found {
+			lines = append(lines, fmt.Sprintf("  %s  %s, %s", oneLine(render.Text(qualified(v))), oneLine(render.Text(v.Name)), v.Status))
+		}
+		return propose.Rec{}, fmt.Errorf("%s names more than one recommendation; use the id with its pack:\n%s", id, strings.Join(lines, "\n"))
+	}
+	return found[0], nil
 }
+
+// qualified is v's id with its pack, which status commands take where 2
+// packs share an id.
+func qualified(v propose.Rec) string { return v.PackID + ":" + v.Ref() }
 
 func recsShowCommand(g *globals) *cobra.Command {
 	c := &cobra.Command{
