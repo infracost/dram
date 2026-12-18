@@ -12,6 +12,7 @@ import (
 func TestScanLocationsCountsRecentSessions(t *testing.T) {
 	home := fsutil.Absolute(t.TempDir())
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("CODEX_HOME", "")
 	t.Setenv("COPILOT_HOME", "")
 	envRoot := filepath.Join(home, "elsewhere", "claude-x")

@@ -21,9 +21,35 @@ func TestDiscoveryPreservesReferenceTieOrder(t *testing.T) {
 	pos := map[string]int{}
 	for i, f := range files {
 		relative, _ := filepath.Rel(base, f.Path)
-		pos[relative] = i
+		pos[filepath.ToSlash(relative)] = i
 	}
-	if pos["a/child/nested.jsonl"] < pos["b/top.jsonl"] {
+	nested, okNested := pos["a/child/nested.jsonl"]
+	sibling, okSibling := pos["b/top.jsonl"]
+	if !okNested || !okSibling {
+		t.Fatalf("missing discovered files: %v", pos)
+	}
+	if nested < sibling {
 		t.Fatal("descendant visited before sibling; duplicate usage attribution changes")
+	}
+}
+
+func TestDiscoveryFindsOnlyCopilotEventLogs(t *testing.T) {
+	root := fsutil.Absolute(t.TempDir())
+	events := filepath.Join(root, "session-state", "s", "events.jsonl")
+	for _, path := range []string{
+		events,
+		filepath.Join(root, "session-state", "s", "other.jsonl"),
+		filepath.Join(root, "sessions", "s", "events.jsonl"),
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("{}\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, files := Discover(map[string][]string{"copilot": {root}})
+	if len(files) != 1 || files[0].Path != events {
+		t.Fatalf("want only %s, got %+v", events, files)
 	}
 }

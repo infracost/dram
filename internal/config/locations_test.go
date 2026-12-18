@@ -11,6 +11,7 @@ import (
 func TestSavedLocationsReplaceFoundOnesAndDeduplicate(t *testing.T) {
 	home := fsutil.Absolute(t.TempDir())
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("CODEX_HOME", filepath.Join(home, "env-codex"))
 	if err := os.MkdirAll(filepath.Join(home, ".claude-work"), 0o700); err != nil {
 		t.Fatal(err)
