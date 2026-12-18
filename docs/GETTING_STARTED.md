@@ -28,7 +28,7 @@ You need:
    `make install` links `dram` on your PATH to `bin/dram` in the clone, which
    is how setup finds the plugin there. Keep the clone where it is.
 
-3. Run setup. Read [Privacy](../README.md#privacy) before you start.
+3. Run setup. Read [PRIVACY.md](../PRIVACY.md) before you start.
 
    ```sh
    dram setup
@@ -77,7 +77,7 @@ dram doctor                 # check agents, logs, git, schedule and last run
 ```
 
 Runs use your agent's quota. The default budget is $100 over 30 days. See
-[Background runs and budget](../README.md#background-runs-and-budget).
+[Background runs and budget](background-runs.md).
 
 ## Update to the latest `main`
 
