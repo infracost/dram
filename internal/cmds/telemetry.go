@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"math"
+	"os"
 	"strings"
 	"time"
 
@@ -82,6 +83,9 @@ func runCompletedEvent(r *store.Run, trigger telemetry.Trigger, took time.Durati
 	}
 	if r != nil {
 		e.SessionCount = telemetry.SessionBucketOf(r.Sessions)
+		for _, p := range r.Packs {
+			e.Packs = append(e.Packs, telemetry.PackUsed(p.ID+"@"+p.Version))
+		}
 	}
 	e.Agents = byAgentOf(o)
 	e.StopReason, e.ErrorClass = stopOf(err)
@@ -216,7 +220,7 @@ func recActioned(v propose.Rec, want string, withNote bool, via recVia) telemetr
 		SinceFirstSetup: telemetry.SinceUnknown, Kind: telemetry.RecKindOf(v.Tag), Age: telemetry.AgeUnknown,
 		Via: cmp.Or(via.from, telemetry.ViaList),
 	}
-	e.Pack, e.PatternID = packOf(v)
+	e.PackRef = packRefOf(v.Recommendation)
 	e.Signal = telemetry.SignalNone
 	if v.Signal != nil {
 		e.Signal = telemetry.RecSignalOf(v.Signal.Type)
@@ -240,11 +244,6 @@ func recActioned(v propose.Rec, want string, withNote bool, via recVia) telemetr
 		}
 	}
 	return e
-}
-
-// packOf is v's pack kind, and its pattern id for a built-in pack only.
-func packOf(v propose.Rec) (telemetry.PackKind, telemetry.PatternID) {
-	return telemetry.PackKindOf(v.PackKind), builtinPattern(v.Recommendation)
 }
 
 func (g *globals) trackRecsViewed(l propose.List, view telemetry.RecView, by telemetry.Opener) {
@@ -308,6 +307,7 @@ func (g *globals) setupDone(agents []agent.Presence, scheduled bool) {
 // An install with no recorded setup uses its oldest saved run: as the time
 // itself while no run has been pruned, else as a bound.
 func markFirstSetup(state string) {
+	_ = telemetry.MarkSource(state, telemetry.InstallSourceOf(os.Getenv(telemetry.EnvSource)))
 	oldest, first := oldestRun(state)
 	if !oldest.IsZero() && !first {
 		_ = telemetry.MarkSetupBefore(state, oldest)

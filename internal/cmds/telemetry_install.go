@@ -1,6 +1,7 @@
 package cmds
 
 import (
+	"cmp"
 	"os"
 	"path/filepath"
 	"strings"
@@ -29,6 +30,7 @@ func installState(state string, now time.Time) telemetry.InstallState {
 		SinceFirstSetup: sinceFirstSetup(state, now),
 		ScheduleOn:      scheduleFileExists(state),
 		InstallMethod:   method,
+		InstallSource:   cmp.Or(telemetry.ReadMilestones(state).Source, telemetry.SourceUnknown),
 		PluginInstalled: method == telemetry.InstallPlugin || dramPluginInstalled(claudeConfigFor()),
 	}
 	if store, err := registry.LoadStore(state); err == nil {

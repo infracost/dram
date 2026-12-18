@@ -89,10 +89,10 @@ func TestARefreshSendsEachNewRecommendationAndEachFixItChecked(t *testing.T) {
 		t.Fatalf("life %+v", got)
 	}
 	want := []telemetry.Event{
-		telemetry.RecommendationCreated{Pack: telemetry.PackInstalled, Kind: telemetry.KindOther, SinceFirstSetup: telemetry.SinceUnder1h},
-		telemetry.RecommendationCreated{Pack: telemetry.PackBuiltin, PatternID: "infracost/recommend", Kind: telemetry.KindScript, SinceFirstSetup: telemetry.SinceUnder1h, AfterConfirmedFix: true},
-		telemetry.RecommendationChecked{Outcome: telemetry.CheckConfirmed, Pack: telemetry.PackBuiltin, PatternID: "infracost/recommend", Kind: telemetry.KindSkill, Signal: telemetry.SignalShell, DaysSinceFix: telemetry.AgeUnder7d, SinceFirstSetup: telemetry.SinceUnder1h, FirstConfirmed: true},
-		telemetry.RecommendationChecked{Outcome: telemetry.CheckReopened, Pack: telemetry.PackBuiltin, PatternID: "infracost/recommend", Kind: telemetry.KindScript, Signal: telemetry.SignalShell, DaysSinceFix: telemetry.AgeUnder1d, SinceFirstSetup: telemetry.SinceUnder1h},
+		telemetry.RecommendationCreated{PackRef: telemetry.PackRef{Pack: telemetry.PackInstalled, PackID: "acme/cost", PatternID: "acme/cost"}, Kind: telemetry.KindOther, SinceFirstSetup: telemetry.SinceUnder1h},
+		telemetry.RecommendationCreated{PackRef: telemetry.PackRef{Pack: telemetry.PackBuiltin, PackID: "infracost/recommend", PatternID: "infracost/recommend"}, Kind: telemetry.KindScript, SinceFirstSetup: telemetry.SinceUnder1h, AfterConfirmedFix: true},
+		telemetry.RecommendationChecked{Outcome: telemetry.CheckConfirmed, PackRef: telemetry.PackRef{Pack: telemetry.PackBuiltin, PackID: "infracost/recommend", PatternID: "infracost/recommend"}, Kind: telemetry.KindSkill, Signal: telemetry.SignalShell, DaysSinceFix: telemetry.AgeUnder7d, SinceFirstSetup: telemetry.SinceUnder1h, FirstConfirmed: true},
+		telemetry.RecommendationChecked{Outcome: telemetry.CheckReopened, PackRef: telemetry.PackRef{Pack: telemetry.PackBuiltin, PackID: "infracost/recommend", PatternID: "infracost/recommend"}, Kind: telemetry.KindScript, Signal: telemetry.SignalShell, DaysSinceFix: telemetry.AgeUnder1d, SinceFirstSetup: telemetry.SinceUnder1h},
 	}
 	ids := map[telemetry.RecID]bool{}
 	for i := range want {

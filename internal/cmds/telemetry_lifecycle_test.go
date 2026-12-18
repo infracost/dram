@@ -101,6 +101,7 @@ func TestSetupWhoseScheduleFailsIsCompletedNotFailed(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustExecute(t, state, "config", "set", "agents.codex.binary", codex)
+	t.Setenv(telemetry.EnvSource, "Docs")
 	before := len(sink.names())
 	_, err := execute(t, state, "setup", "--yes")
 	if err == nil || !strings.Contains(err.Error(), "launchctl refused") {
@@ -109,7 +110,7 @@ func TestSetupWhoseScheduleFailsIsCompletedNotFailed(t *testing.T) {
 	if got := strings.Join(sink.names()[before:], ","); got != "dram-setup-completed" {
 		t.Fatalf("sent %s", got)
 	}
-	if sink.sent()[before]["scheduleOn"] != false {
+	if sink.sent()[before]["scheduleOn"] != false || sink.sent()[before]["installSource"] != "docs" {
 		t.Fatalf("%v", sink.sent()[before])
 	}
 }
@@ -223,7 +224,7 @@ func TestInstallStateReadsOnlySyntheticFiles(t *testing.T) {
 	state, claude := t.TempDir(), t.TempDir()
 	isolateInstall(t, filepath.Join(t.TempDir(), "elsewhere", "dram"), claude)
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
-	if got := installState(state, now); got != (telemetry.InstallState{SinceFirstSetup: telemetry.SinceUnknown, InstallMethod: telemetry.InstallOther}) {
+	if got := installState(state, now); got != (telemetry.InstallState{SinceFirstSetup: telemetry.SinceUnknown, InstallMethod: telemetry.InstallOther, InstallSource: telemetry.SourceUnknown}) {
 		t.Fatalf("an empty state: %+v", got)
 	}
 	if err := telemetry.MarkSetup(state, now.Add(-2*time.Hour), time.Time{}); err != nil {
@@ -241,7 +242,10 @@ func TestInstallStateReadsOnlySyntheticFiles(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(claude, "plugins", "installed_plugins.json"), []byte(`{"plugins":{"dram@infracost":[{"installPath":"/x"}]}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	want := telemetry.InstallState{SinceFirstSetup: telemetry.SinceUnder4h, ScheduleOn: true, PacksAdded: 2, PluginInstalled: true, InstallMethod: telemetry.InstallOther}
+	if err := telemetry.MarkSource(state, "docs"); err != nil {
+		t.Fatal(err)
+	}
+	want := telemetry.InstallState{SinceFirstSetup: telemetry.SinceUnder4h, ScheduleOn: true, PacksAdded: 2, PluginInstalled: true, InstallMethod: telemetry.InstallOther, InstallSource: "docs"}
 	if got := installState(state, now); got != want {
 		t.Fatalf("got %+v\nwant %+v", got, want)
 	}

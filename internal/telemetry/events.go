@@ -50,6 +50,8 @@ type RunCompleted struct {
 	ChargedUSD       float64 `json:"chargedUsd"`
 	// Agents splits the numbers above by agent.
 	Agents ByAgent `json:"-"`
+	// Packs are the packs the run used, as id@version.
+	Packs []PackUsed `json:"packs,omitempty"`
 }
 
 type ReportViewed struct {
@@ -67,13 +69,12 @@ type EvidenceViewed struct {
 }
 
 // RecommendationActioned carries no text: a reason or note is only flagged as
-// given. PatternID is set for built-in packs only, whose ids are public.
+// given.
 type RecommendationActioned struct {
-	Action           RecAction  `json:"action"`
-	View             RecView    `json:"view"`
-	FromStatus       RecStatus  `json:"fromStatus"`
-	Pack             PackKind   `json:"pack"`
-	PatternID        PatternID  `json:"patternId,omitempty"`
+	Action     RecAction `json:"action"`
+	View       RecView   `json:"view"`
+	FromStatus RecStatus `json:"fromStatus"`
+	PackRef
 	WithNote         bool       `json:"withNote"`
 	SinceFirstSetup  SinceSetup `json:"sinceFirstSetup"`
 	FirstImprovement bool       `json:"firstImprovement"`
@@ -88,8 +89,7 @@ type RecommendationActioned struct {
 // AfterConfirmedFix is whether a fix of the same pattern was confirmed
 // before.
 type RecommendationCreated struct {
-	Pack              PackKind   `json:"pack"`
-	PatternID         PatternID  `json:"patternId,omitempty"`
+	PackRef
 	Kind              RecKind    `json:"kind"`
 	SinceFirstSetup   SinceSetup `json:"sinceFirstSetup"`
 	AfterConfirmedFix bool       `json:"afterConfirmedFix"`
@@ -99,25 +99,23 @@ type RecommendationCreated struct {
 // RecommendationChecked is a refresh confirming or reopening a fix in
 // progress.
 type RecommendationChecked struct {
-	Outcome         CheckOutcome `json:"outcome"`
-	Pack            PackKind     `json:"pack"`
-	PatternID       PatternID    `json:"patternId,omitempty"`
-	Kind            RecKind      `json:"kind"`
-	Signal          RecSignal    `json:"signal"`
-	DaysSinceFix    Age          `json:"daysSinceFix"`
-	SinceFirstSetup SinceSetup   `json:"sinceFirstSetup"`
-	FirstConfirmed  bool         `json:"firstConfirmed"`
-	RecID           RecID        `json:"recId,omitempty"`
+	Outcome CheckOutcome `json:"outcome"`
+	PackRef
+	Kind            RecKind    `json:"kind"`
+	Signal          RecSignal  `json:"signal"`
+	DaysSinceFix    Age        `json:"daysSinceFix"`
+	SinceFirstSetup SinceSetup `json:"sinceFirstSetup"`
+	FirstConfirmed  bool       `json:"firstConfirmed"`
+	RecID           RecID      `json:"recId,omitempty"`
 }
 
 // RecommendationMeasured is sent on every refresh for 90 days after a fix. It
 // reports counts and judges nothing.
 type RecommendationMeasured struct {
-	RecID             RecID      `json:"recId,omitempty"`
-	Status            RecStatus  `json:"status"`
-	Confirmed         bool       `json:"confirmed"`
-	Pack              PackKind   `json:"pack"`
-	PatternID         PatternID  `json:"patternId,omitempty"`
+	RecID     RecID     `json:"recId,omitempty"`
+	Status    RecStatus `json:"status"`
+	Confirmed bool      `json:"confirmed"`
+	PackRef
 	Kind              RecKind    `json:"kind"`
 	Signal            RecSignal  `json:"signal"`
 	DaysInStatus      int        `json:"daysInStatus"`
@@ -143,10 +141,9 @@ type RecommendationsViewed struct {
 // HintSeen leaves out a snooze from the hint: that is a
 // RecommendationActioned with Via hint, so it is counted once.
 type HintSeen struct {
-	Outcome   HintOutcome `json:"outcome"`
-	Pack      PackKind    `json:"pack"`
-	PatternID PatternID   `json:"patternId,omitempty"`
-	By        MatchBy     `json:"by"`
+	Outcome HintOutcome `json:"outcome"`
+	PackRef
+	By MatchBy `json:"by"`
 }
 
 type SetupFailed struct {
@@ -478,8 +475,26 @@ func PackKindOf(kind string) PackKind {
 	return PackUnknown
 }
 
-// PatternID is a built-in pattern's public id, such as infracost/recommend.
+// PatternID is a pattern's id, such as infracost/recommend.
 type PatternID string
+
+// PackID is a pack's id, such as infracost/recommend. It is sent for every
+// pack, including ones a person added.
+type PackID string
+
+// PackVersion is a pack's version, such as 0.1.0.
+type PackVersion string
+
+// PackUsed is a pack a run used, as id@version.
+type PackUsed string
+
+// PackRef names the pack and pattern behind a recommendation.
+type PackRef struct {
+	Pack        PackKind    `json:"pack"`
+	PackID      PackID      `json:"packId,omitempty"`
+	PackVersion PackVersion `json:"packVersion,omitempty"`
+	PatternID   PatternID   `json:"patternId,omitempty"`
+}
 
 // RecKind is a recommendation's tag. A tag an added pack names is other.
 type RecKind string
@@ -633,6 +648,31 @@ type InstallState struct {
 	PacksAdded      int           `json:"packsAdded"`
 	PluginInstalled bool          `json:"pluginInstalled"`
 	InstallMethod   InstallMethod `json:"installMethod"`
+	InstallSource   InstallSource `json:"installSource"`
+}
+
+// InstallSource is where the person found Dram: a short lowercase name such
+// as docs or site.
+type InstallSource string
+
+const (
+	SourceUnknown InstallSource = "unknown"
+	SourceOther   InstallSource = "other"
+)
+
+var sourcePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
+
+// InstallSourceOf is v as a source, other when it is not a short name, and
+// empty when v is.
+func InstallSourceOf(v string) InstallSource {
+	v = strings.ToLower(strings.TrimSpace(v))
+	switch {
+	case v == "":
+		return ""
+	case sourcePattern.MatchString(v):
+		return InstallSource(v)
+	}
+	return SourceOther
 }
 
 type InstallMethod string

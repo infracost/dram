@@ -118,9 +118,9 @@ func checkedFixes(was, is status.Statuses) []checkedFix {
 
 func createdEvent(state string, v propose.Rec, is status.Statuses, since telemetry.SinceSetup) telemetry.RecommendationCreated {
 	return telemetry.RecommendationCreated{
-		RecID: recIDOf(state, status.Key(v.Recommendation)),
-		Pack:  telemetry.PackKindOf(v.PackKind), PatternID: builtinPattern(v.Recommendation),
-		Kind: telemetry.RecKindOf(v.Tag), SinceFirstSetup: since, AfterConfirmedFix: confirmedBefore(is, v.Recommendation),
+		RecID:   recIDOf(state, status.Key(v.Recommendation)),
+		PackRef: packRefOf(v.Recommendation),
+		Kind:    telemetry.RecKindOf(v.Tag), SinceFirstSetup: since, AfterConfirmedFix: confirmedBefore(is, v.Recommendation),
 	}
 }
 
@@ -131,7 +131,7 @@ func checkedEvent(state string, f checkedFix, cfgs propose.Configs, since teleme
 		signal = i.Signal.Type
 	}
 	return telemetry.RecommendationChecked{
-		Outcome: f.outcome, Pack: telemetry.PackKindOf(i.PackKind), PatternID: builtinPattern(i),
+		Outcome: f.outcome, PackRef: packRefOf(i),
 		Kind: telemetry.RecKindOf(cfgs.Tag(i)), Signal: telemetry.RecSignalOf(signal),
 		DaysSinceFix: telemetry.AgeOf(&f.was.At, now), SinceFirstSetup: since,
 		RecID: recIDOf(state, status.Key(i)),
@@ -169,8 +169,8 @@ func measuredEvent(state string, m propose.Measurement, cfgs propose.Configs, si
 	return telemetry.RecommendationMeasured{
 		RecID: recIDOf(state, m.Key), Status: recStatusOf(m.Entry.Status),
 		Confirmed: propose.Confirmed(m.Entry),
-		Pack:      telemetry.PackKindOf(i.PackKind), PatternID: builtinPattern(i),
-		Kind: telemetry.RecKindOf(cfgs.Tag(i)), Signal: telemetry.RecSignalOf(i.Signal.Type),
+		PackRef:   packRefOf(i),
+		Kind:      telemetry.RecKindOf(cfgs.Tag(i)), Signal: telemetry.RecSignalOf(i.Signal.Type),
 		DaysInStatus:     int(now.Sub(m.Entry.At) / (24 * time.Hour)),
 		OccurrencesSince: m.Occurrences, SessionsSince: m.Sessions,
 		OccurrencesBefore: i.Rate.Occurrences, SessionsBefore: i.Rate.Sessions,
@@ -179,12 +179,11 @@ func measuredEvent(state string, m propose.Measurement, cfgs propose.Configs, si
 	}
 }
 
-// builtinPattern is a built-in pack's pattern id, which is public.
-func builtinPattern(i store.Recommendation) telemetry.PatternID {
-	if telemetry.PackKindOf(i.PackKind) != telemetry.PackBuiltin {
-		return ""
+func packRefOf(i store.Recommendation) telemetry.PackRef {
+	return telemetry.PackRef{
+		Pack: telemetry.PackKindOf(i.PackKind), PackID: telemetry.PackID(i.PackID), PackVersion: telemetry.PackVersion(i.PackVersion),
+		PatternID: telemetry.PatternID(i.PatternID),
 	}
-	return telemetry.PatternID(i.PatternID)
 }
 
 func confirmedBefore(s status.Statuses, i store.Recommendation) bool {

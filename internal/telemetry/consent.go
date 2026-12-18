@@ -10,6 +10,9 @@ const (
 	EnvEndpoint   = "DRAM_TELEMETRY_ENDPOINT"
 	// EnvClient names the wrapper that ran dram, such as claude-code.
 	EnvClient = "DRAM_CLIENT"
+	// EnvSource names where the person found Dram, such as docs. The
+	// install command a page shows sets it.
+	EnvSource = "DRAM_SOURCE"
 	// TestEndpoint refuses connections; test harnesses that run the CLI set
 	// EnvEndpoint to it.
 	TestEndpoint = "http://127.0.0.1:9"

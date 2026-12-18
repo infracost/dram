@@ -22,6 +22,9 @@ type Milestones struct {
 	SetupBefore        *time.Time `json:"setup_before,omitempty"`
 	FirstImprovementAt *time.Time `json:"first_improvement_at,omitempty"`
 	FirstConfirmedAt   *time.Time `json:"first_confirmed_at,omitempty"`
+	// Source is where the person found Dram, from EnvSource at the first
+	// setup.
+	Source InstallSource `json:"source,omitempty"`
 }
 
 // ReadMilestones is empty for a missing or unreadable file.
@@ -57,6 +60,20 @@ func MarkSetupBefore(state string, bound time.Time) error {
 		}
 		bound = bound.UTC()
 		m.SetupBefore = &bound
+		return true
+	})
+}
+
+// MarkSource records where the person found Dram, unless one is recorded.
+func MarkSource(state string, source InstallSource) error {
+	if source == "" {
+		return nil
+	}
+	return updateMilestones(state, func(m *Milestones) bool {
+		if m.Source != "" {
+			return false
+		}
+		m.Source = source
 		return true
 	})
 }

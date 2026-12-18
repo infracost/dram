@@ -63,8 +63,8 @@ func newEventSink(t *testing.T) *eventSink {
 			t.Errorf("body %s: %v", b, err)
 		}
 		for k, v := range body.Properties {
-			// A built-in pattern id is owner/name, a public id rather than a path.
-			if s, ok := v.(string); ok && k != "patternId" && strings.Contains(s, string(filepath.Separator)) {
+			// Pack and pattern ids are owner/name, not paths.
+			if s, ok := v.(string); ok && k != "patternId" && k != "packId" && strings.Contains(s, string(filepath.Separator)) {
 				t.Errorf("%s sent a path in %s: %q", body.Event, k, s)
 			}
 		}
@@ -377,8 +377,8 @@ func TestRecActionedNamesTheActionFromTheStatusChange(t *testing.T) {
 		if e.Action != c.action || e.View != c.via.view {
 			t.Errorf("%s → %s via %+v: %+v", c.from, c.want, c.via, e)
 		}
-		if e.PatternID != "" || e.Pack != telemetry.PackInstalled {
-			t.Errorf("an added pack's pattern id was sent: %+v", e)
+		if e.PatternID != "acme/plan-first" || e.Pack != telemetry.PackInstalled {
+			t.Errorf("an added pack's pattern id was not sent: %+v", e)
 		}
 	}
 }

@@ -24,7 +24,7 @@ func fixtureEvents() []Event {
 	found, missing := true, false
 	return []Event{
 		SetupCompleted{ClaudeFound: true, CodexFound: false, CopilotFound: true, ScheduleOn: true},
-		RunCompleted{Trigger: TriggerScheduled, DurationSeconds: 95, SessionCount: SessionsUnder50, StopReason: StopBudgetLimit, ErrorClass: ErrorBudget,
+		RunCompleted{Trigger: TriggerScheduled, DurationSeconds: 95, Packs: []PackUsed{"infracost/recommend@0.1.0"}, SessionCount: SessionsUnder50, StopReason: StopBudgetLimit, ErrorClass: ErrorBudget,
 			RecsNew: 3, RecsOpen: 7, CallsSkippedBudget: 1, CallsFailed: 1, AgentTokens: 4_200_000, WindowDays: 7,
 			Agents: ByAgent{
 				AgentClaude:  {ModelCalls: 2, InputTokens: 180_000, OutputTokens: 9_000, CachedTokens: 60_000, CacheWriteTokens: 4_000, ChargedUSD: 0.91, AgentTokens: 3_900_000},
@@ -34,13 +34,13 @@ func fixtureEvents() []Event {
 		ReportViewed{Format: FormatTerminal},
 		LoggedIn{Method: LoginDevice},
 		EvidenceViewed{Resolved: true},
-		RecommendationActioned{Action: RecFix, View: ViewBrowser, FromStatus: RecOpen, Pack: PackBuiltin, PatternID: "infracost/recommend", WithNote: true, SinceFirstSetup: SinceUnder1d, FirstImprovement: true, Kind: KindScript, Age: AgeUnder3d, Via: ViaHint, Signal: SignalShell},
-		RecommendationCreated{Pack: PackBuiltin, PatternID: "infracost/recommend", Kind: KindSkill, SinceFirstSetup: SinceUnder7d, AfterConfirmedFix: true},
-		RecommendationChecked{Outcome: CheckConfirmed, Pack: PackInstalled, Kind: KindOther, Signal: SignalShell, DaysSinceFix: AgeUnder7d, SinceFirstSetup: SinceUnder14d, FirstConfirmed: true, RecID: "3f9a1c0be47d2a65"},
-		RecommendationMeasured{RecID: "3f9a1c0be47d2a65", Status: RecFixed, Confirmed: true, Pack: PackBuiltin, PatternID: "infracost/recommend", Kind: KindSkill, Signal: SignalShell,
+		RecommendationActioned{Action: RecFix, View: ViewBrowser, FromStatus: RecOpen, PackRef: PackRef{Pack: PackBuiltin, PackID: "infracost/recommend", PackVersion: "0.1.0", PatternID: "infracost/recommend"}, WithNote: true, SinceFirstSetup: SinceUnder1d, FirstImprovement: true, Kind: KindScript, Age: AgeUnder3d, Via: ViaHint, Signal: SignalShell},
+		RecommendationCreated{PackRef: PackRef{Pack: PackBuiltin, PackID: "infracost/recommend", PackVersion: "0.1.0", PatternID: "infracost/recommend"}, Kind: KindSkill, SinceFirstSetup: SinceUnder7d, AfterConfirmedFix: true},
+		RecommendationChecked{Outcome: CheckConfirmed, PackRef: PackRef{Pack: PackInstalled, PackID: "acme/cost", PackVersion: "1.2.0", PatternID: "acme/cost"}, Kind: KindOther, Signal: SignalShell, DaysSinceFix: AgeUnder7d, SinceFirstSetup: SinceUnder14d, FirstConfirmed: true, RecID: "3f9a1c0be47d2a65"},
+		RecommendationMeasured{RecID: "3f9a1c0be47d2a65", Status: RecFixed, Confirmed: true, PackRef: PackRef{Pack: PackBuiltin, PackID: "infracost/recommend", PackVersion: "0.1.0", PatternID: "infracost/recommend"}, Kind: KindSkill, Signal: SignalShell,
 			DaysInStatus: 12, OccurrencesSince: 1, SessionsSince: 9, OccurrencesBefore: 8, SessionsBefore: 11, FallsByPercent: 50, AfterSessions: 3, SinceFirstSetup: SinceUnder30d},
 		RecommendationsViewed{View: ViewPlugin, OpenedBy: OpenedByHint, OpenCount: 3, Stale: false, SinceFirstSetup: SinceUnder4h},
-		HintSeen{Outcome: HintShown, Pack: PackBuiltin, PatternID: "infracost/recommend", By: MatchByKeywords},
+		HintSeen{Outcome: HintShown, PackRef: PackRef{Pack: PackBuiltin, PackID: "infracost/recommend", PackVersion: "0.1.0", PatternID: "infracost/recommend"}, By: MatchByKeywords},
 		SetupFailed{Reason: SetupNoHistory, Step: StepDetect, ClaudeFound: &found, CodexFound: &missing, CopilotFound: &missing},
 		ScheduleChanged{On: true, Via: ViaCommand},
 		PackChanged{Action: PackInstall, Pack: PackInstalled, Count: 1},
@@ -56,7 +56,7 @@ func TestSentPayloadsGolden(t *testing.T) {
 	}
 	o := on(state, c.server(t))
 	o.Install = func() InstallState {
-		return InstallState{SinceFirstSetup: SinceUnder3d, ScheduleOn: true, PacksAdded: 2, PluginInstalled: true, InstallMethod: InstallLocalBin}
+		return InstallState{SinceFirstSetup: SinceUnder3d, ScheduleOn: true, PacksAdded: 2, PluginInstalled: true, InstallMethod: InstallLocalBin, InstallSource: "docs"}
 	}
 	Send(context.Background(), o, fixtureEvents())
 	if len(c.bodies) != len(fixtureEvents()) {

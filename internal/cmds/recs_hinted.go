@@ -26,7 +26,7 @@ func recsHintedCommand(g *globals) *cobra.Command {
 				return err
 			}
 			by, _ := cmd.Flags().GetString("by")
-			e.Pack, e.PatternID = packOf(v)
+			e.PackRef = packRefOf(v.Recommendation)
 			e.By = telemetry.MatchByOf(by)
 			g.track(e)
 			return nil

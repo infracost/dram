@@ -74,11 +74,15 @@ func checkProperties(t *testing.T, typ reflect.Type) {
 			checkAgentProperties(t)
 			continue
 		}
+		if f.Anonymous {
+			checkProperties(t, f.Type)
+			continue
+		}
 		if !camelCase.MatchString(tag) {
 			t.Errorf("%s.%s: property name %q is not camelCase", typ.Name(), f.Name, tag)
 		}
 		ft := f.Type
-		if ft.Kind() == reflect.Pointer {
+		if ft.Kind() == reflect.Pointer || ft.Kind() == reflect.Slice {
 			ft = ft.Elem()
 		}
 		switch ft.Kind() {
@@ -135,6 +139,18 @@ func TestVersionOf(t *testing.T) {
 	for in, want := range map[string]Version{"v1.2.3": "1.2.3", "0.3.0": "0.3.0", "0.3.0-12-gabc1234-dirty": VersionDev, "v0.1.0-preview.1": VersionDev, "dev": VersionDev, "/Users/pat/build": VersionDev} {
 		if v := VersionOf(in); v != want {
 			t.Errorf("VersionOf(%q) = %q, want %q", in, v, want)
+		}
+	}
+}
+
+func TestInstallSourceOf(t *testing.T) {
+	cases := []struct {
+		in   string
+		want InstallSource
+	}{{"", ""}, {" Docs\n", "docs"}, {"plugin-marketplace", "plugin-marketplace"}, {"-docs", SourceOther}, {"a b", SourceOther}, {strings.Repeat("a", 33), SourceOther}}
+	for _, c := range cases {
+		if got := InstallSourceOf(c.in); got != c.want {
+			t.Errorf("InstallSourceOf(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
 }

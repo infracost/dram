@@ -74,7 +74,7 @@ categories: a run's tokens and API-price cost by agent, how often a fixed
 problem was still seen, how long since your first setup, which tool asked
 (the CLI or the plugin), how dram was installed and where you found it,
 whether the schedule and the plugin are on, how many packs are added, and the
-id and version of the pack behind a recommendation. A recommendation's events
+id and version of each pack a run used or a recommendation came from. A recommendation's events
 share an id that is a one-way hash, salted with a secret kept on your machine.
 It never includes prompts, code, paths, repo names, what you spend or the text
 of a recommendation. Once you log in, it's linked to your Infracost login.

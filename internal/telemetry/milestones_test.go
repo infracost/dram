@@ -26,6 +26,18 @@ func TestFirstSetupIsRecordedOnceAndNeverMoved(t *testing.T) {
 	}
 }
 
+func TestSourceIsRecordedOnce(t *testing.T) {
+	state := t.TempDir()
+	for _, s := range []InstallSource{"", "docs", "site"} {
+		if err := MarkSource(state, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := ReadMilestones(state).Source; got != "docs" {
+		t.Fatalf("source %q, want docs", got)
+	}
+}
+
 func TestOnlyTheFirstImprovementIsFirst(t *testing.T) {
 	state := t.TempDir()
 	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
