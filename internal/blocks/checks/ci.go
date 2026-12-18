@@ -19,3 +19,22 @@ func ciRuns(params map[string]any, s Scope) bool {
 	}
 	return false
 }
+
+// ciRunsCheck is ci_runs in detection.code: one met case per session the gate
+// admits whose project's CI names a tool. It never fires.
+func ciRunsCheck(in *Input, gate Gate, params map[string]any) Result {
+	var out Result
+	seen := map[string]bool{}
+	for _, t := range in.Turns {
+		for _, c := range t.Calls {
+			if seen[t.SessionID] || gate != nil && !gate(t, c) {
+				continue
+			}
+			seen[t.SessionID] = true
+			if ciRuns(params, Scope{Project: in.projects[t.SessionID].config}) {
+				out.Counted = append(out.Counted, occurrenceOf(t, c))
+			}
+		}
+	}
+	return out
+}

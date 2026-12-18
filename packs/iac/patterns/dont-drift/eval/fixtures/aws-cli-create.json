@@ -13,5 +13,11 @@
     {"id": "d3-c1", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"aws ec2 create-security-group --group-name loadtest --description 'load test box' --vpc-id vpc-0ab3\"}", "timestamp": "2026-10-16T15:00:30Z"},
     {"id": "d3-r1", "role": "tool_result", "ref": null, "text": "{\"GroupId\": \"sg-07f2\"}", "timestamp": "2026-10-16T15:00:35Z"}
   ],
+  "setup": {
+    "read_at": "2026-10-16T16:00:00Z",
+    "projects": {
+      "/home/dana/code/orchard-infra": {"files": [{"glob": "**/*.tf"}]}
+    }
+  },
   "usage": []
 }

@@ -9,6 +9,9 @@ const (
 	FiresEarlierMissing = "earlier_missing"
 	// FiresLaterPresent fires on the later call alone.
 	FiresLaterPresent = "later_present"
+	// FiresNever counts only a later call with an earlier call behind it, and
+	// never fires: evidence the right path was taken.
+	FiresNever = "never"
 )
 
 // DefaultWithinTurns is how far back a check looks when the pack sets no
@@ -43,12 +46,12 @@ func sequenceParams(params map[string]any) (sequence, error) {
 		s.firesWhen = v
 	}
 	switch s.firesWhen {
-	case FiresEarlierMissing, FiresLaterPresent:
+	case FiresEarlierMissing, FiresLaterPresent, FiresNever:
 	default:
 		return s, fmt.Errorf("tool_call_sequence: fires_when %q is not one this CLI runs", s.firesWhen)
 	}
-	if s.firesWhen == FiresEarlierMissing && s.earlier.empty() {
-		return s, fmt.Errorf("tool_call_sequence: fires_when %s needs earlier", FiresEarlierMissing)
+	if s.firesWhen != FiresLaterPresent && s.earlier.empty() {
+		return s, fmt.Errorf("tool_call_sequence: fires_when %s needs earlier", s.firesWhen)
 	}
 	return s, nil
 }
@@ -71,11 +74,18 @@ func toolCallSequence(in *Input, gate Gate, s sequence) Result {
 	var out Result
 	for i, t := range in.Turns {
 		for _, c := range t.Calls {
-			if !s.later.matches(c) || gate != nil && !gate(c) {
+			if !s.later.matches(c) || gate != nil && !gate(t, c) {
+				continue
+			}
+			// Evidence of the right path needs both calls to have run.
+			if s.firesWhen == FiresNever {
+				if c.ran() && s.earlierBehind(in.Turns, i, c, true) {
+					out.Counted = append(out.Counted, occurrenceOf(t, c))
+				}
 				continue
 			}
 			out.Counted = append(out.Counted, occurrenceOf(t, c))
-			if s.firesWhen == FiresEarlierMissing && s.earlierBehind(in.Turns, i, c) {
+			if s.firesWhen == FiresEarlierMissing && s.earlierBehind(in.Turns, i, c, false) {
 				continue
 			}
 			out.Occurrences = append(out.Occurrences, occurrenceOf(t, c))
@@ -85,8 +95,9 @@ func toolCallSequence(in *Input, gate Gate, s sequence) Result {
 }
 
 // earlierBehind reports whether an earlier call ran before c, in the same
-// session, within the check's window of turns.
-func (s sequence) earlierBehind(turns []Turn, at int, c Call) bool {
+// session, within the check's window of turns. With mustRun, a call that
+// failed or was refused does not count.
+func (s sequence) earlierBehind(turns []Turn, at int, c Call, mustRun bool) bool {
 	for i := at; i >= 0 && i > at-s.withinTurns; i-- {
 		if turns[i].SessionID != turns[at].SessionID {
 			break
@@ -97,7 +108,7 @@ func (s sequence) earlierBehind(turns []Turn, at int, c Call) bool {
 			if i == at && before.Index >= c.Index {
 				continue
 			}
-			if s.earlier.matches(before) {
+			if s.earlier.matches(before) && (!mustRun || before.ran()) {
 				return true
 			}
 		}
@@ -111,7 +122,7 @@ func toolCallMatches(in *Input, gate Gate, m matcher) Result {
 	var out Result
 	for _, t := range in.Turns {
 		for _, c := range t.Calls {
-			if !m.matches(c) || gate != nil && !gate(c) {
+			if !m.matches(c) || gate != nil && !gate(t, c) {
 				continue
 			}
 			out.Counted = append(out.Counted, occurrenceOf(t, c))

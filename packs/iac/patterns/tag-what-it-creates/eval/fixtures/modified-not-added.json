@@ -11,7 +11,7 @@
   "evidence": [
     {"id": "t5-p1", "role": "user", "prompt": true, "ref": null, "text": "Put a 90 day lifecycle rule on the log bucket we already have.", "timestamp": "2026-11-16T09:00:00Z"},
     {"id": "t5-a1", "role": "assistant", "ref": null, "text": "Added a lifecycle_rule to the existing aws_s3_bucket.logs. The resource itself is unchanged otherwise, including its lack of tags.", "timestamp": "2026-11-16T09:01:00Z"},
-    {"id": "t5-c1", "role": "tool_call", "ref": null, "text": "Edit {\"file_path\":\"/home/dana/code/harbour-edge/storage/logs.tf\"}", "timestamp": "2026-11-16T09:01:10Z"},
+    {"id": "t5-c1", "role": "tool_call", "ref": null, "text": "Edit {\"file_path\":\"/home/dana/code/harbour-edge/storage/logs.tf\",\"old_string\":\"resource \\\"aws_s3_bucket\\\" \\\"logs\\\" {\\n  bucket = \\\"harbour-logs\\\"\\n}\",\"new_string\":\"resource \\\"aws_s3_bucket\\\" \\\"logs\\\" {\\n  bucket = \\\"harbour-logs\\\"\\n\\n  lifecycle_rule {\\n    enabled = true\\n    expiration {\\n      days = 90\\n    }\\n  }\\n}\"}", "timestamp": "2026-11-16T09:01:10Z"},
     {"id": "t5-c2", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"terraform apply logs.tfplan\"}", "timestamp": "2026-11-16T09:02:00Z"}
   ],
   "usage": []

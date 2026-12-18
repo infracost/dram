@@ -53,7 +53,7 @@ func TestAPatternGatedOnAnUnrunBlockIsUnevaluable(t *testing.T) {
 	for _, id := range []string{"pos-1", "pos-2"} {
 		one := outcome(t, r, "fixture/tag-everything", id)
 		assert.Equal(t, Unevaluable, one.Outcome)
-		assert.Contains(t, one.Reason, "repo_file_matches")
+		assert.Contains(t, one.Reason, "price_lookup")
 		assert.Empty(t, one.Got, "an unevaluable case was not judged, so it reached no stage")
 	}
 	assert.Len(t, r.Unjudged(), 2)
@@ -81,9 +81,7 @@ func TestDirEvaluatesAPackThatReusesABuiltInPattern(t *testing.T) {
 	require.Len(t, r.Results, 2, "only the directory's own cases are judged")
 	guard := outcome(t, r, "example/guard", "neg-1")
 	assert.Equal(t, Pass, guard.Outcome, guard.Reason)
-	// The reused pattern's gate is one this build does not run, so its case is
-	// not judged, and an expected none must not pass.
-	tagged := outcome(t, r, "example/tagged", "neg-1")
-	assert.Equal(t, Unevaluable, tagged.Outcome)
-	assert.Contains(t, tagged.Reason, "repo_file_matches")
+	tagged := outcome(t, r, "example/tagged", "pos-1")
+	assert.Equal(t, Pass, tagged.Outcome, tagged.Reason)
+	assert.Equal(t, []string{"provider-default-tags"}, tagged.HeldBy, "the reused mechanism holds")
 }

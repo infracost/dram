@@ -155,8 +155,10 @@ call that matched, shortened to one line. `evidence_id` cites the history
 record the case came from, and `index` the call's place in its turn: one
 record can hold several calls, so the record alone does not name a case.
 
-`detail` is the person's own command line, so it is redacted and clipped to
-200 runes before it is saved, the same treatment the history digest gives text
+`detail` is the person's own command line, or for a `repo_file_matches` case
+the edited file's path and the check's `capture`. The path is relative to the
+project, or starts at `~` when the file is outside it. `detail` is redacted
+and clipped to 200 runes before it is saved, the same treatment the history digest gives text
 it sends to a model. A check keeps its 20 newest cases; `applicable`, `cases`,
 `count` and `sessions` still count every one of them.
 

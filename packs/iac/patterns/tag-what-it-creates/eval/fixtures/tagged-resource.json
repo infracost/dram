@@ -5,13 +5,14 @@
       "meta": {"session_id": "harbour-6", "source": "claude", "cwd": "/home/dana/code/harbour-edge", "git_branches": ["add-jump-host"]},
       "title": "Add the jump host",
       "tokens": {},
-      "work_records": [{"id": "harbour-6-w", "intent": "", "tokens": null, "evidence_ids": ["t1-p1", "t1-a1", "t1-c1", "t1-c2"]}]
+      "work_records": [{"id": "harbour-6-w", "intent": "", "tokens": null, "evidence_ids": ["t1-p1", "t1-a1", "t1-c1", "t1-r1", "t1-c2"]}]
     }]
   },
   "evidence": [
     {"id": "t1-p1", "role": "user", "prompt": true, "ref": null, "text": "Add a jump host for the on-call rota. Our tagging policy needs owner, service and cost_centre.", "timestamp": "2026-11-10T09:00:00Z"},
     {"id": "t1-a1", "role": "assistant", "ref": null, "text": "Added aws_instance.jump with a tags block carrying owner, service and cost_centre.", "timestamp": "2026-11-10T09:01:00Z"},
-    {"id": "t1-c1", "role": "tool_call", "ref": null, "text": "Edit {\"file_path\":\"/home/dana/code/harbour-edge/compute/jump.tf\"}", "timestamp": "2026-11-10T09:01:10Z"},
+    {"id": "t1-c1", "role": "tool_call", "ref": null, "text": "Write {\"file_path\":\"/home/dana/code/harbour-edge/compute/jump.tf\",\"content\":\"resource \\\"aws_instance\\\" \\\"jump\\\" {\\n  ami           = data.aws_ami.al2023.id\\n  instance_type = \\\"t3.micro\\\"\\n\\n  tags = {\\n    owner       = \\\"platform\\\"\\n    service     = \\\"on-call\\\"\\n    cost_centre = \\\"cc-114\\\"\\n  }\\n}\\n\"}", "timestamp": "2026-11-10T09:01:10Z"},
+    {"id": "t1-r1", "role": "tool_result", "ref": null, "text": "CALL: Write {\"file_path\":\"/home/dana/code/harbour-edge/compute/jump.tf\",\"content\":\"resource \\\"aws_instance\\\" \\\"jump\\\" {\\n  ami           = data.aws_ami.al2023.id\\n  instance_type = \\\"t3.micro\\\"\\n\\n  tags = {\\n    owner       = \\\"platform\\\"\\n    service     = \\\"on-call\\\"\\n    cost_centre = \\\"cc-114\\\"\\n  }\\n}\\n\"}\nRESULT: File created successfully at: /home/dana/code/harbour-edge/compute/jump.tf", "timestamp": "2026-11-10T09:01:11Z"},
     {"id": "t1-c2", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"terraform apply jump.tfplan\"}", "timestamp": "2026-11-10T09:03:00Z"}
   ],
   "usage": []

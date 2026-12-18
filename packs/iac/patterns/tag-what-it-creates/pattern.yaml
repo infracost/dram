@@ -1,5 +1,5 @@
 id: infracost/tag-what-it-creates
-version: 1
+version: 2
 status: stable
 group: iac
 rung: 4
@@ -8,15 +8,22 @@ applies_to:
   block: repo_file_matches
   glob: '**/*.tf'
   changed: true
-  contains: '^resource\s'
+  contains: '^resource\s+"(aws|azurerm)_'
+  # The check's except_in, so a session that adds only untaggable resources
+  # does not become a met policy-check case.
+  except_in: '^resource\s+"(aws_([a-z0-9_]*_)?(attachment|association|role_policy|user_policy|group_policy|route|record|security_group_rule|permission)|aws_s3_bucket_[a-z0-9_]+|azurerm_[a-z0-9_]*_association)"'
 
 detection:
   code:
     - block: repo_file_matches
       id: untagged-resource
       scope: added_blocks
-      block_matches: '^resource\s+"(aws|google|azurerm)_'
-      missing: 'tags\s*='
+      # Most Google resources take no labels, so only AWS and Azure count.
+      block_matches: '^resource\s+"(aws|azurerm)_'
+      missing: '^tags\s*='
+      # Resources that take no tags: links between resources, rules, and
+      # policies, settings and records that live on another resource.
+      except_in: '^resource\s+"(aws_([a-z0-9_]*_)?(attachment|association|role_policy|user_policy|group_policy|route|record|security_group_rule|permission)|aws_s3_bucket_[a-z0-9_]+|azurerm_[a-z0-9_]*_association)"'
     - block: ci_runs
       id: policy-check
       tools: [infracost, conftest, opa, checkov]
@@ -30,6 +37,11 @@ continuous:
     - block: ci_runs
       id: ci-policy
       tools: [infracost, conftest, opa, checkov]
+    - block: repo_file_matches
+      id: provider-default-tags
+      glob: '**/*.tf'
+      present: true
+      contains: 'default_tags\s*\{'
   held:
     applies_when: a new taggable resource is added
     holds_when: it carries the required keys, or a policy check failed the change

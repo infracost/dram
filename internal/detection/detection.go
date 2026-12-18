@@ -185,7 +185,15 @@ func finding(p *pack.Pack, pat *pack.Pattern, in *checks.Input, q quotes, m mech
 	if !pat.Enabled() {
 		return nil, nil
 	}
-	gate, ok, err := gateOf(pat)
+	// A check this build cannot run could have fired on what the others
+	// passed, so the pattern says nothing rather than half of it.
+	for _, entry := range pat.CodeChecks() {
+		if block, _ := entry["block"].(string); !checks.Implemented(block) {
+			slog.Debug("pattern skipped", "pack", p.Manifest.ID, "pattern", pat.Name, "needs", block)
+			return nil, nil
+		}
+	}
+	gate, ok, err := gateOf(pat, in)
 	if err != nil {
 		return nil, err
 	}
@@ -193,16 +201,13 @@ func finding(p *pack.Pack, pat *pack.Pattern, in *checks.Input, q quotes, m mech
 		return nil, nil
 	}
 	var ran []store.Check
-	var counted, fired []checks.Occurrence
+	var counted, fired, support []checks.Occurrence
 	cleared := 0
 	for i, entry := range pat.CodeChecks() {
 		block, _ := entry["block"].(string)
-		res, ok, err := checks.Run(block, entry, in, gate)
+		res, _, err := checks.Run(block, entry, in, gate)
 		if err != nil {
 			return nil, fmt.Errorf("detection.code[%d]: %w", i, err)
-		}
-		if !ok {
-			continue
 		}
 		cleared += q.check(res.Occurrences)
 		id, _ := entry["id"].(string)
@@ -210,8 +215,23 @@ func finding(p *pack.Pack, pat *pack.Pattern, in *checks.Input, q quotes, m mech
 			ID: id, Block: block, Applicable: res.Applicable(), Met: res.Met(),
 			Occurrences: occurrences(res.Occurrences, keep),
 		})
-		counted = append(counted, res.Counted...)
+		if block == "ci_runs" {
+			support = append(support, res.Counted...)
+		} else {
+			counted = append(counted, res.Counted...)
+		}
 		fired = append(fired, res.Occurrences...)
+	}
+	// ci_runs never fires, so it adds a case only for a session no other check
+	// counted. Otherwise a scanner in CI would dilute a miss with a met case.
+	checked := map[string]bool{}
+	for _, o := range counted {
+		checked[o.SessionID] = true
+	}
+	for _, o := range support {
+		if !checked[o.SessionID] {
+			counted = append(counted, o)
+		}
 	}
 	if cleared > 0 {
 		slog.Warn("quoted prompts dropped", "pack", p.Manifest.ID, "pattern", pat.Name, "count", cleared)
@@ -280,13 +300,13 @@ func (q quotes) quotes(id, asked string) bool {
 
 // gateOf is the applies_to gate a pattern is counted against. It reports
 // false when the pattern names a gate this build does not run.
-func gateOf(pat *pack.Pattern) (checks.Gate, bool, error) {
+func gateOf(pat *pack.Pattern, in *checks.Input) (checks.Gate, bool, error) {
 	one := pat.AppliesTo()
 	if one == nil {
 		return nil, true, nil
 	}
 	block, _ := one["block"].(string)
-	gate, ok, err := checks.GateOf(block, one)
+	gate, ok, err := checks.GateOf(block, one, in)
 	if err != nil {
 		return nil, false, fmt.Errorf("applies_to: %w", err)
 	}

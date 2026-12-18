@@ -1,5 +1,5 @@
 id: infracost/right-size-it
-version: 1
+version: 2
 
 # Preview: it passes its evaluation cases but has not met the done-when bar on
 # real histories. Labeled as preview wherever it appears, including evidence.
@@ -24,6 +24,7 @@ detection:
     - block: repo_file_matches
       id: sized-resource
       scope: added_blocks
+      block_matches: '^resource\s'
       capture: 'instance_type\s*=\s*"(?<type>[^"]+)"'
     - block: price_lookup
       id: cost-of-choice

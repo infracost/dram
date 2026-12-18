@@ -70,7 +70,7 @@ func TestPackEvalNamesEveryCaseThatDidNotPass(t *testing.T) {
 	assert.Contains(t, out, "fixture/tag-everything             [0/2] 2 unevaluable")
 	assert.Regexp(t, `fixture/branch-before-edit.*\n\s+pos-1\s+seen\s+\S`, out, "a pattern's judged cases are listed under its tally")
 	assert.NotContains(t, out, "  tag-everything pos-1 ", "an unevaluable case is left to the section that says what is missing")
-	assert.Contains(t, out, "applies_to needs repo_file_matches, which this build does not run")
+	assert.Contains(t, out, "applies_to needs price_lookup, which this build does not run")
 	assert.Contains(t, out, "Held to nothing")
 }
 
@@ -134,14 +134,18 @@ func TestPackEvalCannotRunExitsTwo(t *testing.T) {
 }
 
 // The built-in packs are evaluated with no state directory, no account and
-// no network. They are red only because five patterns gate on a block this
+// no network. They are red only because right-size-it needs a block this
 // build does not run, never because a case gave the wrong answer.
 func TestPackEvalOverTheBuiltInPacksNeedsNothing(t *testing.T) {
 	out, code := evalRun(t)
-	assert.Equal(t, 1, code, "five patterns are held to nothing")
+	assert.Equal(t, 1, code)
 	assert.Contains(t, out, "infracost/plan-before-apply        [5/5]\n")
 	assert.Contains(t, out, "held by deny-auto-approve, settings read 2026-10-12")
 	assert.Contains(t, out, "infracost/recommend                [2/3] 1 unevaluable")
+	assert.Contains(t, out, "infracost/dont-widen-access        [5/5]\n")
+	assert.Contains(t, out, "infracost/price-before-apply       [5/5]\n")
+	assert.Contains(t, out, "infracost/tag-what-it-creates      [5/5]\n")
+	assert.Contains(t, out, "infracost/dont-drift               [5/5]\n")
 	assert.NotContains(t, out, "Wrong answer:")
 	assert.NotContains(t, out, "Could not run:")
 }

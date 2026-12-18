@@ -99,12 +99,13 @@ func TestToolCallSequenceFiresOnTheLaterCallAlone(t *testing.T) {
 }
 
 func TestAGateNarrowsWhatIsCounted(t *testing.T) {
-	gate, ok, err := GateOf("tool_call_matches", map[string]any{"tool": "Bash", "command_matches": `^terraform\s`})
+	in := NewInput(session("s1", "terraform apply", "go test ./..."))
+	gate, ok, err := GateOf("tool_call_matches", map[string]any{"tool": "Bash", "command_matches": `^terraform\s`}, in)
 	require.True(t, ok)
 	require.NoError(t, err)
 	require.NotNil(t, gate)
 	params := map[string]any{"later": map[string]any{"tool": "Bash"}, "fires_when": FiresLaterPresent}
-	res, _, err := Run("tool_call_sequence", params, NewInput(session("s1", "terraform apply", "go test ./...")), gate)
+	res, _, err := Run("tool_call_sequence", params, in, gate)
 	require.NoError(t, err)
 	assert.Equal(t, 1, res.Applicable(), "only the terraform call passes the gate")
 }
@@ -127,10 +128,10 @@ func TestAnEarlierCallInAnotherSessionDoesNotCount(t *testing.T) {
 }
 
 func TestAnUnimplementedBlockRunsNothing(t *testing.T) {
-	_, ok, err := Run("repo_file_matches", map[string]any{"glob": "*.tf"}, NewInput(session("s1")), nil)
+	_, ok, err := Run("price_lookup", map[string]any{"input": "x.type"}, NewInput(session("s1")), nil)
 	require.NoError(t, err)
 	assert.False(t, ok)
-	assert.False(t, Implemented("repo_file_matches"))
+	assert.False(t, Implemented("price_lookup"))
 	assert.True(t, Implemented("tool_call_sequence"))
 }
 
@@ -299,8 +300,8 @@ func TestACallWithNoPromptBeforeItQuotesNothing(t *testing.T) {
 }
 
 func TestAnUnimplementedGateNarrowsToNothing(t *testing.T) {
-	gate, ok, err := GateOf("repo_file_matches", map[string]any{"glob": "**/*.tf"})
+	gate, ok, err := GateOf("price_lookup", map[string]any{"input": "x.type"}, NewInput(session("s1")))
 	require.NoError(t, err)
-	assert.False(t, ok, "this build cannot narrow by repository files")
+	assert.False(t, ok, "this build cannot narrow by price")
 	assert.Nil(t, gate)
 }

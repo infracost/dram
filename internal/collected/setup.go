@@ -1,6 +1,9 @@
 package collected
 
-import "time"
+import (
+	"cmp"
+	"time"
+)
 
 // Setup is the agent and repository configuration the mechanism checks read,
 // as it was when read at ReadAt, not when the sessions ran. Accounts are keyed
@@ -15,10 +18,23 @@ type Setup struct {
 // Managed names the managed policy source a Claude account's deny rules and
 // hooks include.
 type Config struct {
-	CI      []CIHit  `json:"ci,omitzero"`
-	Deny    []string `json:"deny,omitzero"`
-	Hooks   []Hook   `json:"hooks,omitzero"`
-	Managed string   `json:"managed,omitempty"`
+	CI      []CIHit   `json:"ci,omitzero"`
+	Deny    []string  `json:"deny,omitzero"`
+	Hooks   []Hook    `json:"hooks,omitzero"`
+	Managed string    `json:"managed,omitempty"`
+	Files   []FileHit `json:"files,omitzero"`
+}
+
+// FileHit is a glob, and optionally a line regex, that at least one of the
+// project's files matched. Which file, and what it holds, is not kept.
+type FileHit struct {
+	Glob     string `json:"glob"`
+	Contains string `json:"contains,omitempty"`
+}
+
+// Compare orders hits by glob, then by contains.
+func (h FileHit) Compare(o FileHit) int {
+	return cmp.Or(cmp.Compare(h.Glob, o.Glob), cmp.Compare(h.Contains, o.Contains))
 }
 
 // Hook is one configured hook. Command is clipped and redacted.

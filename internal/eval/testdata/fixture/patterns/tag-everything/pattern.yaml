@@ -5,9 +5,8 @@ group: git
 rung: 2
 
 applies_to:
-  block: repo_file_matches
-  glob: '**/*.tf'
-  changed: true
+  block: price_lookup
+  input: untagged.type
 
 detection:
   code:

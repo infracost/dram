@@ -1,1 +1,1 @@
-{"id":"neg-1","packet":"fixtures/default-tags.json","expect":"none","why":"the reused gate is repo_file_matches, which this build does not run"}
+{"id":"pos-1","packet":"fixtures/default-tags.json","expect":"continuous","why":"the reused mechanism finds default_tags in the provider"}

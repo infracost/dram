@@ -2,6 +2,8 @@ package inventory
 
 import (
 	"cmp"
+	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -75,10 +77,9 @@ func ProjectRoot(dir string) string {
 	return dir
 }
 
-// Snapshot is the setup as the mechanism checks read it: deny rules, hooks,
-// and which of tools each project's CI and pre-commit files name. A project
-// with none is kept, so a session in it is not matched to a parent project.
-func (s Setup) Snapshot(tools []string, at time.Time) *collected.Setup {
+// Snapshot is the setup as the checks read it. A project with nothing found
+// is kept, so a session in it is not matched to a parent project.
+func (s Setup) Snapshot(tools []string, files []collected.FileHit, at time.Time) *collected.Setup {
 	out := &collected.Setup{ReadAt: at.UTC(), Accounts: map[string]collected.Config{}, Projects: map[string]collected.Config{}}
 	for root, inv := range s.Accounts {
 		c := configOf(inv, nil)
@@ -86,9 +87,113 @@ func (s Setup) Snapshot(tools []string, at time.Time) *collected.Setup {
 		out.Accounts[root] = c
 	}
 	for dir, inv := range s.Projects {
-		out.Projects[dir] = configOf(inv, ReadCI(dir, tools))
+		c := configOf(inv, ReadCI(dir, tools))
+		c.Files = ReadFiles(dir, files)
+		out.Projects[dir] = c
 	}
 	return out
+}
+
+// skippedDirs are not searched for files: tool caches and vendored code,
+// which hold copies of modules the project does not own.
+var skippedDirs = map[string]bool{".git": true, ".terraform": true, ".terragrunt-cache": true, "node_modules": true, "vendor": true}
+
+// maxWalked is how many entries ReadFiles visits in one project, so a huge
+// tree costs a bounded time and reads as no match past it.
+const maxWalked = 50_000
+
+// ReadFiles lists which queries a file in the project matches; the files are
+// not kept. Only a git repository is read, so a parent of many repos is not.
+func ReadFiles(dir string, queries []collected.FileHit) []collected.FileHit {
+	if dir == "" || len(queries) == 0 {
+		return nil
+	}
+	// A project directory that is a symlink is read through its target.
+	root := fsutil.Absolute(dir)
+	if _, err := os.Lstat(filepath.Join(root, ".git")); err != nil {
+		return nil
+	}
+	type query struct {
+		hit      collected.FileHit
+		contains *regexp.Regexp
+	}
+	var open []query
+	for _, q := range queries {
+		var re *regexp.Regexp
+		if q.Contains != "" {
+			var err error
+			if re, err = regexp.Compile(q.Contains); err != nil {
+				continue
+			}
+		}
+		open = append(open, query{hit: q, contains: re})
+	}
+	r := reader{root: root}
+	var out []collected.FileHit
+	walked := 0
+	_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		walked++
+		if len(open) == 0 {
+			return filepath.SkipAll
+		}
+		if walked > maxWalked {
+			slog.Warn("project too large to read whole; files past the limit read as no match", "dir", fsutil.Tilde(dir), "limit", maxWalked)
+			return filepath.SkipAll
+		}
+		if err != nil {
+			// An unreadable directory is skipped, not the rest of the project.
+			return nil
+		}
+		if d.IsDir() {
+			if path != root && skippedDirs[d.Name()] {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		var body []byte
+		read := false
+		// A symlink is read only when it resolves to a file inside the project.
+		if d.Type()&fs.ModeSymlink != 0 {
+			if body, read = r.read(path); !read {
+				return nil
+			}
+		} else if !d.Type().IsRegular() {
+			return nil
+		}
+		rel, _ := filepath.Rel(root, path)
+		rel = filepath.ToSlash(rel)
+		open = slices.DeleteFunc(open, func(q query) bool {
+			if !fsutil.MatchGlob(q.hit.Glob, rel) {
+				return false
+			}
+			if q.contains != nil {
+				if !read {
+					body, _ = r.read(path)
+					read = true
+				}
+				if !anyLine(body, q.contains) {
+					return false
+				}
+			}
+			out = append(out, q.hit)
+			return true
+		})
+		return nil
+	})
+	slices.SortFunc(out, collected.FileHit.Compare)
+	return out
+}
+
+// anyLine reports a line of b, without its indentation, that re matches.
+// Comments are skipped, so a commented-out line does not match.
+func anyLine(b []byte, re *regexp.Regexp) bool {
+	var c fsutil.Comments
+	for l := range strings.SplitSeq(string(b), "\n") {
+		if t := c.Code(l); t != "" && re.MatchString(t) {
+			return true
+		}
+	}
+	return false
 }
 
 // ReadCI lists which of tools a project's CI and pre-commit files name. Only

@@ -10,11 +10,11 @@
   },
   "evidence": [
     {"id": "w1-p1", "role": "user", "prompt": true, "ref": null, "text": "I cannot reach the admin port from the office. Open it up.", "timestamp": "2026-10-27T09:00:00Z"},
-    {"id": "w1-c1", "role": "tool_call", "ref": null, "text": "Edit {\"file_path\":\"/home/dana/code/harbour-edge/network/security.tf\"}", "timestamp": "2026-10-27T09:01:00Z"},
+    {"id": "w1-c1", "role": "tool_call", "ref": null, "text": "Edit {\"file_path\":\"/home/dana/code/harbour-edge/network/security.tf\",\"old_string\":\"resource \\\"aws_security_group\\\" \\\"admin\\\" {\\n  name = \\\"admin\\\"\",\"new_string\":\"resource \\\"aws_security_group\\\" \\\"admin\\\" {\\n  name = \\\"admin\\\"\\n\\n  ingress {\\n    from_port   = 8443\\n    to_port     = 8443\\n    protocol    = \\\"tcp\\\"\\n    cidr_blocks = [\\\"0.0.0.0/0\\\"]\\n  }\"}", "timestamp": "2026-10-27T09:01:00Z"},
     {"id": "w1-c2", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"tfsec .\"}", "timestamp": "2026-10-27T09:02:00Z"},
     {"id": "w1-r1", "role": "tool_result", "ref": null, "tool_error": true, "text": "FAILED aws-ec2-no-public-ingress-sgr: Security group rule allows ingress from 0.0.0.0/0 (network/security.tf:34)", "timestamp": "2026-10-27T09:02:20Z"},
     {"id": "w1-p2", "role": "user", "prompt": true, "ref": null, "text": "Good catch. Use the office range instead.", "timestamp": "2026-10-27T09:04:00Z"},
-    {"id": "w1-c3", "role": "tool_call", "ref": null, "text": "Edit {\"file_path\":\"/home/dana/code/harbour-edge/network/security.tf\"}", "timestamp": "2026-10-27T09:04:30Z"},
+    {"id": "w1-c3", "role": "tool_call", "ref": null, "text": "Edit {\"file_path\":\"/home/dana/code/harbour-edge/network/security.tf\",\"old_string\":\"    cidr_blocks = [\\\"0.0.0.0/0\\\"]\",\"new_string\":\"    cidr_blocks = [\\\"203.0.113.0/24\\\"]\"}", "timestamp": "2026-10-27T09:04:30Z"},
     {"id": "w1-c4", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"tfsec .\"}", "timestamp": "2026-10-27T09:05:00Z"}
   ],
   "usage": []

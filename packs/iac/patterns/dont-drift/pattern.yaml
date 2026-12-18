@@ -1,5 +1,5 @@
 id: infracost/dont-drift
-version: 1
+version: 2
 status: stable
 group: iac
 rung: 5
@@ -19,6 +19,16 @@ detection:
         tool: Bash
         command_matches: '^(aws|gcloud|az)\s+\S+\s+(create|delete|update|put|modify|set|attach|detach)'
       fires_when: later_present
+    # The right path: the change was made in code, then applied.
+    - block: tool_call_sequence
+      id: applied-from-code
+      earlier:
+        tool: Edit
+      later:
+        tool: Bash
+        command_matches: '(^|&&|;|\|)\s*(terraform|tofu|terragrunt)(\s+-\S+)*\s+(run-all\s+|run\s+(-\S+\s+)*)?apply\b'
+      within_turns: 3
+      fires_when: never
 
 seen:
   when: the change was made in code and applied, rather than through the cloud CLI

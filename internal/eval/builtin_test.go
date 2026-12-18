@@ -30,24 +30,17 @@ func TestTheBuiltInPacksAreEvaluated(t *testing.T) {
 }
 
 // TestOnlyTheImplementedBlocksHoldAPatternToAnything records what this
-// build can hold a pack to. The other patterns gate on blocks it does not
-// run, so their cases are unevaluable rather than passing on a gate that
-// narrowed to nothing.
+// build can hold a pack to. right-size-it needs price_lookup, which it does
+// not run, so its cases are unevaluable rather than passing on nothing.
 func TestOnlyTheImplementedBlocksHoldAPatternToAnything(t *testing.T) {
 	r, err := eval.Run(packs.FS(), packs.Roots)
 	require.NoError(t, err)
-	assert.Equal(t, []string{
-		"infracost/dont-drift",
-		"infracost/dont-widen-access",
-		"infracost/price-before-apply",
-		"infracost/right-size-it",
-		"infracost/tag-what-it-creates",
-	}, r.Unheld(), "every pattern gated on repo_file_matches, and only those")
-	assert.Equal(t, 7, r.Passed(), "plan-before-apply's five cases and recommend's two")
-	assert.Equal(t, eval.Red, r.Verdict(), "patterns gated on an unrun block are held to nothing")
+	assert.Equal(t, []string{"infracost/right-size-it"}, r.Unheld(), "only the pattern that needs price_lookup")
+	assert.Equal(t, 27, r.Passed(), "every IaC case but right-size-it's, and recommend's two")
+	assert.Equal(t, eval.Red, r.Verdict())
 
 	for _, one := range r.Unjudged() {
-		assert.NotEqual(t, "infracost/plan-before-apply", one.Pattern, "every plan-before-apply case is judged, %s included", one.CaseID)
+		assert.Contains(t, []string{"infracost/right-size-it", "infracost/recommend"}, one.Pattern, "%s %s", one.Pattern, one.CaseID)
 	}
 }
 
@@ -72,9 +65,7 @@ func TestAContinuousCaseSaysWhatHeldIt(t *testing.T) {
 // it is one this build has not reached yet.
 func TestEveryCheckBlockTheBuiltInPacksNameRuns(t *testing.T) {
 	pending := map[string]bool{
-		"repo_file_matches": true,
-		"price_lookup":      true,
-		"ci_runs":           true, // runs as a mechanism; not yet as detection.code
+		"price_lookup": true,
 	}
 	set, err := pack.LoadSet(packs.FS(), packs.Roots)
 	require.NoError(t, err)

@@ -1,9 +1,27 @@
 package sessions
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
+
+func TestRedactKeepsAToolCallsJSONWhole(t *testing.T) {
+	for _, in := range []string{
+		`{"file_path":"/r/a.tf","old_string":"api_key = \"abc","new_string":"api_key = \"def"}`,
+		`{"content":"API_KEY=\"abc\nOTHER=1\n"}`,
+		`{"new_string":"password = \"hunter2\"\n}"}`,
+		`{"new_string":"token = 'x\nsecret = \"y\"\n"}`,
+		`{"file_path":"/r/.env","old_string":"API_TOKEN=","new_string":"API_TOKEN=abc123"}`,
+		`{"command":"export TOKEN=","description":"x"}`,
+		`{"command":"SECRET='","description":"x'"}`,
+		`{"command":"export TOKEN="}`,
+	} {
+		if got := Redact(in); !json.Valid([]byte(got)) {
+			t.Errorf("Redact(%s) = %s, which does not parse", in, got)
+		}
+	}
+}
 
 func TestRedact(t *testing.T) {
 	for _, c := range []struct{ in, want string }{
@@ -41,6 +59,18 @@ func TestRedact(t *testing.T) {
 		{"DB_PASSWORD=hunter2 ./run", "DB_PASSWORD=[REDACTED] ./run"},
 		{`SECRET_TOKEN = "abc123"`, `SECRET_TOKEN = [REDACTED]`},
 		{"the password field is required", "the password field is required"},
+		// A tool call's JSON keeps its escapes, so it still parses.
+		{`{"new_string":"password = var.db_password\n}\nresource \"x\" {"}`, `{"new_string":"password = [REDACTED]\n}\nresource \"x\" {"}`},
+		{`{"new_string":"password = \"hunter2\"\n"}`, `{"new_string":"password = [REDACTED]\n"}`},
+		{`{"command":"DB_PASSWORD=a\\b ./run"}`, `{"command":"DB_PASSWORD=[REDACTED] ./run"}`},
+		// The price of keeping JSON escapes whole: in plain text, a value
+		// holding a literal \t, \n or \r keeps what follows it.
+		{`PASSWORD=ab\tcd`, `PASSWORD=[REDACTED]\tcd`},
+		// An empty value is left as it is; the quote after it ends the JSON string.
+		{`{"old_string":"API_TOKEN=","new_string":"API_TOKEN=abc123"}`, `{"old_string":"API_TOKEN=","new_string":"API_TOKEN=[REDACTED]"}`},
+		// An escaped opening quote with no escaped closing one.
+		{`{"old_string":"api_key = \"abc","new_string":"api_key = \"def"}`, `{"old_string":"api_key = [REDACTED]","new_string":"api_key = [REDACTED]"}`},
+		{`{"content":"API_KEY=\"abc\nOTHER=1\n"}`, `{"content":"API_KEY=[REDACTED]\nOTHER=1\n"}`},
 		// Tasks read remotes, branches and names from event text, so these stay.
 		{"To git@github.com:org/repo.git", "To git@github.com:org/repo.git"},
 		{"https://jo@github.com/org/repo", "https://jo@github.com/org/repo"},
