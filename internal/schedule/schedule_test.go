@@ -273,3 +273,16 @@ func TestAToolsWarningIsNotItsOutput(t *testing.T) {
 		t.Fatalf("a failure keeps its message: %q, %v", out, err)
 	}
 }
+
+// The scheduler starts reviews without the person's shell environment, so a
+// telemetry opt-out set there is written into the job.
+func TestScheduledJobCarriesTelemetryOptOuts(t *testing.T) {
+	state, o := serviceFixture(t)
+	o.Env = []string{"DO_NOT_TRACK=1"}
+	if plist := launchdPlist(state, o); !strings.Contains(plist, "<key>PATH</key><string>/opt/node/bin:/usr/bin</string><key>DO_NOT_TRACK</key><string>1</string>") {
+		t.Fatal(plist)
+	}
+	if service, _ := systemdUnits(state, o); !strings.Contains(service, `Environment="DO_NOT_TRACK=1"`) {
+		t.Fatal(service)
+	}
+}

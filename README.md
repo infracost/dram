@@ -37,17 +37,16 @@ The separate `infracost` CLI is unaffected. macOS Developer ID signing and
 notarization are not yet provided. Other-platform runtime support is unverified.
 
 ```sh
-dram setup                  # guided setup; --yes takes defaults
+dram setup                  # set up Dram, or see and change what you chose
 dram run                    # build a new report now (reads logs, calls a model)
 dram recommendations        # changes worth making; show N has the sessions behind one
 dram schedule on|off        # install or remove the background run; no argument shows it
-dram plugin install         # install or update the Claude Code plugin from this release
 dram config list|get|set    # read and change settings
 dram doctor                 # check agents, logs, git, schedule and last run
 dram login|logout           # log in to Infracost Cloud; shared with the infracost CLI
 ```
 
-Only `setup`, `run`, `recommendations refresh`, `schedule` and `plugin install`
+Only `setup`, `run`, `recommendations refresh` and `schedule`
 spend quota or change the system, apart from
 `login` and `logout` writing the shared Infracost token. `run --preview` shows
 what would run first. `run` checks your logs against the installed packs,
@@ -65,11 +64,15 @@ machine whose history you may review.
 agent CLI with your own login. Infracost doesn't see them, and runs use your
 agent's quota.
 
-**What goes to Infracost.** Usage telemetry, and only if you say yes in
-`setup`. It says what happened (a run finished, a report was viewed) and never
-includes prompts, code, paths, repo names or spend. Once you log in,
-it's linked to your Infracost login. Turn it off with
-`dram config set telemetry off`.
+**What goes to Infracost.** Telemetry, on by default. `setup` says so before
+it changes anything, and lets you turn it off there. It says what happened
+(setup finished, a review ran and what the review cost to run, a report was
+viewed) and never includes prompts, code, paths, repo names or what you
+spend. Once you log in, it's linked to your Infracost login. Turn it off by
+running `dram setup` again, with `dram config set telemetry off`, or by
+setting `DO_NOT_TRACK=1`. The variable covers commands run in a shell that
+has it. Background runs get it when it is set at the time `dram setup` or
+`dram schedule on` turns them on (macOS and Linux).
 
 **Work and personal.** The `work.*` settings say which sessions are personal:
 `work.orgs` lists the git orgs that count as work, and `work.exclude_paths`
@@ -109,8 +112,9 @@ dram recommendations refresh         # find new ones
 
 ## Background runs and budget
 
-`setup` offers to turn on a background run, and `dram schedule on`
-does the same. It runs `dram run --scheduled` every `schedule.every`
+`setup` turns on a background run unless you switch it off there, and starts
+the first one at once. `dram schedule on` turns it on too, and starts a run at
+once only on macOS. It runs `dram run --scheduled` every `schedule.every`
 (6 hours by default) through launchd, systemd or Task Scheduler, under your
 own user. Each run reads new history, reviews what fits the budget, saves a
 report and exits.
@@ -143,8 +147,8 @@ dram schedule off                    # stop background runs
 context and a summary of your spend and practices while you work, reading them
 through this executable. Every release archive holds both, with a marketplace
 that lists the plugin, so one folder installs them for one developer or for a
-whole organization through managed settings. `dram plugin install` installs
-it for you, and run again after an upgrade it updates it. See
+whole organization through managed settings. `dram setup` adds it to Claude
+Code for you, and run again after an upgrade it updates it. See
 [its README](plugin/README.md).
 
 ## Develop
@@ -156,6 +160,9 @@ bin/dram --help
 ```
 
 Use the Go version in go.mod. Build output is ignored under dist/.
+The terminal UI comes from `github.com/infracost/cliux`, a private module:
+set `GOPRIVATE=github.com/infracost/*`. See
+[docs/terminal-design.md](docs/terminal-design.md).
 Maintainers release with the steps in [docs/releasing.md](docs/releasing.md).
 
 ## Security

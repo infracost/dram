@@ -206,38 +206,3 @@ func savedSelection(s *config.Settings, saved bool) map[string][]string {
 	}
 	return out
 }
-
-// setupOutcome records what the wizard did, for the completion card.
-type setupOutcome struct {
-	Scheduled, Reviewed, Problems bool
-	// Partial means the first pass reviewed some chunks but not all.
-	Partial bool
-}
-
-// nextStep is one "What's next?" line: a command and what it is for.
-type nextStep struct{ command, text string }
-
-// nextSteps picks the completion card's "What's next?" lines.
-func (o setupOutcome) nextSteps() []nextStep {
-	cmd := config.CommandName
-	steps := []nextStep{}
-	switch {
-	case o.Reviewed && o.Partial && o.Scheduled:
-		steps = append(steps, nextStep{cmd + " recs", "for recommendations so far; background runs finish the review"})
-	case o.Reviewed && o.Partial:
-		steps = append(steps, nextStep{cmd + " run", "to continue the review"})
-	case o.Reviewed:
-		steps = append(steps, nextStep{cmd + " recs", "for what it found"})
-	case o.Scheduled:
-		steps = append(steps, nextStep{cmd + " recs", "after the first background run, for what it found"})
-	default:
-		steps = append(steps, nextStep{cmd + " run", "to build your first report"})
-	}
-	if o.Scheduled {
-		steps = append(steps, nextStep{cmd + " schedule", "to check the background run"})
-	}
-	if o.Problems {
-		steps = append(steps, nextStep{cmd + " doctor", "when you have fixed the problems above"})
-	}
-	return steps
-}

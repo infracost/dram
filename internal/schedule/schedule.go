@@ -64,6 +64,20 @@ type Options struct {
 	// PATH for the scheduled process. launchd and systemd start with a minimal
 	// PATH, while npm-installed agents need `node` from the user's shell PATH.
 	Path string
+	// Env holds more NAME=value pairs for the scheduled process: the
+	// telemetry opt-outs set in the person's shell, which the scheduler
+	// would otherwise start reviews without.
+	Env []string
+}
+
+// environment is what the scheduled process gets beyond the scheduler's own
+// minimal environment, as NAME=value pairs.
+func (o Options) environment() []string {
+	var env []string
+	if o.Path != "" {
+		env = append(env, "PATH="+o.Path)
+	}
+	return append(env, o.Env...)
 }
 
 // scheduledArgv is what an installed schedule runs.
@@ -282,8 +296,13 @@ func launchdPlist(state string, o Options) string {
   <key>LowPriorityIO</key><true/>
   <key>Umask</key><integer>63</integer>
 `)
-	if o.Path != "" {
-		b.WriteString("  <key>EnvironmentVariables</key><dict><key>PATH</key><string>" + xmlEscape(o.Path) + "</string></dict>\n")
+	if env := o.environment(); len(env) > 0 {
+		b.WriteString("  <key>EnvironmentVariables</key><dict>")
+		for _, kv := range env {
+			name, value, _ := strings.Cut(kv, "=")
+			b.WriteString("<key>" + xmlEscape(name) + "</key><string>" + xmlEscape(value) + "</string>")
+		}
+		b.WriteString("</dict>\n")
 	}
 	for _, key := range []string{"StandardOutPath", "StandardErrorPath"} {
 		b.WriteString("  <key>" + key + "</key><string>" + xmlEscape(filepath.Join(config.ServiceDir(state), "launchd.log")) + "</string>\n")
@@ -309,6 +328,9 @@ func installLaunchd(ctx context.Context, state string, o Options, result *collec
 		return err
 	}
 	// Reinstalling replaces a loaded job; bootout fails harmlessly when absent.
+	// A stop between unloading the old job and loading the new one would
+	// leave neither, so the pair runs to its end.
+	ctx = context.WithoutCancel(ctx)
 	launchdBootout(ctx, launchdLabel)
 	failures := []string{}
 	for _, domain := range launchdDomains() {
@@ -348,8 +370,8 @@ func systemdUnits(state string, o Options) (string, string) {
 		quoted = append(quoted, systemdQuote(a))
 	}
 	service := "[Unit]\nDescription=Dram background run\n\n[Service]\nType=oneshot\nExecStart=" + strings.Join(quoted, " ") + "\nUMask=0077\nNice=10\nIOSchedulingClass=idle\n"
-	if o.Path != "" {
-		service += "Environment=" + systemdQuote("PATH="+o.Path) + "\n"
+	for _, kv := range o.environment() {
+		service += "Environment=" + systemdQuote(kv) + "\n"
 	}
 	seconds := strconv.FormatInt(int64(o.Interval/time.Second), 10)
 	timer := "[Unit]\nDescription=Dram background run timer\n\n[Timer]\nOnStartupSec=5min\nOnUnitActiveSec=" + seconds + "s\nAccuracySec=5min\nRandomizedDelaySec=5min\n\n[Install]\nWantedBy=timers.target\n"

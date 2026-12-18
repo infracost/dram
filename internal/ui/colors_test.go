@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/infracost/cliux/theme"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -35,20 +36,22 @@ func TestColorAllowedHonorsNoColor(t *testing.T) {
 }
 
 // The hex accessors feed renderers that take a color rather than an escape
-// code, so they must track the background the palette was built for.
-func TestHexAccessorsTrackBackground(t *testing.T) {
-	saved := darkBackground
-	t.Cleanup(func() { darkBackground = saved; applyPalette() })
+// code, so they must be cliux's palette for the background in use.
+func TestHexAccessorsAreThePalette(t *testing.T) {
+	c := theme.Colors()
+	assert.Equal(t, string(c.Brand), BrandHex())
+	assert.Equal(t, string(c.Info), CodeHex())
+	assert.Equal(t, string(c.Muted), MutedHex())
+	assert.Equal(t, string(c.Text), TextHex())
+	assert.Equal(t, string(c.Band), BandHex())
+	assert.Equal(t, string(theme.Amber.Dark), AccentHex(), "tests run on the default dark background")
+}
 
-	darkBackground = true
-	assert.Equal(t, hexBrandDark, BrandHex())
-	assert.Equal(t, hexInfoDark, CodeHex())
-	assert.Equal(t, hexMutedDark, MutedHex())
-	assert.Equal(t, hexTextDark, TextHex())
-
-	darkBackground = false
-	assert.Equal(t, hexBrandLight, BrandHex())
-	assert.Equal(t, hexInfoLight, CodeHex())
-	assert.Equal(t, hexMutedLight, MutedHex())
-	assert.Equal(t, hexTextLight, TextHex())
+// cliux must use the background found here, so lipgloss and cliux agree.
+func TestTheBackgroundReachesCliux(t *testing.T) {
+	want := "light"
+	if DarkBackground() {
+		want = "dark"
+	}
+	assert.Equal(t, want, os.Getenv(backgroundEnv))
 }

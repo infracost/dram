@@ -1,6 +1,6 @@
 package collected
 
-// PluginInstallResult is what plugin install did.
+// PluginInstallResult is what installing the Claude Code plugin did.
 type PluginInstallResult struct {
 	Action              PluginAction `json:"action"`
 	Bundle              string       `json:"bundle"`
@@ -10,7 +10,7 @@ type PluginInstallResult struct {
 	Version             string       `json:"version"`
 }
 
-// PluginAction is whether plugin install installed, updated or kept the plugin.
+// PluginAction is whether the plugin was installed, updated or kept.
 type PluginAction string
 
 const (

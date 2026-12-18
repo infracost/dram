@@ -372,3 +372,18 @@ func logRecsAfter(w *pipeline.StateDir, s *config.Settings, left time.Duration) 
 	what, _, _, err := recsAfterRun(context.Background(), w, s, left, func(string) {})
 	logRecs(w, what, err)
 }
+
+// While the first review runs, recs says so instead of telling the person to
+// refresh, which would wait on the running review anyway.
+func TestRecsDuringTheFirstReviewSaysItIsRunning(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "state")
+	if err := os.MkdirAll(state, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	done := markReviewRunning(state, time.Now(), time.Hour)
+	t.Cleanup(done)
+	text := mustExecute(t, state, "recs")
+	if !strings.Contains(text, "reviewing your sessions in the background") || strings.Contains(text, "No recommendations yet") {
+		t.Fatalf("%s", text)
+	}
+}

@@ -24,7 +24,9 @@ case "$*" in
 "plugin list --json") cat "$FAKE_CLAUDE/plugins.json" ;;
 "plugin install dram@dram --scope user"|"plugin update dram@dram --scope user") cp "$FAKE_CLAUDE/next.json" "$FAKE_CLAUDE/plugins.json" ;;
 "plugin marketplace remove dram --scope user") echo '[]' > "$FAKE_CLAUDE/plugins.json" ;;
+"plugin uninstall dram@dram --scope user") echo '[]' > "$FAKE_CLAUDE/plugins.json" ;;
 esac
+echo "$CLAUDE_CONFIG_DIR" >> "$FAKE_CLAUDE/config-dirs"
 `
 
 func TestInstall(t *testing.T) {
@@ -165,7 +167,7 @@ func TestInstall(t *testing.T) {
 			writeFile(t, filepath.Join(dir, "plugins.json"), tt.plugins)
 			writeFile(t, filepath.Join(dir, "next.json"), tt.next)
 
-			r, err := Install(context.Background(), bundle)
+			r, err := Claude{}.Install(context.Background(), bundle)
 			require.NoError(t, err)
 			assert.Equal(t, tt.expected, *r)
 			assert.Equal(t, append([]string{"plugin list --json"}, tt.calls...), calls(t, dir))
@@ -175,7 +177,7 @@ func TestInstall(t *testing.T) {
 
 func TestInstallWithoutClaude(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
-	_, err := Install(context.Background(), t.TempDir())
+	_, err := Claude{}.Install(context.Background(), t.TempDir())
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "claude is not on PATH")
 }
@@ -186,7 +188,7 @@ func TestInstallReportsAFailingCall(t *testing.T) {
 	}
 	dir := withFakeClaude(t)
 	writeFile(t, filepath.Join(dir, "claude"), "#!/bin/sh\necho 'no such marketplace' >&2\nexit 1\n")
-	_, err := Install(context.Background(), t.TempDir())
+	_, err := Claude{}.Install(context.Background(), t.TempDir())
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "claude plugin list --json")
 	assert.Contains(t, err.Error(), "no such marketplace")
@@ -202,7 +204,7 @@ func TestInstallNamesTheRemovedMarketplaceWhenTheAddFails(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "plugins.json"), `[{"id":"dram@dram","enabled":true,"scope":"user","version":"1.1.0"}]`)
 	t.Setenv("FAKE_CLAUDE_FAIL", "plugin marketplace add "+bundle)
 
-	_, err := Install(context.Background(), bundle)
+	_, err := Claude{}.Install(context.Background(), bundle)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "rejected")
 	assert.Contains(t, err.Error(), "claude plugin marketplace add /old/clone\n  claude plugin install dram@dram")
@@ -218,9 +220,9 @@ func TestInstallGivesNoAddCommandForAnUnknownSource(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "plugins.json"), `[]`)
 	t.Setenv("FAKE_CLAUDE_FAIL", "plugin marketplace add "+bundle)
 
-	_, err := Install(context.Background(), bundle)
+	_, err := Claude{}.Install(context.Background(), bundle)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "Run dram plugin install again.")
+	assert.Contains(t, err.Error(), "Run dram setup again.")
 	assert.NotContains(t, err.Error(), "another source")
 }
 
@@ -245,7 +247,7 @@ func TestInstallFailsWhenTheListShowsNoPluginAfterward(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "plugins.json"), `[]`)
 	writeFile(t, filepath.Join(dir, "next.json"), `[]`)
 
-	_, err := Install(context.Background(), bundle)
+	_, err := Claude{}.Install(context.Background(), bundle)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "shows no dram@dram")
 }
@@ -286,6 +288,14 @@ func TestFindBundle(t *testing.T) {
 				require.NoError(t, os.Symlink(cellar, opt))
 				brewOpts = []string{opt}
 				return filepath.Join(cellar, "plugin", "bin", "dram"), opt
+			},
+		},
+		{
+			name: "a clone of the repository",
+			layout: func(t *testing.T, _ string) (string, string) {
+				root, err := filepath.EvalSymlinks(makeBundle(t, t.TempDir(), "dev build"))
+				require.NoError(t, err)
+				return writeExe(t, filepath.Join(root, "bin", "dram"), "dev build"), root
 			},
 		},
 		{
@@ -330,6 +340,57 @@ func TestFindBundle(t *testing.T) {
 	}
 }
 
+func TestRemove(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake claude is a shell script")
+	}
+	dir := withFakeClaude(t)
+	writeFile(t, filepath.Join(dir, "plugins.json"), `[{"id":"dram@dram","enabled":true,"scope":"user","version":"1.2.0"}]`)
+	assert.True(t, Claude{}.Enabled(context.Background()))
+	require.NoError(t, Claude{}.Remove(context.Background()))
+	assert.False(t, Claude{}.Enabled(context.Background()))
+	// Nothing at user scope is nothing to remove, whatever another scope holds.
+	writeFile(t, filepath.Join(dir, "plugins.json"), `[{"id":"dram@dram","enabled":true,"scope":"project","version":"1.2.0"}]`)
+	require.NoError(t, Claude{}.Remove(context.Background()))
+	assert.Equal(t, []string{"plugin list --json", "plugin list --json", "plugin uninstall dram@dram --scope user", "plugin list --json", "plugin list --json"}, calls(t, dir))
+}
+
+// A notice before the list doesn't hide the plugin.
+func TestEnabledReadsPastANotice(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake claude is a shell script")
+	}
+	dir := withFakeClaude(t)
+	writeFile(t, filepath.Join(dir, "plugins.json"), "\x1b[33m[notice]\x1b[0m A new version is available [2.2.0].\n"+`[{"id":"dram@dram","enabled":true,"scope":"user","version":"1.2.0"}]`)
+	assert.True(t, Claude{}.Enabled(context.Background()))
+}
+
+// Claude Code's default folder is named by leaving the variable out, however
+// the folder's path is written; any other folder is named with it.
+func TestConfigDirReachesClaude(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake claude is a shell script")
+	}
+	dir := withFakeClaude(t)
+	writeFile(t, filepath.Join(dir, "plugins.json"), `[]`)
+	actual := t.TempDir()
+	home := filepath.Join(t.TempDir(), "home")
+	require.NoError(t, os.Symlink(actual, home))
+	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", "/from/the/shell")
+	require.NoError(t, os.MkdirAll(filepath.Join(actual, ".claude"), 0o750))
+	resolved, err := filepath.EvalSymlinks(filepath.Join(actual, ".claude"))
+	require.NoError(t, err)
+	binary := filepath.Join(dir, "claude")
+
+	Claude{Binary: binary, ConfigDir: resolved}.Enabled(context.Background())
+	Claude{Binary: binary, ConfigDir: filepath.Join(home, ".claude-work")}.Enabled(context.Background())
+	Claude{Binary: binary}.Enabled(context.Background())
+	b, err := os.ReadFile(filepath.Join(dir, "config-dirs")) // #nosec G304 -- a test temp file
+	require.NoError(t, err)
+	assert.Equal(t, []string{"", filepath.Join(home, ".claude-work"), "/from/the/shell"}, strings.Split(strings.TrimSuffix(string(b), "\n"), "\n"))
+}
+
 func withFakeClaude(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -365,4 +426,24 @@ func writeFile(t *testing.T, path, contents string) {
 	t.Helper()
 	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o750))
 	require.NoError(t, os.WriteFile(path, []byte(contents), 0o600))
+}
+
+// A notice line that itself starts with a bracket is not the list.
+func TestFromListSkipsANoticeThatStartsWithABracket(t *testing.T) {
+	list := `[{"id":"dram@dram","enabled":true,"scope":"user","version":"1.2.0"}]`
+	assert.Equal(t, list, string(fromList([]byte("[notice] A new version is available [2.2.0].\n"+list))))
+}
+
+// A clone is used only when the folder is the person's own and closed to
+// everyone else, so a build in a shared folder can't pick up another
+// person's plugin.
+func TestOwnFolderRefusesAFolderAnyoneCanWriteTo(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("mode bits")
+	}
+	dir := t.TempDir()
+	require.True(t, ownFolder(dir))
+	require.NoError(t, os.Chmod(dir, 0o777)) // #nosec G302 -- the case under test
+	assert.False(t, ownFolder(dir))
+	assert.False(t, ownFolder(filepath.Join(dir, "missing")))
 }

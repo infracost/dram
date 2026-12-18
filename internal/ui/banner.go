@@ -1,38 +1,11 @@
 package ui
 
-import "strings"
+import (
+	"os"
+	"strings"
 
-// iconmark is the Infracost mark in quadrant block glyphs: three bars cut on
-// a diagonal that rises into the arch.
-var iconmark = []string{
-	"▌▌▌ ▗██▙",
-	"  ▗▟▀███",
-	" ▖▌  ▐██",
-	"▌▌▌  ▐██",
-}
-
-// Banner returns the setup banner: an image where the terminal can show one,
-// otherwise the mark in the brand color with the name and version beside it.
-func Banner(version string) string {
-	if hasIcons() {
-		if s := imageBanner(version); s != "" {
-			return s
-		}
-	}
-	var b strings.Builder
-	b.WriteByte('\n')
-	for i, row := range iconmark {
-		b.WriteString("   " + Brand(row))
-		if i == 1 {
-			b.WriteString("   " + Bold("Dram"))
-			if label := versionLabel(version); label != "" {
-				b.WriteString(" " + Muted(label))
-			}
-		}
-		b.WriteByte('\n')
-	}
-	return b.String()
-}
+	"github.com/charmbracelet/x/ansi"
+)
 
 // versionLabel is "v1.2.3", or "" for a local build without a version.
 func versionLabel(version string) string {
@@ -41,4 +14,50 @@ func versionLabel(version string) string {
 		return ""
 	}
 	return "v" + v
+}
+
+// Mark is an unpadded wordmark for composing with the setup introduction.
+func Mark(version string, width int) string {
+	label := ""
+	if v := versionLabel(version); v != "" {
+		label = "  " + Muted(v)
+	}
+	if !isTerminal(os.Stderr) || os.Getenv("TERM") == "dumb" {
+		return Bold("Dram") + label
+	}
+	return logoMark(width, label)
+}
+
+// drawsOctants reports whether the terminal draws Unicode 16 octants itself.
+// Most fonts lack them, so only terminals known to draw them count, and never
+// through a multiplexer, which hides the terminal behind it. Tests replace it.
+var drawsOctants = func() bool {
+	term := os.Getenv("TERM")
+	if os.Getenv("TMUX") != "" || os.Getenv("STY") != "" || strings.HasPrefix(term, "screen") || strings.HasPrefix(term, "tmux") {
+		return false
+	}
+	return os.Getenv("TERM_PROGRAM") == "ghostty" || term == "xterm-ghostty" || term == "xterm-kitty" || os.Getenv("KITTY_WINDOW_ID") != ""
+}
+
+// logoMark is the logo on a grid of two dots by four per cell: solid octants
+// where the terminal draws them, and Braille dots, which nearly every font
+// carries, elsewhere. Both are the same drawing. A cell takes one color, so
+// the whisky fills whole cells between the walls and above the base, and only
+// it gets a foreground color.
+func logoMark(width int, label string) string {
+	const columns = 37
+	if width < columns+ansi.StringWidth(label) {
+		return Bold("Dram") + label
+	}
+	amber := fg(AccentHex())
+	if drawsOctants() {
+		return " 𜷓𜴆𜴆𜴆𜶿   █𜵰🮅🮅▆𜶻\n" +
+			"▗𜵊   𜶘▖  █▌  𜺫█▌▐█𜵯𜴍𜷓𜷥🮅🮅𜷥█ █𜷤🮅🮅𜷤𜷡🮅🮅𜷤▖\n" +
+			"𜷥" + wrap(amber, "█████") + "𜷤  █▌  𜺠█▌▐█  █▌  ▐█ █▌  █▌  █▌\n" +
+			"𜴦🮅🮅🮅🮅🮅𜴗  █𜷤▆▆🮅𜴂 ▐█  𜴦𜶫▆▆𜶫█ █▌  █▌  █▌" + label
+	}
+	return " ⣰⠒⠒⠒⣆   ⣿⡿⠿⠿⣶⣄\n" +
+		"⢠⡏   ⢹⡄  ⣿⡇  ⠈⣿⡇⢸⣿⡾⠇⣰⣾⠿⠿⣾⣿ ⣿⣷⠿⠿⣷⣴⠿⠿⣷⡄\n" +
+		"⣾" + wrap(amber, "⣿⣿⣿⣿⣿") + "⣷  ⣿⡇  ⢀⣿⡇⢸⣿  ⣿⡇  ⢸⣿ ⣿⡇  ⣿⡇  ⣿⡇\n" +
+		"⠻⠿⠿⠿⠿⠿⠟  ⣿⣷⣶⣶⠿⠋ ⢸⣿  ⠻⢿⣶⣶⢿⣿ ⣿⡇  ⣿⡇  ⣿⡇" + label
 }

@@ -20,19 +20,6 @@ func isTerminal(f *os.File) bool {
 	return fd <= math.MaxInt && term.IsTerminal(int(fd))
 }
 
-// terminalWidth returns stdout's width in columns, or 80 when it is not a
-// terminal, so piped output is the same on every machine.
-func terminalWidth() int {
-	if !isTerminal(os.Stdout) {
-		return 80
-	}
-	w, _, err := term.GetSize(int(os.Stdout.Fd()))
-	if err != nil || w <= 0 {
-		return 80
-	}
-	return w
-}
-
 // card draws content in a rounded box of outer width w, indented by indent
 // columns, with the title (if any) as its first line.
 func card(indent, w int, border func(string) string, title, content string) string {
@@ -55,17 +42,4 @@ func colorBorder(line string, border func(string) string) string {
 		return border("│") + strings.TrimSuffix(inner, "│") + border("│")
 	}
 	return border(line)
-}
-
-// InstructionsCard draws content in a muted card with its title first,
-// indented to line up with checklist text.
-func InstructionsCard(title, content string) string {
-	const indent, rightInset = 5, 3
-	return card(indent, max(min(terminalWidth()-indent-rightInset, MaxBoxWidth), 32), Muted, title, content)
-}
-
-// DoneCard draws content in a flush-left card with a brand-coloured border,
-// for the end of a flow.
-func DoneCard(content string) string {
-	return card(0, max(min(terminalWidth(), MaxBoxWidth), 32), Brand, "", content)
 }

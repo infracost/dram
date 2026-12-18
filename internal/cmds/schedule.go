@@ -10,6 +10,7 @@ import (
 	"github.com/infracost/dram/internal/config"
 	"github.com/infracost/dram/internal/render"
 	"github.com/infracost/dram/internal/schedule"
+	"github.com/infracost/dram/internal/telemetry"
 	"github.com/spf13/cobra"
 )
 
@@ -77,10 +78,23 @@ var scheduleOn = func(ctx context.Context, state string, every time.Duration) (*
 	if err != nil {
 		return nil, err
 	}
-	result, err := schedule.On(ctx, state, schedule.Options{Executable: self.Path, Interval: every, Path: os.Getenv("PATH")})
+	result, err := schedule.On(ctx, state, schedule.Options{Executable: self.Path, Interval: every, Path: os.Getenv("PATH"), Env: telemetryOptOuts()})
 	if err != nil {
 		return nil, err
 	}
 	result.Executable, result.ExecutableCopied, result.ExecutableOnPath = self.Path, self.Copied, self.OnPath
 	return result, nil
+}
+
+// telemetryOptOuts are the variables in this shell that turn telemetry off,
+// as NAME=value pairs. The scheduler starts reviews without the person's
+// environment, so they are handed to it by name.
+func telemetryOptOuts() []string {
+	var env []string
+	for _, name := range []string{telemetry.EnvDoNotTrack, telemetry.EnvTelemetry} {
+		if v := os.Getenv(name); v != "" {
+			env = append(env, name+"="+v)
+		}
+	}
+	return env
 }

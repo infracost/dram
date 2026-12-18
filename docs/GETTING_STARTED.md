@@ -7,7 +7,9 @@ You need:
 
 - The Go version in `go.mod`.
 - The Claude Code, Codex or Copilot CLI, with some history on this machine.
-- `$(go env GOPATH)/bin` on your PATH. `make install` copies `dram` there.
+- `$(go env GOPATH)/bin` on your PATH. `make install` links `dram` there.
+- Read access to `github.com/infracost/cliux`, a private Go module, and
+  `go env -w GOPRIVATE=github.com/infracost/*`.
 
 ## Install
 
@@ -25,29 +27,31 @@ You need:
    dram --version
    ```
 
+   `make install` links `dram` on your PATH to `bin/dram` in the clone, which
+   is how setup finds the plugin there. Keep the clone where it is.
+
 3. Run setup. Read [Privacy](../README.md#privacy) before you start.
 
    ```sh
    dram setup
    ```
 
-   Setup finds your agents and their logs, and tests each account. It asks
-   which git orgs count as work, asks about telemetry and offers a background
-   run. `dram setup --yes` takes the defaults, which turn the background run on.
+   Setup finds your agents and their sessions and shows what it will do: which
+   sessions it reviews, that it adds the plugin to Claude Code, that it reviews
+   new sessions every 6 hours, and what telemetry it sends. Press Enter to go
+   ahead, or `c` to change any of it. Setup then adds the plugin from your
+   clone, turns on the background run and starts the first one.
 
-4. Install the Claude Code plugin from your clone:
+4. Restart Claude Code, then type `/dram`. While the first review runs, the
+   summary says so. The plugin runs the `dram` on your PATH. It needs Claude
+   Code v2.1.286 or later.
+
+   If setup couldn't add the plugin, add it yourself:
 
    ```sh
    claude plugin marketplace add ~/code/dram
    claude plugin install dram@dram
    ```
-
-   Restart Claude Code, then type `/dram` to open the summary. The plugin runs
-   the `dram` on your PATH. It needs Claude Code v2.1.286 or later.
-
-   A build from a clone is not part of a release, so `dram plugin install`
-   stops and prints these 2 commands. From a release, `dram plugin install`
-   does both steps.
 
 ## The background run starts at once
 
@@ -87,26 +91,24 @@ Runs use your agent's quota. The default budget is $20 over 30 days. See
    make install GOPATH=$(go env GOPATH)
    ```
 
-2. Refresh the copy that the background run uses:
+2. Run setup again and press Enter to keep your choices:
 
    ```sh
-   dram schedule on
+   dram setup
    ```
 
-   The background run uses its own copy at `~/.local/bin/dram`. Only
-   `dram setup` and `dram schedule on` replace that copy, so skip this step
-   and the background run keeps the old version.
+   That refreshes the two copies the update doesn't reach: the one the
+   background run uses, at `~/.local/bin/dram`, and the plugin Claude Code
+   cached. Restart Claude Code afterward.
 
-3. Reinstall the plugin, then restart Claude Code:
+   A build from source always has plugin version 0.1.0, so Claude Code can
+   keep its cached copy. If `/dram` still shows the old plugin, remove it and
+   run setup again:
 
    ```sh
-   claude plugin marketplace update dram
    claude plugin uninstall dram@dram
-   claude plugin install dram@dram
+   dram setup
    ```
-
-   Claude Code caches the plugin by its version. A build from `main` always
-   has version `0.1.0`, so `claude plugin update` can keep the old copy.
 
 ## If something fails
 

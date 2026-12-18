@@ -8,29 +8,7 @@ import (
 	"sync/atomic"
 
 	"github.com/charmbracelet/lipgloss"
-)
-
-// Brand palette, one set for dark terminals and one for light. Every entry is
-// a design-system token; see docs/terminal-design.md for how each was chosen.
-const (
-	hexBrandDark   = "#FC5B9B" // pink.400
-	hexInfoDark    = "#60A5FA" // blue.400
-	hexSuccessDark = "#10D9A0" // green.300
-	hexWarnDark    = "#FFBA08" // amber.200
-	hexFailDark    = "#F66C69" // red.400
-	hexMutedDark   = "#8896B4" // fg.subtle
-	hexTextDark    = "#DCDCDC" // fg
-
-	hexBrandLight   = "#4F46E5" // iris.600
-	hexInfoLight    = "#1357A1" // blue.700
-	hexSuccessLight = "#06684D" // green.700
-	hexWarnLight    = "#774F04" // amber.700
-	hexFailLight    = "#A01F1E" // red.700
-	hexMutedLight   = "#4A4845" // fg.muted
-	hexTextLight    = "#171512" // fg
-
-	// The label on a brand-filled surface, which is dark in both modes.
-	hexOnSolid = "#FFFFFF" // fg.inverted
+	"github.com/infracost/cliux/theme"
 )
 
 const (
@@ -45,29 +23,20 @@ func fg(hex string) string {
 	return fmt.Sprintf("\x1b[38;2;%d;%d;%dm", n>>16, n>>8&0xff, n&0xff)
 }
 
-// Escape codes for the active palette, set once the background is known.
-var (
-	failCode    string
-	warnCode    string
-	successCode string
-	brandCode   string
-	infoCode    string
-	mutedCode   string
-)
-
 var (
 	colorDisabled  atomic.Bool
 	darkBackground = true // assume dark unless detection says otherwise
 )
 
 func init() {
+	theme.Configure(theme.Config{Accent: theme.Amber})
 	if !colorAllowed() {
 		DisableColor()
 		applyPalette()
 		return
 	}
 	// Background detection is unreliable in tmux, screen and over SSH.
-	switch strings.ToLower(strings.TrimSpace(os.Getenv("INFRACOST_TERMINAL_BACKGROUND"))) {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(backgroundEnv))) {
 	case "light":
 		darkBackground = false
 	case "dark":
@@ -102,27 +71,36 @@ func colorAllowed() bool {
 	return true
 }
 
+// applyPalette makes lipgloss and cliux use the background found here, so
+// neither probes again and both agree.
 func applyPalette() {
-	fail, warn, success, brand, info, muted := hexFailLight, hexWarnLight, hexSuccessLight, hexBrandLight, hexInfoLight, hexMutedLight
-	if darkBackground {
-		fail, warn, success, brand, info, muted = hexFailDark, hexWarnDark, hexSuccessDark, hexBrandDark, hexInfoDark, hexMutedDark
-	}
-	failCode, warnCode, successCode = fg(fail), fg(warn), fg(success)
-	brandCode, infoCode, mutedCode = fg(brand), fg(info), fg(muted)
-	// Without this lipgloss re-probes, so AdaptiveColor ignores the override
-	// INFRACOST_TERMINAL_BACKGROUND was set to apply.
 	lipgloss.SetHasDarkBackground(darkBackground)
+	if os.Getenv(backgroundEnv) == "" {
+		bg := "light"
+		if darkBackground {
+			bg = "dark"
+		}
+		_ = os.Setenv(backgroundEnv, bg)
+	}
 }
+
+// backgroundEnv overrides background detection, which is unreliable in tmux,
+// screen and over SSH. cliux reads it too.
+const backgroundEnv = "INFRACOST_TERMINAL_BACKGROUND"
 
 // DisableColor turns off all color output, including lipgloss (via
 // NO_COLOR). It is safe to call more than once.
 func DisableColor() {
 	colorDisabled.Store(true)
+	theme.DisableColor()
 	_ = os.Setenv("NO_COLOR", "1")
 }
 
 // ColorEnabled reports whether color helpers will emit escape codes.
 func ColorEnabled() bool { return !colorDisabled.Load() }
+
+// paint returns s in the cliux palette entry c.
+func paint(c lipgloss.Color, s string) string { return wrap(fg(string(c)), s) }
 
 func wrap(code, s string) string {
 	if colorDisabled.Load() {
@@ -131,29 +109,33 @@ func wrap(code, s string) string {
 	return code + s + reset
 }
 
+// Spirit returns text in Dram's amber, the color of the measure in its glass.
+// It is a color and not a state: a warning has its own.
+func Spirit(s string) string { return paint(theme.Colors().Accent, s) }
+
 // Brand returns text in the brand color.
-func Brand(s string) string { return wrap(brandCode, s) }
+func Brand(s string) string { return paint(theme.Colors().Brand, s) }
 
 // BoldBrand is how every heading is painted.
 func BoldBrand(s string) string { return Bold(Brand(s)) }
 
 // Info returns text in the info color.
-func Info(s string) string { return wrap(infoCode, s) }
+func Info(s string) string { return paint(theme.Colors().Info, s) }
 
 // Code returns text in the color for inline code.
-func Code(s string) string { return wrap(infoCode, s) }
+func Code(s string) string { return paint(theme.Colors().Info, s) }
 
 // Muted returns text in the muted color.
-func Muted(s string) string { return wrap(mutedCode, s) }
+func Muted(s string) string { return paint(theme.Colors().Muted, s) }
 
 // Danger returns text in the failure color.
-func Danger(s string) string { return wrap(failCode, s) }
+func Danger(s string) string { return paint(theme.Colors().Fail, s) }
 
 // Caution returns text in the warning color.
-func Caution(s string) string { return wrap(warnCode, s) }
+func Caution(s string) string { return paint(theme.Colors().Warn, s) }
 
 // Positive returns text in the success color.
-func Positive(s string) string { return wrap(successCode, s) }
+func Positive(s string) string { return paint(theme.Colors().Success, s) }
 
 // Bold returns text in bold.
 func Bold(s string) string { return wrap(boldOn, s) }
@@ -167,21 +149,19 @@ func DarkBackground() bool { return darkBackground }
 
 // CodeHex is the palette entry inline code is painted in, for renderers that
 // take a color rather than an escape code.
-func CodeHex() string { return hexFor(hexInfoDark, hexInfoLight) }
+func CodeHex() string { return string(theme.Colors().Info) }
 
 // BrandHex is the brand entry, for renderers that take a color.
-func BrandHex() string { return hexFor(hexBrandDark, hexBrandLight) }
+func BrandHex() string { return string(theme.Colors().Brand) }
 
 // TextHex is the body-text entry, for renderers that take a color.
-func TextHex() string { return hexFor(hexTextDark, hexTextLight) }
+func TextHex() string { return string(theme.Colors().Text) }
 
 // MutedHex is the muted entry, for renderers that take a color.
-func MutedHex() string { return hexFor(hexMutedDark, hexMutedLight) }
+func MutedHex() string { return string(theme.Colors().Muted) }
 
-// hexFor picks the entry for the background the palette was built for.
-func hexFor(dark, light string) string {
-	if darkBackground {
-		return dark
-	}
-	return light
-}
+// AccentHex is Dram's amber, for renderers that take a color.
+func AccentHex() string { return string(theme.Colors().Accent) }
+
+// BandHex is the tint behind a keycap and behind the focused row of a list.
+func BandHex() string { return string(theme.Colors().Band) }

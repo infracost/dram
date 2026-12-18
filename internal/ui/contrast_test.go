@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/infracost/cliux/theme"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -15,37 +16,8 @@ import (
 // somewhere, so each one is held to it.
 const aa = 4.5
 
-// Reference backgrounds: the lightest mainstream dark theme (One Dark) and
-// pure white, which is brighter than any light theme ships with.
-const (
-	refDark  = "#282C34"
-	refLight = "#FFFFFF"
-)
-
-func TestPaletteMeetsAA(t *testing.T) {
-	dark := map[string]string{
-		"brand": hexBrandDark, "info": hexInfoDark, "success": hexSuccessDark,
-		"warn": hexWarnDark, "fail": hexFailDark, "muted": hexMutedDark, "text": hexTextDark,
-	}
-	light := map[string]string{
-		"brand": hexBrandLight, "info": hexInfoLight, "success": hexSuccessLight,
-		"warn": hexWarnLight, "fail": hexFailLight, "muted": hexMutedLight, "text": hexTextLight,
-	}
-	for _, tc := range []struct {
-		mode, bg string
-		palette  map[string]string
-	}{
-		{"dark", refDark, dark},
-		{"light", refLight, light},
-	} {
-		for role, hex := range tc.palette {
-			t.Run(tc.mode+"/"+role, func(t *testing.T) {
-				got := contrast(t, hex, tc.bg)
-				assert.GreaterOrEqual(t, got, aa, "%s on %s is %.2f, below AA", hex, tc.bg, got)
-			})
-		}
-	}
-}
+// onFill is cliux's light-background text color, the label on a plugin fill.
+const onFill = "#171512"
 
 // The plugin fills tags in the dark palette under the light text color, which
 // can't tell a light theme from a dark one. Its copy must match this one, and
@@ -53,15 +25,17 @@ func TestPaletteMeetsAA(t *testing.T) {
 func TestThePluginFillsMatchThePaletteAndMeetAA(t *testing.T) {
 	src, err := os.ReadFile("../../plugin/hooks/views/palette.ts")
 	require.NoError(t, err)
+	require.True(t, DarkBackground(), "the fills are cliux's dark palette")
+	c := theme.Colors()
 	fills := map[string]string{
-		"brand": hexBrandDark, "info": hexInfoDark, "success": hexSuccessDark, "warn": hexWarnDark,
+		"brand": string(c.Brand), "info": string(c.Info), "success": string(c.Success), "warn": string(c.Warn),
 	}
 	for role, hex := range fills {
 		assert.Contains(t, string(src), role+": '"+hex+"'", "plugin FILL.%s", role)
-		got := contrast(t, hexTextLight, hex)
-		assert.GreaterOrEqual(t, got, aa, "%s on %s is %.2f, below AA", hexTextLight, hex, got)
+		got := contrast(t, onFill, hex)
+		assert.GreaterOrEqual(t, got, aa, "%s on %s is %.2f, below AA", onFill, hex, got)
 	}
-	assert.Contains(t, string(src), "ON_FILL = '"+hexTextLight+"'")
+	assert.Contains(t, string(src), "ON_FILL = '"+onFill+"'")
 }
 
 // contrast is the WCAG 2.x ratio between two "#RRGGBB" colors.

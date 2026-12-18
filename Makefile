@@ -49,11 +49,11 @@ spelling: ## Run spelling checks
 	codespell . --quiet-level=2 --skip="vendor,.codespell,.git,*.json,go.sum,go.mod" -L cancelled --check-hidden --builtin en-GB_to_en-US
 
 .PHONY: install
-install: build ## Install the binary to $GOPATH/bin
+install: build ## Link the binary into $GOPATH/bin, so setup finds the plugin in this clone
 	@if [ -z "$$GOPATH" ]; then \
 	echo "Error: GOPATH is not set. Please set GOPATH to the Go workspace directory."; \
 	exit 1; \
 	fi
 	rm ${GOPATH}/bin/dram || true
-	cp bin/dram ${GOPATH}/bin/dram
+	ln -s "$(CURDIR)/bin/dram" ${GOPATH}/bin/dram
 
