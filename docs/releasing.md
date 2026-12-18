@@ -25,8 +25,16 @@ secrets: `AWS_ASSET_PUBLICATION_ROLE`, `AWS_REGION`, `AWS_ASSET_BUCKET` and
 
 ## What a release publishes
 
-When all six platform uploads succeed, `publish-downloads` downloads and
-verifies the versioned archives, then publishes `dram/downloads.json` and
+Before anything is published, the `smoke` job unpacks each archive on its own
+platform. It checks the SHA-256, then runs `dram version`, `dram --help` and
+`dram config list`. The version must match the release. linux/arm64 runs under
+qemu. windows/arm64 is not tested, because private repositories get no arm64
+runners. If a smoke test fails, the versioned archives stay in the bucket but
+nothing links to them, and the tag stays on its commit. Release the fix as a
+new version.
+
+When all six platform uploads and the smoke tests succeed,
+`publish-downloads` downloads and verifies the versioned archives, then publishes `dram/downloads.json` and
 `dram/install.sh`. The manifest contains versioned URLs and SHA-256 hashes
 for the docs page and coding agents. A versioned copy of each stays at
 `dram/<version>/`. An incomplete or corrupt release does not replace the

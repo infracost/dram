@@ -160,6 +160,13 @@ jobs:
             (cd dist && shasum -a 256 "${ARCHIVE}.tar.gz" > "${ARCHIVE}.tar.gz.sha256")
           fi
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dram-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
@@ -192,6 +199,64 @@ jobs:
           DEST="s3://${BUCKET}/dram/${GOOS}/${GOARCH}/${VERSION}"
           aws s3 cp "dist/${NAME}" "${DEST}/${NAME}"
           aws s3 cp "dist/${NAME}.sha256" "${DEST}/${NAME}.sha256"
+
+  # Each archive runs on its own platform before publish-downloads publishes
+  # anything. Private repositories get no arm64 runners, so linux/arm64 runs
+  # under qemu and windows/arm64 is not tested.
+  smoke:
+    runs-on: ${{ matrix.runner }}
+    needs: [version, build-and-release]
+    permissions: {}
+    strategy:
+      matrix:
+        include:
+          - { goos: linux, goarch: amd64, runner: ubuntu-24.04 }
+          - { goos: linux, goarch: arm64, runner: ubuntu-24.04, qemu: qemu-aarch64-static }
+          - { goos: darwin, goarch: amd64, runner: macos-15-intel }
+          - { goos: darwin, goarch: arm64, runner: macos-latest }
+          - { goos: windows, goarch: amd64, runner: windows-latest }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dram-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist
+
+      - name: Install qemu
+        if: matrix.qemu
+        run: sudo apt-get update && sudo apt-get install -y qemu-user-static
+
+      - name: Run the packaged dram
+        working-directory: dist
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          QEMU: ${{ matrix.qemu }}
+          VERSION: v${{ needs.version.outputs.version }}
+          DO_NOT_TRACK: "1"
+        run: |
+          set -eu
+          ARCHIVE="dram-${GOOS}-${GOARCH}"
+          mkdir pkg
+          if [ "$GOOS" = "windows" ]; then
+            sha256sum -c "${ARCHIVE}.zip.sha256"
+            7z x -y -opkg "${ARCHIVE}.zip" >/dev/null
+            BIN=pkg/plugin/bin/dram.exe
+          else
+            shasum -a 256 -c "${ARCHIVE}.tar.gz.sha256"
+            tar -xzf "${ARCHIVE}.tar.gz" -C pkg
+            BIN=pkg/plugin/bin/dram
+          fi
+          # QEMU is empty except for linux/arm64, so it is left unquoted.
+          got="$($QEMU "$BIN" version | tr -d '\r')"
+          if [ "$got" != "dram ${VERSION}" ]; then
+            echo "::error::dram version printed '$got', expected 'dram ${VERSION}'" >&2
+            exit 1
+          fi
+          $QEMU "$BIN" --help >/dev/null
+          $QEMU "$BIN" --state-dir "$RUNNER_TEMP/state" config list >/dev/null
 
   # latest/ moves only once every platform's build is verified, so a failed
   # build leaves every platform on the previous release rather than some on
@@ -230,7 +295,7 @@ jobs:
 
   publish-downloads:
     runs-on: ubuntu-24.04
-    needs: [version, build-and-release]
+    needs: [version, build-and-release, smoke]
     outputs:
       promote: ${{ steps.inventory.outputs.promote }}
     environment: prod
