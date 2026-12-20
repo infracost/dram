@@ -51,6 +51,7 @@ type CommandOnly struct {
 // Session is one transcript with its candidate work records.
 type Session struct {
 	ContextSampleIDs []string     `json:"context_sample_ids,omitzero"`
+	Facts            []Fact       `json:"facts,omitzero"`
 	Meta             SessionMeta  `json:"meta"`
 	Title            string       `json:"title"`
 	Tokens           Tokens       `json:"tokens"`

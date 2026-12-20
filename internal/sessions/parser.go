@@ -21,7 +21,7 @@ import (
 // ParserVersion keys the parse cache and is saved on every collected. Raise it
 // by one whenever the parser would read the same file differently; every
 // file is parsed again once.
-const ParserVersion = "16"
+const ParserVersion = "17"
 
 // A tool result record reads ToolCallPrefix, the call, ToolResultPrefix and
 // the output, then a line starting ToolErrorMarker if the call failed. A
@@ -46,6 +46,7 @@ func ResultCall(text string) string {
 type Record struct {
 	Meta   collected.SessionMeta  `json:"meta"`
 	Events []collected.Evidence   `json:"events"`
+	Facts  []collected.Fact       `json:"facts,omitzero"`
 	Usage  []collected.Usage      `json:"usage"`
 	Issues []collected.ParseIssue `json:"issues"`
 	// Last is when the transcript's newest line was written, whether or not
@@ -72,7 +73,7 @@ type logLine struct {
 	Error                                                  struct{ Code string }
 	Git                                                    struct{ Branch string }
 	Context                                                struct{ Cwd, Branch string }
-	Result                                                 struct{ Content string }
+	Result                                                 struct{ Content, Kind string }
 	Info                                                   *struct {
 		Last   json.RawMessage `json:"last_token_usage"`
 		Total  json.RawMessage `json:"total_token_usage"`
@@ -92,6 +93,7 @@ type logLine struct {
 	IsMeta         bool   `json:"isMeta"`
 	IsSidechain    bool   `json:"isSidechain"`
 	ToolDenialKind string `json:"toolDenialKind"`
+	factFields
 }
 
 type message struct {
@@ -103,7 +105,9 @@ type message struct {
 	// unmarked is a prompt only because its record carries no origin.
 	unmarked   bool
 	invocation string
-	task       *collected.TaskNotice
+	// callID is the call a Claude tool result answers.
+	callID string
+	task   *collected.TaskNotice
 }
 
 // transcript collects a session as its lines are read.
@@ -112,6 +116,7 @@ type transcript struct {
 	rec                             Record
 	seen                            map[string]bool
 	calls                           map[string]string
+	tools                           map[string]string // tool name by call id
 	usage                           map[string]int    // Claude usage by message id
 	snapshots                       []collected.Usage // Codex cumulative counters
 	forked, described               bool
@@ -124,7 +129,7 @@ type transcript struct {
 
 func parseLog(r io.Reader, path, source string, limit int64) (Record, error) {
 	stem := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
-	t := &transcript{source: source, path: path, stem: stem, model: "unknown", seen: map[string]bool{}, calls: map[string]string{}, usage: map[string]int{}}
+	t := &transcript{source: source, path: path, stem: stem, model: "unknown", seen: map[string]bool{}, calls: map[string]string{}, tools: map[string]string{}, usage: map[string]int{}}
 	sid := stem
 	if source == config.Copilot {
 		sid = filepath.Base(filepath.Dir(path))

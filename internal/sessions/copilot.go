@@ -27,7 +27,7 @@ func (t *transcript) copilotLine(l logLine, m *message, raw []byte) {
 		m.role, m.text = "assistant", flatten(d.Content)
 	case "tool.execution_start":
 		m.role, m.text = "tool_call", d.ToolName+" "+collected.Encode(d.Arguments)
-		t.calls[d.ToolCallID] = m.text
+		t.calls[d.ToolCallID], t.tools[d.ToolCallID] = m.text, d.ToolName
 	case "tool.execution_complete":
 		m.role, m.text = "tool_result", ToolCallPrefix+t.calls[d.ToolCallID]+ToolResultPrefix+d.Result.Content
 		if m.toolError = d.Success != nil && !*d.Success; m.toolError {
@@ -45,6 +45,7 @@ func (t *transcript) copilotLine(l logLine, m *message, raw []byte) {
 		// Only explicit request usage contributes; message.outputTokens is never added.
 		t.rec.Usage = append(t.rec.Usage, collected.Usage{ID: "copilot:" + cmp.Or(d.APICallID, d.ProviderCallID, m.id), Timestamp: m.at, Model: model, Ref: m.ref, Native: native, Basis: "native_copilot_usage_unreconciled", UnpricedReason: "Copilot native usage retained; token/cache normalization and account billing not yet verified"})
 	}
+	t.copilotFacts(l, d, *m)
 }
 
 // copilotFinish notes that Copilot usage is kept but not priced.

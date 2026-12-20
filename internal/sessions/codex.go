@@ -98,7 +98,7 @@ func (t *transcript) codexLine(l logLine, m *message) {
 				args = p.Input
 			}
 			m.role, m.text, m.id = "tool_call", p.Name+" "+flatten(args), p.CallID
-			t.calls[p.CallID] = m.text
+			t.calls[p.CallID], t.tools[p.CallID] = m.text, p.Name
 		case "function_call_output", "custom_tool_call_output":
 			m.role, m.text, m.id = "tool_result", flatten(p.Output), cmp.Or(p.CallID, "None")+":result"
 			exits := codexExit.FindAllStringSubmatch(m.text, -1)
@@ -108,6 +108,7 @@ func (t *transcript) codexLine(l logLine, m *message) {
 			}
 		}
 	}
+	t.codexFacts(l, p, *m)
 	m.turn = t.turn
 	// Context is a compaction, a context-limit error, or the last request's
 	// input against the window; cumulative session totals never count.

@@ -280,7 +280,7 @@ func collect(ctx context.Context, cfg config.RunConfig, cache parseCache) (*pass
 	}
 	window := collected.Window{Start: start.UTC(), End: end.UTC()}
 	sessionList, events, usage := []collected.Session{}, []collected.Evidence{}, []collected.Usage{}
-	eventIDs := map[string]bool{}
+	eventIDs, factIDs := map[string]bool{}, map[string]bool{}
 	inWindow := within(start, end)
 	kept := keptUsage(parsed, inWindow)
 	rules := tasks.WorkRules(cfg.Work)
@@ -371,7 +371,7 @@ func collect(ctx context.Context, cfg config.RunConfig, cache parseCache) (*pass
 			w := &works[len(works)-1]
 			w.EvidenceIDs = append(w.EvidenceIDs, e.ID)
 		}
-		session := collected.Session{Meta: meta, Title: title, Tokens: tok, WorkRecords: works, StartsBeforeWindow: earlier, EndsAfterWindow: later, SharesRecords: shared}
+		session := collected.Session{Meta: meta, Title: title, Tokens: tok, WorkRecords: works, StartsBeforeWindow: earlier, EndsAfterWindow: later, SharesRecords: shared, Facts: windowFacts(p.Facts, inWindow, factIDs)}
 		if len(samples) > 0 {
 			session.ContextSampleIDs = samples
 		}
@@ -448,6 +448,72 @@ func keptUsage(parsed []sessions.Record, inWindow func(time.Time) bool) [][]coll
 		}
 	}
 	return kept
+}
+
+// windowFacts keeps a session's facts in the window that no session before
+// it already gave, and a mode only when it differs from the session's last
+// one. It then links each hook's start and finish into one run.
+func windowFacts(facts []collected.Fact, inWindow func(time.Time) bool, seen map[string]bool) []collected.Fact {
+	var kept []collected.Fact
+	modes := map[collected.FactKind]string{}
+	for _, f := range facts {
+		if !inWindow(f.Timestamp) || seen[f.ID] {
+			continue
+		}
+		seen[f.ID] = true
+		if f.Kind == collected.FactPermissionMode || f.Kind == collected.FactPlanMode {
+			mode := f.Mode + fmt.Sprint(f.Plan != nil && *f.Plan)
+			if last, ok := modes[f.Kind]; ok && last == mode {
+				continue
+			}
+			modes[f.Kind] = mode
+		}
+		kept = append(kept, f)
+	}
+	if len(kept) == 0 {
+		return nil
+	}
+	return linkHookRuns(kept)
+}
+
+// linkHookRuns joins a hook start and finish that share a link ID into one
+// run at the start. A run missing either half keeps the half it has, so a
+// start alone is a run with an unknown outcome. A link names one run, so a
+// second record of the same phase is dropped.
+func linkHookRuns(facts []collected.Fact) []collected.Fact {
+	halves := map[[2]string]collected.Fact{}
+	for _, f := range facts {
+		key := [2]string{f.Link, f.Phase}
+		if _, dup := halves[key]; linkedHook(f) && !dup {
+			halves[key] = f
+		}
+	}
+	out := make([]collected.Fact, 0, len(facts))
+	for _, f := range facts {
+		if linkedHook(f) {
+			start, started := halves[[2]string{f.Link, collected.HookStart}]
+			finish, finished := halves[[2]string{f.Link, collected.HookFinish}]
+			switch {
+			case f.ID != halves[[2]string{f.Link, f.Phase}].ID:
+				// A second record of the same phase.
+				continue
+			case f.Phase == collected.HookFinish && started:
+				// The start holds this finish.
+				continue
+			case f.Phase == collected.HookStart && finished:
+				f.Outcome, f.Tool, f.CallID = finish.Outcome, cmp.Or(start.Tool, finish.Tool), cmp.Or(start.CallID, finish.CallID)
+			}
+		}
+		if f.Kind == collected.FactHookRun {
+			f.Phase = ""
+		}
+		out = append(out, f)
+	}
+	return out
+}
+
+func linkedHook(f collected.Fact) bool {
+	return f.Kind == collected.FactHookRun && f.Link != "" && f.Phase != ""
 }
 
 // excludedSession is whether the exclude_sessions setting names file's
