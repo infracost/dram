@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/infracost/dram/internal/collected"
@@ -92,10 +93,21 @@ func (t *transcript) codexLine(l logLine, m *message) {
 			// as <environment_context>, and marks no prompt otherwise, so a
 			// prompt that starts with a tag of its own is missed.
 			m.prompt = p.Role == "user" && !strings.HasPrefix(strings.TrimSpace(m.text), "<")
+			if p.Role == "user" {
+				t.codexLoad(m.text, m, p.ID)
+			}
 		case "function_call", "custom_tool_call":
 			args := p.Arguments
 			if args == nil {
 				args = p.Input
+			}
+			// A custom exec call runs a script, so only plain shell calls
+			// can show a read.
+			if p.Type == "function_call" && slices.Contains([]string{"shell", "shell_command", "exec_command"}, p.Name) {
+				command, dir := codexShell(args)
+				if path, ok := catPath(command); ok {
+					t.pendRead(p.CallID, path, cmp.Or(dir, t.rec.Meta.Cwd))
+				}
 			}
 			m.role, m.text, m.id = "tool_call", p.Name+" "+flatten(args), p.CallID
 			t.calls[p.CallID], t.tools[p.CallID] = m.text, p.Name
@@ -103,6 +115,9 @@ func (t *transcript) codexLine(l logLine, m *message) {
 			m.role, m.text, m.id = "tool_result", flatten(p.Output), cmp.Or(p.CallID, "None")+":result"
 			exits := codexExit.FindAllStringSubmatch(m.text, -1)
 			m.toolError = len(exits) > 0 && exits[len(exits)-1][1] != "0"
+			// exec_command writes its exit code before the output, so a later
+			// match can be the file's own text.
+			t.readDone(p.CallID, len(exits) > 0 && exits[0][1] == "0", m, "")
 			if call := t.calls[p.CallID]; call != "" {
 				m.text = ToolCallPrefix + Truncate(call, 1800) + ToolResultPrefix + m.text
 			}

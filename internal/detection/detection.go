@@ -94,6 +94,7 @@ func checked(set *pack.Set, r *collected.Report, past *setuplog.History, started
 	if r != nil && r.Activity != nil {
 		out.Window = store.Window{Start: r.Activity.Window.Start, End: r.Activity.Window.End}
 		out.Sessions = len(r.Activity.Sessions)
+		out.SessionFacts = sessionFacts(r.Activity.Sessions)
 	}
 	if set == nil {
 		return out

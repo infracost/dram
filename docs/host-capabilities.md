@@ -268,6 +268,48 @@ and should be renamed before any pack is published:
 | `pack.plugin.accent` | plugin theming | `pack.accent`, a hint any host may ignore |
 | `pack.plugin.announcement` | the plugin | `pack.announcement` |
 
+## Worktree and instruction files: what each transcript records
+
+Evidence for `session_facts` (TRK-1926). Each row names the record a
+transcript writes, or a gap. A gap leaves that field `unknown`. Checked
+against Claude Code 2.1.345, Codex CLI rollouts with `cli_version` from
+December 2026 and Copilot `events.jsonl` with `producer: copilot-agent`.
+
+| Field | Claude Code | Codex | Copilot |
+| --- | --- | --- | --- |
+| Linked worktree | `attachment.type: environment`, `snapshot.isWorktree` | gap | gap |
+| Runtime (host or container) | gap | gap | gap |
+| Trigger (schedule, CI, script) | gap | gap | gap |
+| Instruction file loaded | `attachment.type: instructions`, `files[].path`; `attachment.type: nested_memory`, `path` | user message that starts `# AGENTS.md instructions for <dir>` and holds `<INSTRUCTIONS>` | gap |
+| Instruction file read | `Read` call with `file_path`, matched `tool_result`; `Bash` call `cat <absolute path>` | `shell` or `exec_command` function call `cat <absolute path>`, matched output whose first exit code is 0; a `custom_tool_call` named `exec` runs a script, which is not accepted | `view` call with `path`, matched `tool.execution_complete` with `success: true`; `bash` call `cat <absolute path>` |
+
+Synthetic examples, one per signal:
+
+```json
+{"type":"attachment","attachment":{"type":"environment","snapshot":{"workingDirectory":"/w/repo-wt","isWorktree":true,"isGitRepo":true}}}
+{"type":"attachment","attachment":{"type":"instructions","files":[{"path":"/w/repo/CLAUDE.md","type":"Project","content":"…"}]}}
+{"type":"attachment","attachment":{"type":"nested_memory","path":"/w/repo/pkg/CLAUDE.md"}}
+{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"# AGENTS.md instructions for /w/repo\n\n<INSTRUCTIONS>…"}]}}
+{"type":"tool.execution_start","data":{"toolName":"view","toolCallId":"c1","arguments":{"path":"/w/repo/AGENTS.md"}}}
+```
+
+What the gaps mean:
+
+- `isWorktree` is absent from Claude Code transcripts older than the
+  `environment` attachment, so those stay `unknown`. Codex `session_meta`
+  records `cwd` and `git` (branch, commit, remote) but no worktree flag.
+  Copilot `session.start` records `cwd` and `gitRoot`; a `cwd` other than
+  `gitRoot` is a subdirectory, not a worktree.
+- No transcript records a container. Claude Code's `platform` and
+  `osVersion` say `linux` on a Linux host too.
+- No transcript records a schedule or a CI job. Claude Code's `entrypoint`
+  (`cli`, `sdk-cli`, `claude-desktop`), `turnOrigin` (`human`, `sdk`, `peer`)
+  and Codex `source` (`cli`, `exec`, `vscode`, `subagent`) say headless or
+  SDK, not what launched the session. So `session_facts` records neither a
+  runtime nor a trigger.
+- Copilot writes no record when it loads an instruction file. Its
+  `skill.invoked` names a skill, not an instruction file.
+
 ## Open
 
 - Whether Codex or Copilot can fill the prompt box. Neither is in a source we

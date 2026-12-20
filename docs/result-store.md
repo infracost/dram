@@ -44,6 +44,7 @@ shape; adding an optional field does not need a raise.
 | `started_at`, `finished_at` | UTC timestamps. |
 | `window.start`, `window.end` | The history the run read. |
 | `sessions` | How many sessions were read. |
+| `session_facts` | Where each session started and which instruction files it used, by session id. See [Session facts](#session-facts). Absent on a run saved before it was recorded. |
 | `setup_read_at` | When this run read the current setup. `held_by` comes from the setup history, not from this read. Absent when no loaded pattern names a mechanism. |
 | `packs` | The packs that produced the run, each stamped with its version. |
 | `findings` | One entry per pattern that was counted against something. |
@@ -96,6 +97,59 @@ holds when every finding comes from a pack that is no longer loaded: nothing
 under it draws. The report then says the findings came from packs that did
 not load this run, rather than that nothing matched, and `doctor` says the
 same: "N recommendations from packs that did not load, M packs ran".
+
+## Session facts
+
+`session_facts` maps a session id to what its transcripts recorded about the
+session's setup. A run keeps it whether or not any finding names the
+session, so a later check has the evidence. Files of one resumed session
+share one entry, so the map can have fewer keys than `sessions`.
+
+```json
+"session_facts": {
+  "claude:3f1c…": {
+    "worktree": "yes",
+    "instruction_files": [
+      {"path": "CLAUDE.md", "load": true},
+      {"path": "~/.claude/CLAUDE.md", "load": true},
+      {"path": "pkg/AGENTS.md", "read": true}
+    ]
+  },
+  "codex:019a…": {"worktree": "unknown"}
+}
+```
+
+| Field | What it is |
+| --- | --- |
+| `worktree` | `yes` when the session started in a linked Git worktree, `no` in a main checkout, `unknown` when no startup record says, or two say different things. Only Claude Code records it. |
+| `instruction_files` | Every distinct instruction file the session loaded or read. Absent when none was observed, which means unknown, not none. Two files outside the working directory and home both show as their base name, so a path can appear twice: each entry is still one file. |
+| `instruction_files[].load` | The harness loaded the file: a Claude Code `instructions` or `nested_memory` record, or a Codex `AGENTS.md` injection. Any file name counts. |
+| `instruction_files[].read` | The agent read `CLAUDE.md`, `CLAUDE.local.md` or `AGENTS.md` and the result says it succeeded: a read or view tool, or `cat` with one literal absolute path and nothing else. A relative path is not counted, because an earlier `cd` in the agent's shell is not recorded. |
+
+[host-capabilities.md](host-capabilities.md#worktree-and-instruction-files-what-each-transcript-records)
+lists the record behind each field per agent. No transcript records a
+container or what launched a session, so the run has neither.
+
+Coverage limits:
+
+- Collection reads the files it already loads, from before the window up to
+  its end. A file the run skipped as older than the window adds nothing, and
+  cannot show that nothing loaded.
+- A record found in the files of more than one session goes to the session
+  that the others name as their fork parent. Without that link it is left
+  out of every session, because file order and timestamps cannot say which
+  session wrote it. A resumed Claude Code session copies records under a new
+  session id, so loads it copies are left out.
+- A Codex fork whose parent file was not loaded keeps none of its records,
+  its own included, since any of them can be a copy. Codex subagents are
+  forks, so a subagent whose parent is older than the loaded files often
+  has no `instruction_files`.
+- A read whose result came after the window ends does not count.
+
+Paths are shortened when the run is built: relative to the session's
+working directory, else under `~/`, else the base name. Each is then
+redacted as text sent to a model is. The run keeps no file contents and no
+command text.
 
 ## Finding
 
@@ -190,6 +244,11 @@ text in `asked`, redacted and clipped: up to 20 prompts per check across the
 `occurrences` out, so no `asked` text goes to the plugin, and a saved
 status keeps an item's counts without its cases. The `dram-evidence-viewed` event carries no
 text, only whether the reference resolved.
+
+The full `report --json`, `run --json` and every saved run also hold
+`session_facts`: shortened, redacted paths of instruction files, and the
+worktree answer. The parse cache keeps the full paths. Neither the plugin
+summary nor any model input carries `session_facts`.
 
 ## Setup history
 

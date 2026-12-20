@@ -21,7 +21,7 @@ import (
 // ParserVersion keys the parse cache and is saved on every collected. Raise it
 // by one whenever the parser would read the same file differently; every
 // file is parsed again once.
-const ParserVersion = "17"
+const ParserVersion = "18"
 
 // A tool result record reads ToolCallPrefix, the call, ToolResultPrefix and
 // the output, then a line starting ToolErrorMarker if the call failed. A
@@ -53,6 +53,9 @@ type Record struct {
 	// it became an event: a session that only ran a built-in command has
 	// none, but still happened then.
 	Last time.Time `json:"last,omitzero"`
+	// Observations are kept apart from Events, before harness messages are
+	// left out and tool calls flattened.
+	Observations []collected.Observation `json:"observations,omitzero"`
 }
 
 func Parse(reader io.Reader, path, source string, limit int64) (Record, error) {
@@ -117,6 +120,7 @@ type transcript struct {
 	seen                            map[string]bool
 	calls                           map[string]string
 	tools                           map[string]string // tool name by call id
+	reads                           map[string]string // call id to path
 	usage                           map[string]int    // Claude usage by message id
 	snapshots                       []collected.Usage // Codex cumulative counters
 	forked, described               bool

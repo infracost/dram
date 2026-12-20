@@ -282,6 +282,7 @@ func collect(ctx context.Context, cfg config.RunConfig, cache parseCache) (*pass
 	sessionList, events, usage := []collected.Session{}, []collected.Evidence{}, []collected.Usage{}
 	eventIDs, factIDs := map[string]bool{}, map[string]bool{}
 	inWindow := within(start, end)
+	facts := factsOf(parsed, end)
 	kept := keptUsage(parsed, inWindow)
 	rules := tasks.WorkRules(cfg.Work)
 	orgs := tasks.OrgResolver{}
@@ -371,7 +372,7 @@ func collect(ctx context.Context, cfg config.RunConfig, cache parseCache) (*pass
 			w := &works[len(works)-1]
 			w.EvidenceIDs = append(w.EvidenceIDs, e.ID)
 		}
-		session := collected.Session{Meta: meta, Started: startOf(p.Events), Title: title, Tokens: tok, WorkRecords: works, StartsBeforeWindow: earlier, EndsAfterWindow: later, SharesRecords: shared, Facts: windowFacts(p.Facts, inWindow, factIDs)}
+		session := collected.Session{Meta: meta, Started: startOf(p.Events), Title: title, Tokens: tok, WorkRecords: works, StartsBeforeWindow: earlier, EndsAfterWindow: later, SharesRecords: shared, Facts: windowFacts(p.Facts, inWindow, factIDs), SessionFacts: facts[meta.SessionID]}
 		if len(samples) > 0 {
 			session.ContextSampleIDs = samples
 		}
