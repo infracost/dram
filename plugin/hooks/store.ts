@@ -13,6 +13,7 @@ const isBudgetDismissed = atom({ plugin: 'dram', key: 'isBudgetDismissed' } as c
 const held = atom({ plugin: 'dram', key: 'held' } as const, null)
 const spend = atom({ plugin: 'dram', key: 'spend' } as const, null)
 const isSpendFailed = atom({ plugin: 'dram', key: 'isSpendFailed' } as const, false)
+const isSpendUnpriced = atom({ plugin: 'dram', key: 'isSpendUnpriced' } as const, false)
 const report = atom({ plugin: 'dram', key: 'report' } as const, null)
 const recs = atom({ plugin: 'dram', key: 'recs' } as const, null)
 const paneTab = atom({ plugin: 'dram', key: 'paneTab' } as const, 'summary')
@@ -63,9 +64,13 @@ export function readIsSpendFailed($: EngineInterface) {
  * month spend only grows, so a reading from earlier in the month can only be lower than the spend now:
  * a budget it already puts at 100% is used up, and breaking the read doesn't release a held prompt.
  */
-export async function writeSpend($: EngineInterface, value: Spend | null) {
+export async function writeSpend($: EngineInterface, value: Spend | null, isUnpriced: boolean) {
   if (value) await update($, spend, () => value)
   await update($, isSpendFailed, () => value === null)
+  await update($, isSpendUnpriced, () => value === null && isUnpriced)
+}
+export function readIsSpendUnpriced($: EngineInterface) {
+  return read($, isSpendUnpriced)
 }
 
 export function readReport($: EngineInterface) {

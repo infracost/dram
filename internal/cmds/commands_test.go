@@ -50,6 +50,14 @@ func TestCommandTextGolden(t *testing.T) {
 	text("run-preview.txt", ws.run(t, "run", "--preview", "--no-color", "--days", "30"))
 	ws.run(t, "run", "--days", "30")
 	text("doctor.txt", ws.runAllowError(t, "doctor", "--no-color"))
+	// With a catalog endpoint set but down, stats prices with the seeded
+	// catalog and says how old it is.
+	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "down", http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(down.Close)
+	t.Setenv("DRAM_CATALOG", down.URL)
+	text("stats.txt", ws.run(t, "stats", "--no-color", "--since", "2026-08-01", "--until", "2026-09-30"))
 }
 
 // report reads only saved files: no HTTP request but its telemetry and no

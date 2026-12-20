@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/infracost/dram/internal/catalog"
 )
@@ -36,7 +37,7 @@ func Activate() {
 	if err := write(dir); err != nil {
 		panic(err)
 	}
-	if c := catalog.Init(context.Background(), dir, false); c.Origin() != catalog.OriginCache {
+	if c := catalog.Init(context.Background(), dir, catalog.Offline); c.Origin() != catalog.OriginCache {
 		panic("catalogtest: the fixture did not load")
 	}
 }
@@ -46,6 +47,23 @@ func Activate() {
 func Seed(t testing.TB, stateDir string) {
 	t.Helper()
 	if err := write(stateDir); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// SeedAt caches the fixture catalog in stateDir as if taken at takenAt.
+func SeedAt(t testing.TB, stateDir string, takenAt time.Time) {
+	t.Helper()
+	c := Catalog(t)
+	c.TakenAt = takenAt
+	b, err := c.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(stateDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(stateDir, catalog.CacheFile), b, 0o600); err != nil {
 		t.Fatal(err)
 	}
 }

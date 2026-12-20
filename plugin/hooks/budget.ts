@@ -14,6 +14,12 @@ export type Figures = {
   unverifiedPacks: string[]
   /** Whether `dram stats` failed, so a set budget goes by this month's last reading, if any. */
   isSpendFailed: boolean
+  /** Whether `dram stats` failed because it has no prices at all. */
+  isSpendUnpriced?: boolean
+  /** From the spend read: when its prices were taken, whether they are old, and the records left unpriced. */
+  catalogTakenAt?: string
+  catalogStale?: boolean
+  unpricedRecords?: number
 }
 
 export const sessionUsdOf = (usage: SessionUsage | null) => usage?.cost?.usd ?? 0
@@ -81,6 +87,7 @@ export function snapshotOf(figures: Figures, settings: Settings, now: Date): Sna
     ...(plan ? { plan } : {}),
     sessionUsd,
     ...(figures.spentBefore !== null ? { monthUsd: figures.spentBefore + sessionUsd } : {}),
+    ...(figures.unpricedRecords ? { unpricedRecords: figures.unpricedRecords } : {}),
   }
 }
 

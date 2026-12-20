@@ -2,12 +2,18 @@ package pipeline
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/infracost/dram/internal/catalog"
+	"github.com/infracost/dram/internal/catalog/catalogtest"
+	"github.com/infracost/dram/internal/collected"
 	"github.com/infracost/dram/internal/testutil"
 )
 
@@ -79,5 +85,70 @@ func TestStatsPricesUsageSinceADate(t *testing.T) {
 	}
 	if _, err := os.Stat(cache); !os.IsNotExist(err) {
 		t.Fatalf("stats wrote the parse cache: %v", err)
+	}
+}
+
+// TestStatsReportsCatalogAge uses t.Setenv, so it does not run in parallel.
+func TestStatsReportsCatalogAge(t *testing.T) {
+	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "down", http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(down.Close)
+	now := time.Now().UTC()
+	tests := []struct {
+		name     string
+		endpoint string
+		age      time.Duration
+		seed     bool
+		want     *collected.StatsCatalog
+	}{
+		{"2 days old is not stale", down.URL, 48 * time.Hour, true, &collected.StatsCatalog{}},
+		{"past 3 days is stale", down.URL, 80 * time.Hour, true, &collected.StatsCatalog{Stale: true}},
+		{"offline never reports stale", "off", 120 * time.Hour, true, &collected.StatsCatalog{}},
+		{"no cache omits the catalog", down.URL, 0, false, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv(catalog.EnvVar, tt.endpoint)
+			base := t.TempDir()
+			claude := filepath.Join(base, "claude")
+			writeLines(t, filepath.Join(claude, "projects", "p", "s.jsonl"), claudeUsageLine("a", now.Add(-time.Hour).Format(time.RFC3339), 1000))
+			state := filepath.Join(base, "state")
+			takenAt := now.Add(-tt.age).Truncate(time.Second)
+			if tt.seed {
+				catalogtest.SeedAt(t, state, takenAt)
+			}
+			s, err := New(state).Stats(context.Background(), testConfig(map[string][]string{"claude": {claude}}), now.Add(-24*time.Hour), time.Time{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, err := json.Marshal(s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var out struct {
+				Catalog *struct {
+					TakenAt *time.Time `json:"taken_at"`
+					Stale   *bool      `json:"stale"`
+				} `json:"catalog"`
+				CatalogUnavailable bool `json:"catalog_unavailable"`
+			}
+			if err := json.Unmarshal(b, &out); err != nil {
+				t.Fatal(err)
+			}
+			if tt.want == nil {
+				if out.Catalog != nil || !out.CatalogUnavailable {
+					t.Fatalf("json %s", b)
+				}
+				return
+			}
+			if out.Catalog == nil || out.Catalog.TakenAt == nil || out.Catalog.Stale == nil || !out.Catalog.TakenAt.Equal(takenAt) || *out.Catalog.Stale != tt.want.Stale {
+				t.Fatalf("json %s", b)
+			}
+			// A stale cache with the endpoint down still prices the usage.
+			if s.HighUSD.IsZero() || s.UnpricedRecords != 0 {
+				t.Fatalf("not priced: %+v", s)
+			}
+		})
 	}
 }

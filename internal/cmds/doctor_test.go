@@ -12,10 +12,12 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/infracost/dram/internal/agent"
+	"github.com/infracost/dram/internal/catalog"
 	"github.com/infracost/dram/internal/collected"
 	"github.com/infracost/dram/internal/pipeline"
 	"github.com/infracost/dram/internal/sessions"
 	"github.com/infracost/dram/internal/store"
+	"github.com/infracost/dram/internal/testutil"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -41,13 +43,13 @@ func TestDoctorCategoriesReportHistoryAgentsAndSchedule(t *testing.T) {
 	for _, c := range result.Categories {
 		names = append(names, c.Name)
 	}
-	if strings.Join(names, ",") != "Your AI coding agents,Git,Background run,Last report,Infracost Cloud,Telemetry" {
+	if strings.Join(names, ",") != "Your AI coding agents,Git,Background run,Last report,Prices,Infracost Cloud,Telemetry" {
 		t.Fatal(names)
 	}
 	var b bytes.Buffer
 	renderDoctor(&b, result)
 	out := b.String()
-	for _, want := range []string{"Claude Code 2.1.4: 5 sessions in the last 30 days, last used just now", "only set via CLAUDE_CONFIG_DIR", "Codex: too old (missing --output-schema)", "Not set up", "None yet", "Not logged in", "2 problems and 2 warnings found."} {
+	for _, want := range []string{"Claude Code 2.1.4: 5 sessions in the last 30 days, last used just now", "only set via CLAUDE_CONFIG_DIR", "Codex: too old (missing --output-schema)", "Not set up", "None yet", "Not logged in", "None cached yet", "2 problems and 3 warnings found."} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q in\n%s", want, out)
 		}
@@ -212,4 +214,35 @@ func TestLastReportStaysOnOneLineWhateverThePacksCarry(t *testing.T) {
 	got := ansi.Strip(latestResult(run).Detail)
 	assert.LessOrEqual(t, ansi.StringWidth(got), detailWidth)
 	assert.True(t, strings.HasSuffix(got, "…"), got)
+}
+
+func TestPricesResult(t *testing.T) {
+	local := time.Local
+	time.Local = time.UTC
+	t.Cleanup(func() { time.Local = local })
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	unknown := &catalog.Catalog{TakenAt: now.Add(-time.Hour), Models: []catalog.Model{{ID: "openai:gpt-9", TiersUnknown: true}}}
+	for _, tc := range []struct {
+		name       string
+		c          *catalog.Catalog
+		networkOff bool
+		golden     string
+	}{
+		{"fresh prices pass", &catalog.Catalog{TakenAt: now.Add(-48 * time.Hour)}, false, "doctor-prices-pass.txt"},
+		{"stale prices warn", &catalog.Catalog{TakenAt: now.Add(-96 * time.Hour)}, false, "doctor-prices-stale.txt"},
+		{"no prices warn, not fail", nil, false, "doctor-prices-none.txt"},
+		{"unknown tiers warn", unknown, false, "doctor-prices-tiers.txt"},
+		{"with fetching off, the hint says so", &catalog.Catalog{TakenAt: now.Add(-96 * time.Hour)}, true, "doctor-prices-off.txt"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var b bytes.Buffer
+			report := doctorReport{Categories: []doctorCategory{{Name: "Prices", Results: []doctorResult{pricesResult(tc.c, now, tc.networkOff)}}}}
+			renderDoctor(&b, report)
+			testutil.Golden(t, filepath.Join("testdata", tc.golden), ansi.Strip(b.String()))
+			// No state of the Prices line makes doctor exit non-zero.
+			if err := report.exitErr(); err != nil {
+				t.Fatalf("exit: %v", err)
+			}
+		})
+	}
 }

@@ -3,8 +3,8 @@ import type { EngineInterface, SessionUsage } from 'claude-code'
 import type { Snapshot, Spend } from '../types'
 import { contextTokensOf, monthlyRunway, sessionUsdOf, snapshotOf, spentBeforeOf, type Figures } from './budget'
 import { KEPT_NOTES, type Settings } from './state'
-import { readIsSpendFailed, readSpend, writeBudgetRemindAt, writeIsBudgetDismissed, writeSnapshot } from './store'
-import { dollars, thousands } from './text'
+import { readIsSpendFailed, readIsSpendUnpriced, readSpend, writeBudgetRemindAt, writeIsBudgetDismissed, writeSnapshot } from './store'
+import { dayOf, dollars, thousands, units } from './text'
 
 /** One part of a status: a figure, and whether it is past its threshold. */
 export type StatusPart = { text: string; isWarning?: boolean }
@@ -32,11 +32,16 @@ function noteFor(figures: Figures, { budget, plan, sessionUsd: session }: Snapsh
     const points = earlier ? Math.round(percent - earlier.percentUsed) : 0
     return points >= 1 ? [`+${points}% this turn`] : []
   }
+  // Whether a figure shown is priced from the catalog, so its age matters.
+  let isCatalogPriced = false
+  const cause = figures.isSpendUnpriced ? 'no prices cached yet' : 'dram stats failed'
   if (settings.monthlyBudgetUsd !== null && spentBefore !== null) {
-    const lastReading = figures.isSpendFailed ? ['last reading (dram stats failed)'] : []
-    spend.push(`Budget ${monthlyRunway(spentBefore + session, settings.monthlyBudgetUsd, now)}`, ...lastReading, turn)
+    const lastReading = figures.isSpendFailed ? [`last reading (${cause})`] : []
+    const unpriced = figures.unpricedRecords ? [`${units(figures.unpricedRecords, 'record')} unpriced`] : []
+    spend.push(`Budget ${monthlyRunway(spentBefore + session, settings.monthlyBudgetUsd, now)}`, ...lastReading, turn, ...unpriced)
+    isCatalogPriced = true
   } else if (settings.monthlyBudgetUsd !== null && figures.isSpendFailed) {
-    spend.push(`Budget not measured (dram stats failed), this session ${dollars(session)}`, turn)
+    spend.push(`Budget not measured (${cause}), this session ${dollars(session)}`, turn)
   } else if (budget) {
     spend.push(`Spend limit ${Math.round(budget.percent)}% used`, ...moved(budget.kind, budget.percent))
   } else if (plan) {
@@ -45,7 +50,9 @@ function noteFor(figures: Figures, { budget, plan, sessionUsd: session }: Snapsh
     spend.push(`This session ${dollars(session)}`, turn)
   } else {
     spend.push(`This month ${dollars(spentBefore + session)}`, turn)
+    isCatalogPriced = true
   }
+  if (isCatalogPriced && figures.catalogStale && figures.catalogTakenAt) spend.push(`prices from ${dayOf(figures.catalogTakenAt)}`)
   // The budget and this turn's movement are one part, joined by commas, and it alone warns: the context stays dim beside it.
   const parts: StatusPart[] = [{ text: spend.join(', '), isWarning: (budget?.percent ?? 0) >= settings.budgetWarnPercent }]
   parts.push({ text: `context ${thousands(contextTokensOf(usage))}` })
@@ -67,7 +74,17 @@ export async function refresh($: EngineInterface, note: TurnNote | null, before:
   const now = new Date(await $.clock.now())
   const known = spent ?? (await readSpend($))
   const isFailed = spent === undefined ? await readIsSpendFailed($) : spent === null
-  const figures: Figures = { usage, before, spentBefore: spentBeforeOf(known, now), unverifiedPacks: known?.unverifiedPacks ?? [], isSpendFailed: isFailed }
+  const spentBefore = spentBeforeOf(known, now)
+  const figures: Figures = {
+    usage,
+    before,
+    spentBefore,
+    unverifiedPacks: known?.unverifiedPacks ?? [],
+    isSpendFailed: isFailed,
+    isSpendUnpriced: isFailed && (await readIsSpendUnpriced($)),
+    // Only facts about a reading this month: an older one's prices aren't behind any figure shown.
+    ...(spentBefore !== null ? { catalogTakenAt: known?.catalogTakenAt, catalogStale: known?.catalogStale, unpricedRecords: known?.unpricedRecords } : {}),
+  }
   const latest = snapshotOf(figures, settings, now)
   await writeSnapshot($, latest)
   if (note) Object.assign(note, noteFor(figures, latest, settings, now))

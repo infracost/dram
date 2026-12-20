@@ -12,7 +12,7 @@ import (
 // History reads the agent histories into memory, priced with the cached
 // catalog. It takes no lock, writes nothing and fetches nothing.
 func (d *StateDir) History(ctx context.Context, cfg config.RunConfig) (*collected.Report, error) {
-	catalog.Init(ctx, d.Path, false)
+	catalog.Init(ctx, d.Path, catalog.Offline)
 	_ = tasks.LoadSelfCallMarker(d.Path, false)
 	return d.report(ctx, cfg)
 }

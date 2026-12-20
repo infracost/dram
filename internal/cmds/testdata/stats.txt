@@ -1,0 +1,6 @@
+$1.65–$1.66 at API price across 8 sessions since Aug 1 00:00
+  claude   $0.07, 3 sessions
+  codex    $1.59, 3 sessions
+  copilot  $0.00, 2 sessions
+3 usage records have no published price and are not counted.
+Prices from 17 Oct.
