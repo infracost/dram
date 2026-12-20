@@ -128,12 +128,12 @@ func (t *transcript) stopHooks(l logLine, m message) {
 	for i := range n {
 		f := collected.Fact{ID: claudeRecordID(l, m) + ":" + strconv.Itoa(i), Kind: collected.FactHookRun, Trigger: "Stop"}
 		switch {
+		case n == 1 && l.PreventedContinuation:
+			f.Outcome = "blocked"
 		case slices.Contains(l.FailedHookErrorIndexes, i):
 			f.Outcome = "error"
 		case len(l.HookErrors) == 0 && !l.PreventedContinuation:
 			f.Outcome = "success"
-		case n == 1 && l.PreventedContinuation:
-			f.Outcome = "blocked"
 		case n == 1:
 			f.Outcome = "error"
 		}

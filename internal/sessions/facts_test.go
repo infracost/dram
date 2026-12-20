@@ -67,6 +67,7 @@ func TestClaudeFacts(t *testing.T) {
 		claudeRecord("s3", "2026-09-25T00:00:16Z", `"type":"system","subtype":"stop_hook_summary","toolUseID":"stop1","hookCount":1,"hookInfos":[{"command":"secret-cmd"}],"hookErrors":[],"preventedContinuation":false`),
 		claudeRecord("s4", "2026-09-25T00:00:17Z", `"type":"system","subtype":"stop_hook_summary","hookCount":1,"hookInfos":[{"command":"secret-cmd"}],"hookErrors":["SECRET-OUT"]`),
 		claudeRecord("s5", "2026-09-25T00:00:18Z", `"type":"system","subtype":"stop_hook_summary","hookCount":2,"hookInfos":[{},{}],"hookErrors":["x"],"failedHookErrorIndexes":[1]`),
+		claudeRecord("s6", "2026-09-25T00:00:18Z", `"type":"system","subtype":"stop_hook_summary","hookCount":1,"hookErrors":["x"],"failedHookErrorIndexes":[0],"preventedContinuation":true`),
 		claudeRecord("h4", "2026-09-25T00:00:19Z", `"type":"attachment","attachment":{"type":"hook_non_blocking_error","hookEvent":"SessionStart","exitCode":127}`),
 		`{"type":"permission-mode","permissionMode":"default","sessionId":"s"}`,
 		// A replayed copy of a record counts once.
@@ -90,6 +91,7 @@ func TestClaudeFacts(t *testing.T) {
 		"hook_run|Stop||error|||||||||",
 		"hook_run|Stop|||||||||||",
 		"hook_run|Stop||error|||||||||",
+		"hook_run|Stop||blocked|||||||||",
 		"hook_run|SessionStart||error|||||||||",
 	}, factLines(r))
 	b, err := json.Marshal(r.Facts)

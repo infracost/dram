@@ -494,7 +494,11 @@ func linkHookRuns(facts []collected.Fact) []collected.Fact {
 			start, started := halves[[2]string{f.Link, collected.HookStart}]
 			finish, finished := halves[[2]string{f.Link, collected.HookFinish}]
 			switch {
-			case f.ID != halves[[2]string{f.Link, f.Phase}].ID, f.Phase == collected.HookFinish && started:
+			case f.ID != halves[[2]string{f.Link, f.Phase}].ID:
+				// A second record of the same phase.
+				continue
+			case f.Phase == collected.HookFinish && started:
+				// The start holds this finish.
 				continue
 			case f.Phase == collected.HookStart && finished:
 				f.Outcome, f.Tool, f.CallID = finish.Outcome, cmp.Or(start.Tool, finish.Tool), cmp.Or(start.CallID, finish.CallID)
