@@ -70,6 +70,7 @@ func (t *transcript) claudeLine(l logLine, m *message) {
 		}
 		t.signal(key, *m, s)
 	}
+	t.claudeFacts(l, *m)
 }
 
 // claudeBlocks reads text, tool call and tool result blocks. A message with
@@ -99,7 +100,7 @@ func (t *transcript) claudeBlocks(raw json.RawMessage, m *message) {
 				t.skills = append(t.skills, input.Skill)
 				m.invocation = cmp.Or(m.invocation, input.Skill)
 			}
-			t.calls[b.ID] = b.Name + " " + args
+			t.calls[b.ID], t.tools[b.ID] = b.Name+" "+args, b.Name
 			chunks = append(chunks, t.calls[b.ID])
 			if m.role != "tool_result" {
 				m.role = "tool_call"
@@ -115,7 +116,7 @@ func (t *transcript) claudeBlocks(raw json.RawMessage, m *message) {
 				m.toolError = true
 			}
 			chunks = append(chunks, chunk)
-			m.role = "tool_result"
+			m.role, m.callID = "tool_result", cmp.Or(m.callID, b.ToolUseID)
 		}
 	}
 	m.text = strings.Join(chunks, "\n")

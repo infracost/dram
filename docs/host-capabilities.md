@@ -154,6 +154,77 @@ servers. One plugin can ship hooks and an MCP server together.
 sidebar, `/usage` activity graph, `/diff`, `/subagents`. These exist, and none
 of them take our content.
 
+## Session facts in saved sessions
+
+Collection reads host facts from saved sessions for local checks: hook
+runs, permission modes or approval policies, plan state, approvals and
+interruptions. No check reads the facts yet. Each
+collected session keeps them in `facts`, apart from its transcript events.
+Facts never reach work records, review chunks or model prompts.
+
+A fact comes only from an explicit host field or an unambiguous harness
+record. A missing fact means unknown, not "did not happen". Configuration
+does not prove that a hook ran. A tool that succeeded does not prove an
+approval. Text in the conversation that looks like a marker is ignored.
+
+The records below were checked against saved sessions from Claude Code,
+Codex and Copilot CLI on one machine, and against the Codex rollout policy
+(`codex-rs/rollout/src/policy.rs` in `openai/codex`).
+
+| Fact | Claude Code | Codex | Copilot CLI |
+| --- | --- | --- | --- |
+| Hook run | `attachment` of type `hook_success`, `hook_additional_context`, `hook_non_blocking_error` or `hook_blocking_error`, with `hookEvent`, `hookName` and `toolUseID`; stop hooks from `system`/`stop_hook_summary` | not saved | `hook.start` and `hook.end`, linked by `hookInvocationId`, with `hookType` and `success` |
+| Permission mode or policy | `permissionMode` on a `user` record | `approval_policy` on `turn_context` and `thread_settings_applied` | `permissionMode` on `permission.requested` |
+| Plan state | `permissionMode` = `plan` (not seen in saved sessions) | `collaboration_mode.mode` = `plan` | `agentMode` = `plan` on `permission.requested` (only `interactive` seen) |
+| Approval request | not saved | not saved | `permission.requested`, with `requestId` and `toolCallId` |
+| Approval decision | `permissionDecision` (`decision`, `source`) and `toolDenialKind` on a tool result | not saved | `permission.completed`, `result.kind` |
+| Interruption | a `user` record with no origin whose first content block is `[Request interrupted by user]` or `[Request interrupted by user for tool use]` | `turn_aborted` with `reason` = `interrupted` | `abort`, `reason` |
+
+**What a fact keeps.** The source line, its timestamp, and the turn ID or
+call ID when the host gives one. A hook run keeps its trigger, the host's
+hook name, the tool and the outcome. It never keeps the hook's command,
+input or output.
+
+**Actors.** A Claude Code decision with a `user_` source or a
+`user-rejected` denial is human. A `config` or `hook` source, a permission
+rule or the auto mode classifier is policy. Copilot `approved` does not say
+who approved, so its actor is unknown; saved approvals arrive in 5 ms, too
+fast for a person. A Codex `turn_aborted` does not say who interrupted, so
+its actor is unknown. A Claude Code tool result with `toolDenialKind` =
+`interrupted` gives no fact, because the interruption text record that
+follows it already gives one. The existing `rejected` flag on a
+tool result event stays as it was. A tool error with no permission field is
+not an approval fact.
+
+**Hook pairing.** Claude Code writes one record per finished hook, so no
+pairing is needed. A stop hook writes a summary and, when it has output, an
+attachment too. Runs are counted from the summary only. Copilot writes a start
+and a finish. Collection links them by `hookInvocationId` and counts the pair
+once. A start with no finish is a confirmed run with an unknown outcome.
+
+**Collection.** A fact counts only if its timestamp is inside the window
+and its session is included. A fact with no timestamp never counts, so Claude
+Code's `permission-mode` records, which have none, are not read. A mode set
+before the window stays unknown until a record inside the window states it.
+In each session, a mode or plan state is kept only when it differs from the
+last one kept. A record that a resumed or forked session replays counts once: Claude Code facts
+are named by record `uuid`, Copilot facts by event `id`, and Codex facts by
+their content and timestamp.
+
+**Gaps.**
+
+- Codex does not save hook runs or approval prompts. Its rollout policy
+  lists `HookStarted`, `HookCompleted`, `ExecApprovalRequest`,
+  `ApplyPatchApprovalRequest` and `RequestPermissions` as transient.
+- Claude Code saves no approval request apart from its decision.
+- Claude Code plan mode, and Copilot `plan` and denied results, follow the
+  hosts' own value names but were not seen in saved sessions.
+- A Claude Code stop hook summary does not name `Stop` or `SubagentStop`.
+  Its runs are recorded with the trigger `Stop`. A single hook with output
+  is `blocked` if it stopped the turn, else `error`. When a summary lists
+  several hooks and some output, only hooks that the summary marks as
+  failed get an outcome.
+
 ## What this means for the renderer
 
 Three hosts, three capability sets, one result. The slots a pack writes map
