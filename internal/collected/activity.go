@@ -50,12 +50,15 @@ type CommandOnly struct {
 
 // Session is one transcript with its candidate work records.
 type Session struct {
-	ContextSampleIDs []string     `json:"context_sample_ids,omitzero"`
-	Facts            []Fact       `json:"facts,omitzero"`
-	Meta             SessionMeta  `json:"meta"`
-	Title            string       `json:"title"`
-	Tokens           Tokens       `json:"tokens"`
-	WorkRecords      []WorkRecord `json:"work_records"`
+	ContextSampleIDs []string    `json:"context_sample_ids,omitzero"`
+	Facts            []Fact      `json:"facts,omitzero"`
+	Meta             SessionMeta `json:"meta"`
+	// Started is the earliest timestamp in the whole transcript, before the
+	// window clips it, copied records of a resumed session included.
+	Started     time.Time    `json:"started,omitzero"`
+	Title       string       `json:"title"`
+	Tokens      Tokens       `json:"tokens"`
+	WorkRecords []WorkRecord `json:"work_records"`
 	// StartsBeforeWindow and EndsAfterWindow are set when the session has
 	// records before or after the window, which collection left out.
 	StartsBeforeWindow bool `json:"starts_before_window,omitempty"`

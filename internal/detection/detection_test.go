@@ -54,7 +54,7 @@ func embedded(t *testing.T) *pack.Set {
 }
 
 func TestCheckingAlonePropsesNothing(t *testing.T) {
-	run := detection.Checked(embedded(t), nil, time.Now())
+	run := detection.Checked(embedded(t), nil, nil, time.Now())
 	for _, r := range run.Recommendations {
 		assert.Empty(t, r.ItemID, "a model block is only run by Proposed")
 	}
@@ -125,7 +125,7 @@ func TestCheckedSavesWhereEachPackCameFrom(t *testing.T) {
 			require.Empty(t, set.Skipped())
 
 			kinds := map[string]string{}
-			for _, p := range detection.Checked(set, nil, time.Now()).Packs {
+			for _, p := range detection.Checked(set, nil, nil, time.Now()).Packs {
 				kinds[p.ID] = p.Kind
 			}
 			assert.Equal(t, string(kind), kinds["aaa/added"])
@@ -202,7 +202,7 @@ func TestACaseQuotesOnlyAPromptInTheWindow(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			r := windowed(applies(1))
 			tc.change(r)
-			f := planBeforeApply(t, detection.Checked(embedded(t), r, time.Now()))
+			f := planBeforeApply(t, detection.Checked(embedded(t), r, nil, time.Now()))
 			require.Len(t, f.Checks[0].Occurrences, 1, "the case stays")
 			assert.Equal(t, tc.want, f.Checks[0].Occurrences[0].Asked)
 			assert.Equal(t, "1", f.Figures["count"], "the figures stay")
@@ -215,7 +215,7 @@ func TestTheKeptCasesAreTheNewest(t *testing.T) {
 	for i := range in.Evidence {
 		in.Evidence[i].Timestamp = in.Evidence[i].Timestamp.Add(time.Duration(i/2) * time.Hour)
 	}
-	f := planBeforeApply(t, detection.Checked(embedded(t), in, time.Now()))
+	f := planBeforeApply(t, detection.Checked(embedded(t), in, nil, time.Now()))
 	got := f.Checks[0].Occurrences
 	require.Len(t, got, 20)
 	assert.Equal(t, "s24", got[0].SessionID, "newest first")
@@ -248,7 +248,7 @@ func TestCIRunsDoesNotDiluteAMiss(t *testing.T) {
 		Setup: &collected.Setup{Projects: map[string]collected.Config{repo: {CI: []collected.CIHit{{Tool: "tfsec", Where: collected.CIGitHubActions}}}}},
 	})
 	var got *store.Recommendation
-	run := detection.Checked(embedded(t), r, time.Now())
+	run := detection.Checked(embedded(t), r, nil, time.Now())
 	for i := range run.Recommendations {
 		if run.Recommendations[i].PatternID == "infracost/dont-widen-access" {
 			got = &run.Recommendations[i]
@@ -260,7 +260,7 @@ func TestCIRunsDoesNotDiluteAMiss(t *testing.T) {
 }
 
 func TestACodeFindingsFixPromptIsWrappedOnce(t *testing.T) {
-	f := planBeforeApply(t, detection.Checked(embedded(t), windowed(applies(1)), time.Now()))
+	f := planBeforeApply(t, detection.Checked(embedded(t), windowed(applies(1)), nil, time.Now()))
 	fix := f.Text[store.SlotFixPrompt]
 	assert.Equal(t, 1, strings.Count(fix, "Show me the exact change before you save it."))
 	assert.Contains(t, fix, "Read any file before you change it")
@@ -282,6 +282,6 @@ func TestCheckedAllKeepsEveryCase(t *testing.T) {
 		return -1
 	}
 	in := applies(25)
-	assert.Equal(t, 20, cases(detection.Checked(embedded(t), in, time.Now())))
-	assert.Equal(t, 25, cases(detection.CheckedAll(embedded(t), in, time.Now())))
+	assert.Equal(t, 20, cases(detection.Checked(embedded(t), in, nil, time.Now())))
+	assert.Equal(t, 25, cases(detection.CheckedAll(embedded(t), in, nil, time.Now())))
 }

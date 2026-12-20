@@ -18,7 +18,9 @@ import (
 	"github.com/infracost/dram/internal/detection"
 	"github.com/infracost/dram/internal/fsutil"
 	"github.com/infracost/dram/internal/pack"
+	"github.com/infracost/dram/internal/setuplog"
 	"github.com/infracost/dram/internal/store"
+	"github.com/infracost/dram/packs"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -130,7 +132,7 @@ func TestASecondPackRunsThroughTheSameRunner(t *testing.T) {
 }
 
 func TestNoGoCodeNamesAPack(t *testing.T) {
-	run := detection.Checked(fixturePack(t), nil, time.Now())
+	run := detection.Checked(fixturePack(t), nil, nil, time.Now())
 	require.Len(t, run.Packs, 1)
 	assert.Equal(t, "fixture/checks", run.Packs[0].ID)
 	assert.Empty(t, run.Recommendations, "no history, so nothing was counted")
@@ -649,4 +651,72 @@ func TestAPathRegistryPackIsNotAWorkingPack(t *testing.T) {
 	for _, p := range next.Packs {
 		assert.Empty(t, p.Source, "only a working pack records its directory")
 	}
+}
+
+// builtinPacks is the embedded packs, whose patterns name mechanisms.
+func builtinPacks(t *testing.T) *pack.Set {
+	t.Helper()
+	set, err := pack.LoadSet(packs.FS(), packs.Roots)
+	require.NoError(t, err)
+	return set
+}
+
+func setupHistory(t *testing.T, w *StateDir) []byte {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(w.Path, setuplog.Name))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	require.NoError(t, err)
+	return b
+}
+
+func TestASavedRunRecordsTheSetupItObserved(t *testing.T) {
+	w, _ := fixtureStateDir(t)
+	_, err := checked(t, w, fixtureConfig(w), builtinPacks(t))
+	require.NoError(t, err)
+	h := setuplog.Load(w.Path, time.Now())
+	require.Len(t, h.Observations, 1, "one observation for the one scope, though nothing was counted")
+	assert.NotEmpty(t, h.Observations[0].Mechanisms)
+	assert.NotContains(t, string(setupHistory(t, w)), filepath.Dir(w.Path), "no raw path is stored")
+}
+
+func TestARunWithNoSaveRecordsNoSetup(t *testing.T) {
+	w, _ := fixtureStateDir(t)
+	p, err := w.Begin(context.Background(), RunOptions{Config: fixtureConfig(w), Packs: builtinPacks(t), NoSave: true})
+	require.NoError(t, err)
+	defer p.Close()
+	_, err = p.Check(context.Background())
+	require.NoError(t, err)
+	assert.Nil(t, setupHistory(t, w))
+}
+
+// A saved run with a working pack reads the history but leaves what the
+// installed packs recorded as it was.
+func TestASavedLocalPackRunLeavesTheHistoryAlone(t *testing.T) {
+	w, _ := fixtureStateDir(t)
+	_, err := checked(t, w, fixtureConfig(w), builtinPacks(t))
+	require.NoError(t, err)
+	before := setupHistory(t, w)
+	require.NotNil(t, before)
+
+	dir := filepath.Join("..", "eval", "testdata", "fixture")
+	local, err := pack.LoadAll(packs.FS(), packs.Roots, []pack.Source{{ID: dir, Dir: dir, Kind: pack.KindLocal}}, pack.Policy{})
+	require.NoError(t, err)
+	_, err = checked(t, w, fixtureConfig(w), local)
+	require.NoError(t, err)
+	assert.Equal(t, before, setupHistory(t, w))
+}
+
+// A history that cannot be read costs the credit it held, never the run.
+func TestACorruptHistoryKeepsTheRunsFindings(t *testing.T) {
+	w, _ := fixtureStateDir(t)
+	require.NoError(t, os.MkdirAll(w.Path, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(w.Path, setuplog.Name), []byte("{not json"), 0o600))
+	run, err := checked(t, w, fixtureConfig(w), fixturePack(t))
+	require.NoError(t, err)
+	assert.Len(t, run.Recommendations, 1)
+	_, err = checked(t, w, fixtureConfig(w), builtinPacks(t))
+	require.NoError(t, err)
+	assert.Len(t, setuplog.Load(w.Path, time.Now()).Observations, 1, "the next eligible run starts the history again")
 }

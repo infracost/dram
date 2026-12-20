@@ -16,9 +16,12 @@ import (
 
 	"github.com/infracost/dram/internal/blocks/checks"
 	"github.com/infracost/dram/internal/blocks/propose"
+	"github.com/infracost/dram/internal/collected"
 	"github.com/infracost/dram/internal/detection"
 	"github.com/infracost/dram/internal/pack"
+	"github.com/infracost/dram/internal/setuplog"
 	"github.com/infracost/dram/internal/store"
+	"github.com/infracost/dram/internal/tasks"
 	"github.com/infracost/dram/packs"
 )
 
@@ -259,7 +262,44 @@ func judge(fsys fs.FS, set *pack.Set, fixture string) (*store.Run, error) {
 	if err != nil {
 		return nil, err
 	}
-	return detection.Checked(set, r, time.Now()), nil
+	return detection.Checked(set, r, synthetic(set, r), time.Now()), nil
+}
+
+// synthetic is a fixture's setup as setup history: one observation per scope,
+// dated at the fixture's first session start, so the case's sessions are
+// judged as a run would judge them. A session without a start takes the
+// earliest timestamp of the evidence its work records cite.
+func synthetic(set *pack.Set, r *collected.Report) *setuplog.History {
+	h := &setuplog.History{SchemaVersion: setuplog.SchemaVersion}
+	if r.Activity == nil {
+		return h
+	}
+	at := tasks.EvidenceByID(r)
+	var first time.Time
+	for i := range r.Activity.Sessions {
+		s := &r.Activity.Sessions[i]
+		if s.Started.IsZero() {
+			s.Started = earliest(s.WorkRecords, at)
+		}
+		if !s.Started.IsZero() && (first.IsZero() || s.Started.Before(first)) {
+			first = s.Started
+		}
+	}
+	h.Observations = detection.Observe(set, r, first)
+	return h
+}
+
+// earliest is the first timestamp among the work records' evidence.
+func earliest(works []collected.WorkRecord, at map[string]*collected.Evidence) time.Time {
+	var out time.Time
+	for _, w := range works {
+		for _, id := range w.EvidenceIDs {
+			if e := at[id]; e != nil && !e.Timestamp.IsZero() && (out.IsZero() || e.Timestamp.Before(out)) {
+				out = e.Timestamp
+			}
+		}
+	}
+	return out
 }
 
 func findingOf(run *store.Run, id string) *store.Recommendation {

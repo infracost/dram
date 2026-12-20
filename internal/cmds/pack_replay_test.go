@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/infracost/dram/internal/setuplog"
 	"github.com/infracost/dram/internal/store"
 )
 
@@ -71,6 +72,8 @@ func TestReplayShowsOnlyTheWorkingPacksEdit(t *testing.T) {
 	assert.Equal(t, "infracost/plan-before-apply", v.Changes[0].Pattern)
 	assert.NotEqual(t, v.Changes[0].Was, v.Changes[0].Now)
 	assert.Equal(t, "opportunity 1", v.Changes[0].Was)
+	_, err := os.Stat(filepath.Join(state, setuplog.Name))
+	assert.ErrorIs(t, err, os.ErrNotExist, "replay records no setup history")
 }
 
 func TestReplayOfAnUnchangedPackSaysNothingChanged(t *testing.T) {

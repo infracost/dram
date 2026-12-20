@@ -22,8 +22,8 @@ type Run struct {
 	Window        Window    `json:"window"`
 	// Sessions is how many sessions the run read.
 	Sessions int `json:"sessions"`
-	// SetupReadAt is when the configuration behind HeldBy was read. It is read
-	// at run time, so a later run over the same history can differ.
+	// SetupReadAt is when this run read the current setup. HeldBy comes from
+	// the setup history, not from this read.
 	SetupReadAt time.Time `json:"setup_read_at,omitzero"`
 	// Packs are the packs that produced this run, stamped with the version
 	// each was at, so a later pack release cannot change what this run said.
@@ -145,8 +145,9 @@ type Recommendation struct {
 	// the order the pattern lists them. A model item files the cases it
 	// cites under one check whose block is propose.
 	Checks []Check `json:"checks"`
-	// HeldBy are the continuous.mechanisms in place for every session the
-	// pattern applied to, by id, whatever Status says about past calls.
+	// HeldBy are the continuous.mechanisms, by id, that passed in the setup
+	// observed before each session the pattern applied to, whatever Status
+	// says about past calls.
 	HeldBy []string `json:"held_by,omitempty"`
 	// Figures are the counts the text was filled from, kept so a renderer
 	// can show them its own way.
