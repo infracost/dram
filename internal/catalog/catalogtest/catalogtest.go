@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/infracost/dram/internal/catalog"
 )
@@ -33,10 +34,10 @@ func Activate() {
 		panic(err)
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
-	if err := write(dir); err != nil {
+	if err := write(dir, fixture); err != nil {
 		panic(err)
 	}
-	if c := catalog.Init(context.Background(), dir, false); c.Origin() != catalog.OriginCache {
+	if c := catalog.Init(context.Background(), dir, catalog.Offline); c.Origin() != catalog.OriginCache {
 		panic("catalogtest: the fixture did not load")
 	}
 }
@@ -45,15 +46,29 @@ func Activate() {
 // prices with it.
 func Seed(t testing.TB, stateDir string) {
 	t.Helper()
-	if err := write(stateDir); err != nil {
+	if err := write(stateDir, fixture); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// write caches the fixture catalog in dir.
-func write(dir string) error {
+// SeedAt caches the fixture catalog in stateDir as if taken at takenAt.
+func SeedAt(t testing.TB, stateDir string, takenAt time.Time) {
+	t.Helper()
+	c := Catalog(t)
+	c.TakenAt = takenAt
+	b, err := c.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := write(stateDir, b); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// write caches the catalog bytes b in dir.
+func write(dir string, b []byte) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, catalog.CacheFile), fixture, 0o600)
+	return os.WriteFile(filepath.Join(dir, catalog.CacheFile), b, 0o600)
 }

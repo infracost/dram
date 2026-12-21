@@ -290,3 +290,39 @@ plugin hands what it reads to a model, so a pack's free text (`name`,
 `section`) and a local pack's directory stay out, even for a pack that found
 nothing. A `repo` that is a path registry's directory on this machine is left
 out of `packs[]` too.
+
+## The plugin spend read
+
+`stats --json --since T [--until T]` emits the month's spend that the plugin's
+status line and budget band read. It reads the histories and saves no run.
+
+| Field | Meaning |
+| --- | --- |
+| `window` | `start` and `end` of the period that was priced. |
+| `sessions` | Sessions with usage in the window. |
+| `low_usd`, `high_usd` | The spend at API price as a range. The plugin reads `high_usd`. |
+| `unpriced_records` | Usage records with no published price. They are not in `low_usd` or `high_usd`. |
+| `by_source` | The same figures for each agent. |
+| `unreadable_files` | History files that could not be read. |
+| `catalog_unavailable` | Set when no price catalog is cached or fetched. Then every record is unpriced, and the plugin shows the budget as not measured. |
+| `catalog` | Absent when `catalog_unavailable` is set. `taken_at` is when the prices were fetched. `stale` is true when they are more than 3 days old. With `DRAM_CATALOG=off`, `stale` is always false, because no fetch can refresh them. |
+| `unverified_packs` | Loaded packs whose prompt text comes from a source that is neither built in nor allowed. |
+
+`stats` fetches prices so that the status line does not depend on a run:
+
+- If the cached catalog is less than 24 hours old, `stats` does not fetch.
+- Else it fetches from cost.dev: 1 request for the model list, then 1
+  request for each model with tiered prices, 8 at a time. With a cached
+  catalog, the fetch stops after 5 seconds. With none, it stops after 20
+  seconds.
+- If the fetch fails, or leaves tier prices unknown, `stats` writes
+  `cost-dev-models.failed` in the state directory and does not fetch again for
+  1 hour. `dram run` ignores this file and always tries.
+- If the fetch leaves tier prices unknown and the cache has all of them,
+  `stats` keeps the cache.
+- A fetch with all tier prices known removes `cost-dev-models.failed`.
+
+So `stats` writes `cost-dev-models.json` and `cost-dev-models.failed` in the
+state directory, and it fetches from cost.dev once a day. A proxy policy must
+allow `/v1/models` and `/v1/models/<id>`. Set `DRAM_CATALOG=off` to stop all
+requests.

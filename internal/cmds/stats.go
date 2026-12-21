@@ -45,7 +45,7 @@ func statsCommand(g *globals) *cobra.Command {
 		Hidden: true,
 		Short:  "Show live figures from your session histories, such as spend at API price since a date",
 		Long: "Show figures read straight from the histories: what the usage recorded from --since to --until would cost at published API prices, for every source and project.\n" +
-			"Personal sessions are counted, as in the report's cost. Reads logs and the parse cache; runs no agent, saves nothing and makes no network request.",
+			"Personal sessions are counted, as in the report's cost. Reads logs and the parse cache and runs no agent. When the cached prices are missing or a day old, it fetches new ones from the catalog (5s at most with cached prices, 20s with none) and saves them.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			f := cmd.Flags()

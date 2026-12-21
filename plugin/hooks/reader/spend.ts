@@ -6,6 +6,15 @@ import { SPEND_FRESH_MS, STATS_TIMEOUT_MS, type Settings } from '../state'
 import { writeSpend } from '../store'
 import { runCli } from './cli'
 
+/** The fields of `dram stats --json` the plugin reads. */
+type StatsOutput = {
+  high_usd: string
+  unpriced_records?: number
+  catalog_unavailable?: boolean
+  catalog?: { taken_at: string | null; stale: boolean }
+  unverified_packs?: string[]
+}
+
 /**
  * Reads this month's spend from `dram stats` at the high estimate, with the session's cost at
  * the read. Stats stops at the session's reading, so spend during a slow read isn't counted twice. A
@@ -17,18 +26,28 @@ export async function loadSpend($: EngineInterface, settings: Settings): Promise
   const since = monthStart(now)
   const sessionUsd = sessionUsdOf(await $.session.usage())
   let spent: Spend | null = null
+  let isUnpriced = false
   try {
     const run = await runCli($, settings, ['stats', '--since', since.toISOString(), '--until', now.toISOString()], { timeoutMs: STATS_TIMEOUT_MS })
-    const out =
-      run?.exitCode === 0 ? (JSON.parse(run.stdout) as { high_usd: string; catalog_unavailable?: boolean; unverified_packs?: string[] }) : null
-    if (out?.catalog_unavailable) throw new Error('no prices cached yet; run dram run once with network access')
+    const out = run?.exitCode === 0 ? (JSON.parse(run.stdout) as StatsOutput) : null
+    if (out?.catalog_unavailable) {
+      isUnpriced = true
+      throw new Error('no prices cached and the price catalog could not be reached')
+    }
     const usd = out ? Number(out.high_usd) : NaN
     if (!Number.isFinite(usd)) throw new Error(run ? `exit ${run.exitCode}: ${run.stderr.trim()}` : 'no output')
-    spent = { usd, since: since.getTime(), sessionUsd, unverifiedPacks: out?.unverified_packs ?? [] }
+    spent = {
+      usd,
+      since: since.getTime(),
+      sessionUsd,
+      unverifiedPacks: out?.unverified_packs ?? [],
+      ...(out?.catalog?.stale && out.catalog.taken_at ? { pricesFrom: out.catalog.taken_at } : {}),
+      unpricedRecords: out?.unpriced_records ?? 0,
+    }
   } catch (error) {
     $.ui.log(`dram stats gave no spend: ${String(error)}`)
   }
-  await writeSpend($, spent)
+  await writeSpend($, spent, isUnpriced)
   return spent
 }
 

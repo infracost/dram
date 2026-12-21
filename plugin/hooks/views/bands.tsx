@@ -5,7 +5,7 @@ import { exceptionRequest, sendOnFallback } from '../exception'
 import { snoozeRec } from '../reader/recs'
 import { background, type Settings } from '../state'
 import { readBudgetRemindAt, readHeld, readHint, readIsBudgetDismissed, readSnapshot, writeBudgetRemindAt, writeHeld, writeHint, writeIsBudgetDismissed } from '../store'
-import { capitalized, limitText, nextStep } from '../text'
+import { capitalized, limitText, nextStep, units } from '../text'
 import { bandFrame, meter } from './kit'
 import { FILL, ON_FILL, TEXT_KEYS } from './palette'
 
@@ -100,11 +100,12 @@ export async function aboveBand($: EngineInterface, t: Kit, settings: Settings, 
   const budgetAt = (await readBudgetRemindAt($)) ?? settings.budgetWarnPercent
   if (budget && settings.budgetLevel !== 'monitor' && budget.percent >= budgetAt && !(await readIsBudgetDismissed($))) {
     const remindAt = Math.min(100, nextStep(budget.percent, 10))
+    const unpriced = budget.kind === 'monthly' && latest.unpricedRecords ? ` ${units(latest.unpricedRecords, 'usage record')} ${latest.unpricedRecords === 1 ? 'has' : 'have'} no price and ${latest.unpricedRecords === 1 ? "isn't" : "aren't"} counted.` : ''
     return nudgeBand(
       t,
       `▲ ${limitText(budget)}`,
       budget.percent,
-      "Shorter sessions and a smaller model for routine work stretch what's left.",
+      `Shorter sessions and a smaller model for routine work stretch what's left.${unpriced}`,
       [
         { key: 'summary', label: 'Show summary', onPress: openSummary },
         ...(remindAt < 100 ? [{ key: 'remind', label: `Remind me at ${remindAt}%`, onPress: () => writeBudgetRemindAt($, remindAt) }] : []),

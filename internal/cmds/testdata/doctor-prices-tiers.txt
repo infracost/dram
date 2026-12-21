@@ -1,0 +1,6 @@
+
+  Prices
+  !  From 20 Dec: some tier prices are unknown, so that usage is not counted
+     →  Run dram run with network access to fetch them
+
+  1 warning found.

@@ -18,6 +18,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/infracost/dram/internal/agent"
 	"github.com/infracost/dram/internal/auth"
+	"github.com/infracost/dram/internal/catalog"
 	"github.com/infracost/dram/internal/collected"
 	"github.com/infracost/dram/internal/config"
 	"github.com/infracost/dram/internal/fsutil"
@@ -48,13 +49,15 @@ type doctorInput struct {
 	// token file without a network call; loginErr says why there is none.
 	login    *auth.Identity
 	loginErr error
+	// prices is the cached price catalog, nil when none.
+	prices *catalog.Catalog
 }
 
 func doctorCommand(g *globals) *cobra.Command {
 	c := &cobra.Command{
 		Use:   "doctor",
 		Short: "Check agents, logs, git, the schedule and the last run",
-		Long:  "Check what Dram needs: agent CLIs, history locations, git, the background run and the last report.\nDoctor only reports; run setup to fix what it finds.",
+		Long:  "Check what Dram needs: agent CLIs, history locations, git, the background run, the last report and the cached prices.\nDoctor only reports; run setup to fix what it finds.",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			w := g.stateDir()
@@ -76,10 +79,7 @@ func doctorCommand(g *globals) *cobra.Command {
 			} else {
 				renderDoctor(cmd.OutOrStdout(), result)
 			}
-			if failed := result.count(statusFail); failed > 0 {
-				return fmt.Errorf("%w: %d checks failed", ErrReported, failed)
-			}
-			return nil
+			return result.exitErr()
 		},
 	}
 	return c
@@ -87,7 +87,7 @@ func doctorCommand(g *globals) *cobra.Command {
 
 func gatherDoctorInput(ctx context.Context, w *pipeline.StateDir, s *config.Settings) doctorInput {
 	_, saveErr := os.Stat(filepath.Join(w.Path, config.SettingsFile))
-	in := doctorInput{stateDir: w, saved: saveErr == nil, telemetry: telemetryConsent(s)}
+	in := doctorInput{stateDir: w, saved: saveErr == nil, telemetry: telemetryConsent(s), prices: catalog.Cached(w.Path)}
 	if latest, err := store.LoadLatest(w.Path); err == nil {
 		in.latest = latest
 	}
@@ -150,6 +150,7 @@ func doctorCategories(ctx context.Context, in doctorInput) []doctorCategory {
 		{Name: "Git", Results: []doctorResult{vcs}},
 		{Name: "Background run", Results: []doctorResult{background}},
 		{Name: "Last report", Results: []doctorResult{latestResult(in.latest)}},
+		{Name: "Prices", Results: []doctorResult{pricesResult(in.prices, time.Now(), catalog.NetworkOff())}},
 		{Name: "Infracost Cloud", Results: []doctorResult{loginCheck(in.login, in.loginErr)}},
 		{Name: "Telemetry", Results: []doctorResult{telemetryResult(in.telemetry)}},
 	}
@@ -294,6 +295,27 @@ func latestResult(r *store.Run) doctorResult {
 	return doctorResult{Status: statusPass, Label: text.Time(r.FinishedAt), Detail: ui.Dim(ansi.Truncate(strings.Join(parts, ", "), detailWidth, "…"))}
 }
 
+// pricesResult says how old the cached prices are. No prices is a warning, not
+// a fail, so doctor passes on a new install.
+func pricesResult(c *catalog.Catalog, now time.Time, networkOff bool) doctorResult {
+	refresh := "Run " + config.CommandName + " run with network access to fetch them"
+	if networkOff {
+		refresh = catalog.EnvVar + "=off stops fetches; unset it, then run " + config.CommandName + " run with network access"
+	}
+	switch {
+	case c == nil:
+		return doctorResult{Status: statusWarning, Label: "None cached yet", Hint: refresh}
+	case c.TakenAt.IsZero():
+		return doctorResult{Status: statusWarning, Label: "Age unknown", Detail: "the cache has no fetch date", Hint: refresh}
+	case c.Stale(now):
+		// The year, because old prices can be from an earlier year.
+		return doctorResult{Status: statusWarning, Label: "From " + text.Date(c.TakenAt) + c.TakenAt.Local().Format(" 2006"), Detail: "older than " + text.Plural(int(catalog.StaleAfter/(24*time.Hour)), "day"), Hint: refresh}
+	case c.TiersUnknown():
+		return doctorResult{Status: statusWarning, Label: "From " + text.Date(c.TakenAt), Detail: "some tier prices are unknown, so that usage is not counted", Hint: refresh}
+	}
+	return doctorResult{Status: statusPass, Label: "From " + text.Date(c.TakenAt)}
+}
+
 // updateCommands is how each agent is updated from a terminal.
 var updateCommands = map[string]string{
 	config.Claude:  "claude update",
@@ -390,6 +412,14 @@ func (r doctorReport) count(s doctorStatus) int {
 		}
 	}
 	return n
+}
+
+// exitErr makes doctor exit non-zero when any check failed.
+func (r doctorReport) exitErr() error {
+	if failed := r.count(statusFail); failed > 0 {
+		return fmt.Errorf("%w: %d checks failed", ErrReported, failed)
+	}
+	return nil
 }
 
 func doctorStatusIcon(s doctorStatus, paint func(func(string) string, string) string) string {

@@ -60,7 +60,7 @@ func (d *StateDir) Begin(ctx context.Context, o RunOptions) (*Run, error) {
 
 func (p *Run) collect(ctx context.Context) error {
 	d := p.d
-	catalog.Init(ctx, d.Path, true)
+	catalog.Init(ctx, d.Path, catalog.Always)
 	if err := tasks.LoadSelfCallMarker(d.Path, true); err != nil {
 		return err
 	}
@@ -171,7 +171,7 @@ func (d *StateDir) parseCacheDir() string { return filepath.Join(d.Path, "cache"
 // Preview is what a run would do: the packs and patterns that would run, and
 // the sessions they would run over. It takes no lock and writes nothing.
 func (d *StateDir) Preview(ctx context.Context, cfg config.RunConfig) (*collected.Report, error) {
-	catalog.Init(ctx, d.Path, false)
+	catalog.Init(ctx, d.Path, catalog.Offline)
 	_ = tasks.LoadSelfCallMarker(d.Path, false)
 	return d.report(ctx, cfg)
 }

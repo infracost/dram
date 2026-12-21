@@ -307,3 +307,220 @@ func TestLoadRefreshesACacheTakenInTheFuture(t *testing.T) {
 		t.Fatalf("a cache taken in the future must not count as fresh: origin %q", c.Origin())
 	}
 }
+
+func TestLoadIfStale(t *testing.T) {
+	t0 := time.Date(2027, 1, 2, 0, 0, 0, 0, time.UTC)
+	stamped := func(dir string) bool {
+		_, err := os.Stat(filepath.Join(dir, StampFile))
+		return err == nil
+	}
+	// seed caches a catalog taken at t0.
+	seed := func(t *testing.T, dir string) {
+		t.Helper()
+		s, _ := fakeCostDev(t, nil)
+		load(context.Background(), dir, options{BaseURL: s.URL, Now: func() time.Time { return t0 }})
+	}
+	tests := []struct {
+		name string
+		run  func(t *testing.T, dir string)
+	}{
+		{"a fresh cache makes no request", func(t *testing.T, dir string) {
+			seed(t, dir)
+			s, calls := fakeCostDev(t, nil)
+			load(context.Background(), dir, options{BaseURL: s.URL, IfStale: true, Now: func() time.Time { return t0.Add(time.Hour) }})
+			if calls.Load() != 0 {
+				t.Fatalf("%d requests", calls.Load())
+			}
+		}},
+		{"a stale cache fetches once, then not again", func(t *testing.T, dir string) {
+			seed(t, dir)
+			s, calls := fakeCostDev(t, nil)
+			o := options{BaseURL: s.URL, IfStale: true, Now: func() time.Time { return t0.Add(25 * time.Hour) }}
+			if c := load(context.Background(), dir, o); c.Origin() != originNetwork {
+				t.Fatalf("origin %q", c.Origin())
+			}
+			before := calls.Load()
+			if c := load(context.Background(), dir, o); c.Origin() != OriginCache || calls.Load() != before {
+				t.Fatalf("origin %q, %d new requests", c.Origin(), calls.Load()-before)
+			}
+		}},
+		{"a missing cache fetches", func(t *testing.T, dir string) {
+			s, calls := fakeCostDev(t, nil)
+			if c := load(context.Background(), dir, options{BaseURL: s.URL, IfStale: true}); c.Origin() != originNetwork || calls.Load() == 0 {
+				t.Fatalf("origin %q", c.Origin())
+			}
+		}},
+		{"a failing server leaves the stale cache in use and writes the stamp", func(t *testing.T, dir string) {
+			seed(t, dir)
+			var fail atomic.Bool
+			fail.Store(true)
+			s, _ := fakeCostDev(t, &fail)
+			c := load(context.Background(), dir, options{BaseURL: s.URL, IfStale: true, Now: func() time.Time { return t0.Add(48 * time.Hour) }})
+			if c.Origin() != OriginCache || !stamped(dir) {
+				t.Fatalf("origin %q, stamped %v", c.Origin(), stamped(dir))
+			}
+		}},
+		{"a server that hangs past the timeout writes the stamp", func(t *testing.T, dir string) {
+			seed(t, dir)
+			block := make(chan struct{})
+			s := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				select {
+				case <-block:
+				case <-r.Context().Done():
+				}
+			}))
+			defer s.Close()
+			defer close(block)
+			ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+			defer cancel()
+			c := load(ctx, dir, options{BaseURL: s.URL, IfStale: true, Now: func() time.Time { return t0.Add(48 * time.Hour) }})
+			if c.Origin() != OriginCache || !stamped(dir) {
+				t.Fatalf("origin %q, stamped %v", c.Origin(), stamped(dir))
+			}
+		}},
+		{"a cancelled caller writes no stamp", func(t *testing.T, dir string) {
+			seed(t, dir)
+			s, _ := fakeCostDev(t, nil)
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			c := load(ctx, dir, options{BaseURL: s.URL, IfStale: true, Now: func() time.Time { return t0.Add(48 * time.Hour) }})
+			if c.Origin() != OriginCache || stamped(dir) {
+				t.Fatalf("origin %q, stamped %v", c.Origin(), stamped(dir))
+			}
+		}},
+		{"tiers left unknown keep a cache with every tier known", func(t *testing.T, dir string) {
+			seed(t, dir)
+			// Other base prices, so the fetch cannot reuse the cached tiers.
+			c := readCache(filepath.Join(dir, CacheFile))
+			for i := range c.Models {
+				if c.Models[i].ID == "openai:gpt-9" {
+					c.Models[i].Prices.Input = "0.5"
+				}
+			}
+			writeCache(filepath.Join(dir, CacheFile), c)
+			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if strings.HasPrefix(r.URL.Path, "/v1/models/") {
+					http.Error(w, "nope", http.StatusInternalServerError)
+					return
+				}
+				_, _ = w.Write([]byte(listBody))
+			}))
+			defer s.Close()
+			got := load(context.Background(), dir, options{BaseURL: s.URL, IfStale: true, Now: func() time.Time { return t0.Add(48 * time.Hour) }})
+			if gpt, _ := got.Lookup("gpt-9"); got.Origin() != OriginCache || gpt.TiersUnknown || !stamped(dir) {
+				t.Fatalf("origin %q, %+v, stamped %v", got.Origin(), gpt, stamped(dir))
+			}
+		}},
+		{"tiers left unknown write the stamp", func(t *testing.T, dir string) {
+			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if strings.HasPrefix(r.URL.Path, "/v1/models/") {
+					http.Error(w, "nope", http.StatusInternalServerError)
+					return
+				}
+				_, _ = w.Write([]byte(listBody))
+			}))
+			defer s.Close()
+			c := load(context.Background(), dir, options{BaseURL: s.URL, IfStale: true, Now: func() time.Time { return t0 }})
+			if !c.TiersUnknown() || !stamped(dir) {
+				t.Fatalf("tiers unknown %v, stamped %v", c.TiersUnknown(), stamped(dir))
+			}
+		}},
+		{"the stamp holds off a fetch for an hour", func(t *testing.T, dir string) {
+			seed(t, dir)
+			writeStamp(filepath.Join(dir, StampFile), t0.Add(48*time.Hour))
+			s, calls := fakeCostDev(t, nil)
+			now := t0.Add(48*time.Hour + 59*time.Minute)
+			o := options{BaseURL: s.URL, IfStale: true, Now: func() time.Time { return now }}
+			if c := load(context.Background(), dir, o); c.Origin() != OriginCache || calls.Load() != 0 {
+				t.Fatalf("origin %q after %d requests", c.Origin(), calls.Load())
+			}
+			now = t0.Add(49 * time.Hour)
+			if c := load(context.Background(), dir, o); c.Origin() != originNetwork {
+				t.Fatalf("an expired stamp must not block a fetch: origin %q", c.Origin())
+			}
+		}},
+		{"a stamp in the future does not block a fetch", func(t *testing.T, dir string) {
+			seed(t, dir)
+			writeStamp(filepath.Join(dir, StampFile), t0.Add(72*time.Hour))
+			s, _ := fakeCostDev(t, nil)
+			if c := load(context.Background(), dir, options{BaseURL: s.URL, IfStale: true, Now: func() time.Time { return t0.Add(48 * time.Hour) }}); c.Origin() != originNetwork {
+				t.Fatalf("origin %q", c.Origin())
+			}
+		}},
+		{"a successful fetch deletes the stamp", func(t *testing.T, dir string) {
+			writeStamp(filepath.Join(dir, StampFile), t0.Add(-2*time.Hour))
+			s, _ := fakeCostDev(t, nil)
+			load(context.Background(), dir, options{BaseURL: s.URL, IfStale: true, Now: func() time.Time { return t0 }})
+			if stamped(dir) {
+				t.Fatal("stamp kept")
+			}
+		}},
+		{"Always fetches inside the backoff", func(t *testing.T, dir string) {
+			seed(t, dir)
+			now := t0.Add(48 * time.Hour)
+			writeStamp(filepath.Join(dir, StampFile), now)
+			s, _ := fakeCostDev(t, nil)
+			if c := load(context.Background(), dir, options{BaseURL: s.URL, Now: func() time.Time { return now }}); c.Origin() != originNetwork {
+				t.Fatalf("origin %q", c.Origin())
+			}
+		}},
+		{"a corrupt stamp does not block a fetch", func(t *testing.T, dir string) {
+			if err := os.WriteFile(filepath.Join(dir, StampFile), []byte("junk"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			s, _ := fakeCostDev(t, nil)
+			if c := load(context.Background(), dir, options{BaseURL: s.URL, IfStale: true, Now: func() time.Time { return t0 }}); c.Origin() != originNetwork {
+				t.Fatalf("origin %q", c.Origin())
+			}
+		}},
+		{"Always writes no stamp after a failure", func(t *testing.T, dir string) {
+			var fail atomic.Bool
+			fail.Store(true)
+			s, _ := fakeCostDev(t, &fail)
+			load(context.Background(), dir, options{BaseURL: s.URL, Now: func() time.Time { return t0 }})
+			if stamped(dir) {
+				t.Fatal("stamp written")
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.run(t, t.TempDir())
+		})
+	}
+}
+
+func TestInitIfStaleOfflineWritesNoStamp(t *testing.T) {
+	t.Setenv(EnvVar, "off")
+	dir := t.TempDir()
+	if c := Init(context.Background(), dir, IfStale); c.Origin() != OriginUnavailable {
+		t.Fatalf("origin %q", c.Origin())
+	}
+	if _, err := os.Stat(filepath.Join(dir, StampFile)); !os.IsNotExist(err) {
+		t.Fatalf("stamp written: %v", err)
+	}
+}
+
+func TestStaleAndCached(t *testing.T) {
+	now := time.Date(2027, 1, 10, 0, 0, 0, 0, time.UTC)
+	for _, tt := range []struct {
+		age  time.Duration
+		want bool
+	}{{48 * time.Hour, false}, {72 * time.Hour, false}, {73 * time.Hour, true}, {-time.Hour, false}} {
+		if got := (&Catalog{TakenAt: now.Add(-tt.age)}).Stale(now); got != tt.want {
+			t.Errorf("age %s: stale %v", tt.age, got)
+		}
+	}
+	if (&Catalog{}).Stale(now) {
+		t.Error("a catalog with no TakenAt must not be stale")
+	}
+	dir := t.TempDir()
+	if Cached(dir) != nil {
+		t.Fatal("no cache must read as nil")
+	}
+	s, _ := fakeCostDev(t, nil)
+	load(context.Background(), dir, options{BaseURL: s.URL})
+	if c := Cached(dir); c == nil || c.Origin() != OriginCache {
+		t.Fatal("cache not read")
+	}
+}

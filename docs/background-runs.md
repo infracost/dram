@@ -29,8 +29,9 @@ When the budget is used up, runs reuse earlier reviews until older ones age
 out.
 
 Prices come from cost.dev. Dram fetches them at most once a day and keeps
-them in the state directory. Until a run has reached cost.dev once, nothing
-is priced and no new reviews run.
+them in the state directory. A run fetches them, and so does the plugin's
+spend read (`dram stats`). Until one of them has reached cost.dev once,
+nothing is priced and no new reviews run.
 
 ```sh
 dram config set budget.usd_30d 200  # raise the budget

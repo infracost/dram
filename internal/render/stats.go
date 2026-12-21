@@ -7,6 +7,7 @@ import (
 
 	"github.com/infracost/dram/internal/collected"
 	"github.com/infracost/dram/internal/config"
+	"github.com/infracost/dram/internal/text"
 )
 
 // Stats prints Stats: the total, then each source with usage.
@@ -31,6 +32,11 @@ func Stats(w io.Writer, s *collected.Stats) error {
 		}
 	case s.UnpricedRecords > 0:
 		if _, err := fmt.Fprintf(w, "%d usage records have no published price and are not counted.\n", s.UnpricedRecords); err != nil {
+			return err
+		}
+	}
+	if c := s.Catalog; c != nil && c.Stale && c.TakenAt != nil {
+		if _, err := fmt.Fprintf(w, "Prices from %s.\n", text.Date(*c.TakenAt)); err != nil {
 			return err
 		}
 	}

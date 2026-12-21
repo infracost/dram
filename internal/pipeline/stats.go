@@ -16,11 +16,13 @@ import (
 // zero or later, for every source and project, personal sessions included as
 // the report's cost includes them.
 // The sources setting is ignored on purpose, so a budget counts every source.
-// It reads the parse cache but writes nothing, runs no model and fetches no
-// catalog: it prices with the cached catalog of any age, if there is one.
+// It reads the parse cache and runs no model. When the cached catalog is
+// missing or a day old it fetches one (5s at most with a cached catalog, 20s
+// with none), not within an hour of a failed fetch, and writes the catalog cache and failure stamp. Else it
+// prices with the cached catalog of any age, if there is one.
 func (d *StateDir) Stats(ctx context.Context, cfg config.RunConfig, since, until time.Time) (*collected.Stats, error) {
 	cfg.Workspace, cfg.Sources = "", nil
-	catalog.Init(ctx, d.Path, false)
+	cat := catalog.Init(ctx, d.Path, catalog.IfStale)
 	_ = tasks.LoadSelfCallMarker(d.Path, false)
 	end := time.Now().UTC()
 	if !until.IsZero() && until.Before(end) {
@@ -29,6 +31,13 @@ func (d *StateDir) Stats(ctx context.Context, cfg config.RunConfig, since, until
 	out, err := stats(ctx, cfg, since, end, parseCache{dir: d.parseCacheDir(), readOnly: true})
 	if err != nil {
 		return nil, err
+	}
+	if len(cat.Models) > 0 {
+		out.Catalog = &collected.StatsCatalog{Stale: !catalog.NetworkOff() && cat.Stale(time.Now())}
+		if !cat.TakenAt.IsZero() {
+			at := cat.TakenAt.UTC()
+			out.Catalog.TakenAt = &at
+		}
 	}
 	return out, nil
 }

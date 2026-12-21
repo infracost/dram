@@ -209,3 +209,61 @@ test('an enforced budget used up at its last reading stays held when stats then 
   await clock.settle()
   expect(await submit($, 'go')).toEqual(HELD)
 })
+
+test('a stale catalog names the date its prices are from', async ($, on) => {
+  const { clock } = engine(on, { usage: () => usageAt(20000), infracost: { spend: { ...SPEND, catalog: { taken_at: '2026-10-17T12:00:00Z', stale: true } } } })
+  await start($, clock)
+  await turn($, 't1')
+  expect(await closingLine($, 'line-1')).toContain('This month $301, this turn $0.00, prices from Oct 17')
+})
+
+test('a stale catalog from an earlier year names the year', async ($, on) => {
+  const { clock } = engine(on, { usage: () => usageAt(20000), infracost: { spend: { ...SPEND, catalog: { taken_at: '2025-12-16T12:00:00Z', stale: true } } } })
+  await start($, clock)
+  await turn($, 't1')
+  expect(await closingLine($, 'line-1')).toContain('prices from Dec 16 2025')
+})
+
+test('a fresh catalog with nothing unpriced adds nothing', { options: { monthly_budget_usd: 500 } }, async ($, on) => {
+  const { clock } = engine(on, { usage: () => usageAt(20000), infracost: { spend: { ...SPEND, unpriced_records: 0, catalog: { taken_at: '2026-10-25T00:00:00Z', stale: false } } } })
+  await start($, clock)
+  await turn($, 't1')
+  const line = await closingLine($, 'line-1')
+  expect(line).not.toContain('prices from')
+  expect(line).not.toContain('unpriced')
+})
+
+test('unpriced records show with a monthly budget', { options: { monthly_budget_usd: 300, budget_level: 'suggest' } }, async ($, on) => {
+  const { clock } = engine(on, { usage: () => usageAt(20000), infracost: { spend: { ...SPEND, unpriced_records: 3 } } })
+  await start($, clock)
+  await turn($, 't1')
+  expect(await closingLine($, 'line-1')).toContain('3 records unpriced')
+  expect(await band($)).toContain("3 usage records have no price and aren't counted.")
+})
+
+test('unpriced records show nothing without a budget', async ($, on) => {
+  const { clock } = engine(on, { usage: () => usageAt(20000), infracost: { spend: { ...SPEND, unpriced_records: 3 } } })
+  await start($, clock)
+  await turn($, 't1')
+  expect(await closingLine($, 'line-1')).not.toContain('unpriced')
+})
+
+test('a monthly budget with no prices at all names the cause', { options: { monthly_budget_usd: 500 } }, async ($, on) => {
+  const { clock } = engine(on, { usage: () => usageAt(20000), infracost: { spend: { ...SPEND, high_usd: '0', catalog_unavailable: true } } })
+  await start($, clock)
+  await turn($, 't1')
+  expect(await closingLine($, 'line-1')).toContain('Budget not measured (no prices cached yet)')
+})
+
+test('a later read with no prices keeps the last reading and names the cause', { options: { monthly_budget_usd: 500 } }, async ($, on) => {
+  let spend: object = SPEND
+  const { clock } = engine(on, { usage: () => usageAt(20000), infracost: { spend: () => spend } })
+  await start($, clock)
+  await turn($, 't1')
+  spend = { ...SPEND, high_usd: '0', catalog_unavailable: true }
+  await clock.advance(16 * 60 * 1000)
+  await turn($, 't2')
+  await clock.settle()
+  await turn($, 't3')
+  expect(await closingLine($, 'line-3')).toContain('lasts the month, last reading (no prices cached yet)')
+})

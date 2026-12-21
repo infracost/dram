@@ -1,6 +1,8 @@
 package collected
 
 import (
+	"time"
+
 	"github.com/shopspring/decimal"
 )
 
@@ -20,9 +22,19 @@ type Stats struct {
 	// cached yet, so every record is unpriced.
 	CatalogUnavailable bool `json:"catalog_unavailable,omitempty"`
 
+	// Catalog says when the prices were taken. It is absent with no catalog.
+	Catalog *StatsCatalog `json:"catalog,omitempty"`
+
 	// UnverifiedPacks are the ids of loaded packs whose prompt text came
 	// from a source that is neither built in nor allowed.
 	UnverifiedPacks []string `json:"unverified_packs,omitempty"`
+}
+
+// StatsCatalog is the age of the prices Stats used. Stale is never set when
+// DRAM_CATALOG turns off fetching, because no fetch could refresh them.
+type StatsCatalog struct {
+	TakenAt *time.Time `json:"taken_at"`
+	Stale   bool       `json:"stale"`
 }
 
 // SpendGroup totals one source's sessions in Stats. A session's subagents

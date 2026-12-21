@@ -165,7 +165,9 @@ func newWorkspaceFor(t *testing.T, fixtures string, build func(*workspace, *test
 	t.Setenv("PATH", ws.stubs)
 	t.Setenv("NO_COLOR", "1")
 	t.Setenv("TZ", "UTC")
-	unset := []string{"CODEX_HOME", "CLAUDE_CONFIG_DIR", "COPILOT_HOME", "DRAM_ENGINE_DIR", "NO_PROXY", "no_proxy", "DRAM_CATALOG", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GITHUB_TOKEN", "GH_TOKEN"}
+	// No golden test reaches cost.dev: the seeded catalog prices everything.
+	t.Setenv("DRAM_CATALOG", "off")
+	unset := []string{"CODEX_HOME", "CLAUDE_CONFIG_DIR", "COPILOT_HOME", "DRAM_ENGINE_DIR", "NO_PROXY", "no_proxy", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GITHUB_TOKEN", "GH_TOKEN"}
 	for _, kv := range os.Environ() {
 		if k, _, _ := strings.Cut(kv, "="); strings.HasPrefix(k, "COPILOT_") {
 			unset = append(unset, k)

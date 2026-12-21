@@ -13,10 +13,23 @@ export type Snapshot = {
   sessionUsd: number
   /** This month's spend across agents, including this session. Absent until known. */
   monthUsd?: number
+  /** This month's usage records with no price, left out of `monthUsd`. */
+  unpricedRecords?: number
 }
 
-/** From `dram stats`: spend at API price since `since` (the read's month start, in ms), and the session's cost at the read. */
-export type Spend = { usd: number; since: number; sessionUsd: number; unverifiedPacks?: string[] }
+/**
+ * From `dram stats`: spend at API price since `since` (the read's month start, in ms), and the session's cost at the read.
+ * The catalog and unpriced fields are optional: a Spend stored by an older version lacks them.
+ */
+export type Spend = {
+  usd: number
+  since: number
+  sessionUsd: number
+  unverifiedPacks?: string[]
+  /** When the prices were taken, set only when they are stale. */
+  pricesFrom?: string
+  unpricedRecords?: number
+}
 
 /**
  * `dram recommendations --json --summary`: when the last run finished and what it covered.
@@ -143,6 +156,8 @@ declare module 'claude-code' {
       spend: Spend | null
       /** True when the last `dram stats` failed, so a set budget can't be measured. */
       isSpendFailed: boolean
+      /** True when the last `dram stats` failed because it has no prices at all: none cached and none fetched. */
+      isSpendUnpriced: boolean
       report: ReportState | null
       recs: RecsState | null
       paneTab: PaneTab

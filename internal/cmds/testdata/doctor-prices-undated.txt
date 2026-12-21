@@ -1,0 +1,6 @@
+
+  Prices
+  !  Age unknown: the cache has no fetch date
+     →  Run dram run with network access to fetch them
+
+  1 warning found.
