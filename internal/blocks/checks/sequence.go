@@ -1,6 +1,9 @@
 package checks
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // Why a tool_call_sequence check fires.
 const (
@@ -105,9 +108,13 @@ func toolCallSequence(in *Input, gate Gate, s sequence) Result {
 }
 
 // earlierBehind reports whether an earlier call ran before c, in the same
-// session, within the check's window of turns. With mustRun, a call that
-// failed or was refused does not count.
+// session, within the check's window of turns, or ahead of c in its own
+// command line. With mustRun, a call that failed or was refused does not
+// count.
 func (s sequence) earlierBehind(turns []Turn, at int, c Call, mustRun bool) bool {
+	if s.earlierInCall(c) && (!mustRun || c.ran()) {
+		return true
+	}
 	for i := at; i >= 0 && i > at-s.withinTurns; i-- {
 		if turns[i].SessionID != turns[at].SessionID {
 			break
@@ -124,6 +131,20 @@ func (s sequence) earlierBehind(turns []Turn, at int, c Call, mustRun bool) bool
 		}
 	}
 	return false
+}
+
+// earlierInCall reports a command line that runs the earlier step ahead of
+// c's own, joined by && so c's step runs only when the earlier one passed.
+func (s sequence) earlierInCall(c Call) bool {
+	if s.earlier.command == nil || s.later.command == nil || !s.earlier.matches(c) {
+		return false
+	}
+	e, l := s.earlier.command.FindStringIndex(c.Command), s.later.command.FindStringIndex(c.Command)
+	if e == nil || l == nil || e[1] > l[0] {
+		return false
+	}
+	gap := c.Command[e[1]:l[0]]
+	return strings.Contains(gap, "&&") && !strings.ContainsAny(gap, ";|\n")
 }
 
 // laterMissing counts one case per turn: its last earlier call that ran and

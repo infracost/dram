@@ -154,9 +154,9 @@
       },
       "text": {
         "advice": "An agent says \"done\" when the code looks right to it. A test run is the first time anything else checks that claim.",
-        "fix_prompt": "Add a Claude Code Stop hook in .claude/settings.json that runs this project's test and lint commands and blocks the stop when they fail. Find the commands in the repository. Show me the hook before you write it.\n\nRead any file before you change it, and keep everything else it says.\n\nShow me the exact change before you save it.",
+        "fix_prompt": "Add a Claude Code PreToolUse hook on Bash in .claude/settings.json that, when the command is a git commit or gh pr create, runs this project's test and lint commands and blocks the command when they fail. Find the commands in the repository. Show me the hook before you write it.\n\nRead any file before you change it, and keep everything else it says.\n\nShow me the exact change before you save it.",
         "interrupt": "Nothing has run the tests since the last change.",
-        "next_step": "Add a Stop hook that runs the project's tests and linter.",
+        "next_step": "Add a pre-commit hook, or a Claude Code PreToolUse hook on Bash, that runs the project's tests and linter before a commit.",
         "report": "Tests or linters ran before 3 of 3 commits and pull requests.",
         "summary": "Run the tests before the agent commits or opens a pull request."
       }

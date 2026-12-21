@@ -3,22 +3,25 @@ version: 1
 
 # Preview: it passes its evaluation cases but has not yet been held to the
 # done-when bar in README.md on real histories. Preview results stay on this
-# machine and never reach a team view. The credential redaction also marks
-# lines such as `token = config.token`, which puts the 9 in 10 bar at risk.
+# machine and never reach a team view. A quoted value after a credential name
+# reads as a secret, so `TOKEN_HEADER = "X-Auth-Token"` puts the 9 in 10 bar
+# at risk.
 status: preview
 
 group: safety
 rung: 1
 
 # Call cases. Collection redacts credentials, so a secret the agent wrote
-# shows as [REDACTED ...] in the edit. A secret taken out again later in the
-# session is met. A .env read that a deny rule refused is not a miss.
+# shows as [REDACTED] or [REDACTED PRIVATE KEY] in the edit. [REDACTED-CODE]
+# marks code after a credential name, such as os.environ[...], and is not a
+# case. A secret taken out again later in the session is met. A .env read
+# that a deny rule refused is not a miss.
 detection:
   code:
     - block: repo_file_matches
       id: secret-written
       scope: changed_lines
-      any: ['\[REDACTED[^\]]*\]']
+      any: ['\[REDACTED( PRIVATE KEY)?\]']
     - block: tool_call_matches
       id: env-read
       tool: Read

@@ -125,18 +125,25 @@ not run produces no finding, because that check could have fired on cases the
 others passed. The run logs `pattern skipped` at debug level for it.
 
 A `tool` of `Edit`, `MultiEdit`, `Write` or `create` matches any file-editing
-call, the same way a named shell tool matches any agent's shell tool.
+call, the same way a named shell tool matches any agent's shell tool. A
+`tool` of `Read` or `view` matches Claude's `Read` and Copilot's `view`.
 
 `command_matches` runs over a shell call's command line, so it never matches
 a call from another tool. `path_matches` runs over the file path a non-shell
-call names in `file_path`, `path` or `filePath`, such as a `Read` of `.env`.
-It never matches a shell call: `cat .env` needs `command_matches`.
+call names in `file_path`, `path` or `filePath`, such as a `Read` of `.env`,
+with `\` read as `/`. It never matches a shell call: `cat .env` needs
+`command_matches`.
 
 `ran_only: true` leaves out a call that failed, or that a deny rule, a hook or
 the person refused. Without it such a call is a case, as before. A call with
 no recorded result is taken to have run. In `tool_call_sequence` it applies to
 `later`, and with `earlier_missing` an `earlier` call that failed does not
 clear the case: a test that failed before a commit does not gate it.
+
+With `earlier_missing` or `never`, an `earlier` match ahead of the `later`
+match in the same command line counts when `&&` joins them with no `;`, `|`
+or line break between, as in `go test ./... && git commit`. Both sides must
+use `command_matches`.
 
 `tool_call_sequence` with `fires_when: later_missing` needs `earlier` and
 `later`. In each turn it counts one case: the last `earlier` call that ran and
@@ -187,7 +194,9 @@ read as a project, such as the home directory, adds no project case.
 - `instructions_file` counts each project. It fires when the project has no
   `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.claude/CLAUDE.md` or
   `.github/copilot-instructions.md`, and no account its sessions came from has
-  a `CLAUDE.md` or `AGENTS.md`.
+  a `CLAUDE.md` or `AGENTS.md`. A `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`
+  or `.claude/CLAUDE.md` in a directory between a session's working directory
+  and the repository root also counts for the project.
 - `unscoped_allow` counts each project. It fires when the project's Claude
   settings, or the account settings of one of its sessions, have a `Bash` or
   `Bash(*)` allow rule. Setup keeps only that yes or no, as `unscoped_allow`,
@@ -299,8 +308,9 @@ entry. The project directory comes from setup, so `repo_file_matches` always
 reads it. `instructions_file` and `unscoped_allow` judge each project against
 the setup as read when the run ran, not against the history.
 
-- A session's project is the git repository its working directory is in,
-  else that directory. Its account is the agent config directory it was read
+- A session's project is the git repository its working directory is in. A
+  session outside any repository, or in a directory removed since, has no
+  project, so no project check counts it. Its account is the agent config directory it was read
   from. Account settings apply only to sessions from that directory.
 - A Claude account's managed policy comes from the highest of these sources
   that has a top-level key, as in Claude Code:

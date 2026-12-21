@@ -423,12 +423,13 @@ func (m matcher) empty() bool { return m.tool == "" && m.command == nil && m.pat
 
 // matches reports whether a call is one this matcher names. A named shell
 // tool matches any agent's shell tool, which each calls something different,
-// and a named edit tool matches any file-editing call.
+// a named edit tool matches any file-editing call, and a named read tool any
+// file-reading one.
 func (m matcher) matches(c Call) bool {
 	if m.empty() {
 		return false
 	}
-	if m.tool != "" && !sameTool(m.tool, c.Tool) && (!editTools[strings.ToLower(m.tool)] || c.Edit == nil) {
+	if m.tool != "" && !sameTool(m.tool, c.Tool) && (!editTools[strings.ToLower(m.tool)] || c.Edit == nil) && (!readTools[strings.ToLower(m.tool)] || !readTools[strings.ToLower(c.Tool)]) {
 		return false
 	}
 	if m.command != nil && (c.Command == "" || !m.command.MatchString(c.Command)) {

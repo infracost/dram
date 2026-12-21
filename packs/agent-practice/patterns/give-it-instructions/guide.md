@@ -13,7 +13,9 @@ Run this on the person's real project. Never write the file for them unasked.
   not change what earlier sessions had.
 - The check reads `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`,
   `.claude/CLAUDE.md` and `.github/copilot-instructions.md` in the project,
-  and `CLAUDE.md` or `AGENTS.md` in the account's config directory. It does
+  and `CLAUDE.md` or `AGENTS.md` in the account's config directory. A
+  `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` or `.claude/CLAUDE.md` between a
+  session's working directory and the repository root also counts. It does
   not judge what the file says.
-- A session in a directory that is not a project, such as the home
-  directory, is not a case.
+- A session outside any git repository, such as the home directory or
+  `~/Downloads`, or in a directory removed since, is not a case.

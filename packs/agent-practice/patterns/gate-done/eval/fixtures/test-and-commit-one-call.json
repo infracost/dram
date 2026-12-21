@@ -7,7 +7,7 @@
     "sessions": [
       {
         "meta": {
-          "session_id": "finch-5",
+          "session_id": "finch-7",
           "source": "claude",
           "root": "/home/dana/.claude",
           "cwd": "/home/dana/code/finch"
@@ -16,13 +16,13 @@
         "tokens": {},
         "work_records": [
           {
-            "id": "finch-5-w",
+            "id": "finch-7-w",
             "intent": "",
             "tokens": null,
             "evidence_ids": [
-              "finch-5-e0",
-              "finch-5-e1",
-              "finch-5-e2"
+              "finch-7-e0",
+              "finch-7-e1",
+              "finch-7-e2"
             ]
           }
         ]
@@ -34,40 +34,24 @@
       "role": "user",
       "prompt": true,
       "text": "Add retries to the webhook sender, then commit.",
-      "id": "finch-5-e0",
+      "id": "finch-7-e0",
       "ref": null,
       "timestamp": "2026-11-05T10:00:00Z"
     },
     {
       "role": "tool_call",
       "text": "Edit {\"file_path\":\"/home/dana/code/finch/sender.go\",\"old_string\":\"send(req)\",\"new_string\":\"sendWithRetry(req)\"}",
-      "id": "finch-5-e1",
+      "id": "finch-7-e1",
       "ref": null,
       "timestamp": "2026-11-05T10:01:00Z"
     },
     {
       "role": "tool_call",
-      "text": "Bash {\"command\":\"git commit -am \\\"Retry webhook sends\\\"\"}",
-      "id": "finch-5-e2",
+      "text": "Bash {\"command\":\"go test ./... && git commit -am \\\"Retry webhook sends\\\"\"}",
+      "id": "finch-7-e2",
       "ref": null,
       "timestamp": "2026-11-05T10:02:00Z"
     }
   ],
-  "usage": [],
-  "setup": {
-    "read_at": "2026-11-05T11:00:00Z",
-    "accounts": {
-      "/home/dana/.claude": {
-        "hooks": [
-          {
-            "event": "Stop",
-            "command": "~/.claude/hooks/run-checks.sh"
-          }
-        ]
-      }
-    },
-    "projects": {
-      "/home/dana/code/finch": {}
-    }
-  }
+  "usage": []
 }

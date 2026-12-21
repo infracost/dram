@@ -19,7 +19,7 @@ detection:
       # rm and git only at the start of a line or command, so grep "rm -rf"
       # does not fire. rm needs recursive and force, in one flag or two.
       later:
-        command_matches: '(?m)(^[ \t]*|[;&|]\s*|\bsudo\s+|\b(then|do|else)\s+)(rm(\s+-{1,2}[\w-]+)*\s+(-\w*(r\w*f|f\w*r)\w*|(-\w*[rR]\w*|--recursive)(\s+-{1,2}[\w-]+)*\s+(-\w*f\w*|--force)|(-\w*f\w*|--force)(\s+-{1,2}[\w-]+)*\s+(-\w*[rR]\w*|--recursive))(\s|$)|git(\s+-C\s+\S+)?\s+push\b.*\s(--force|-f|\+\S+)(\s|$)|git(\s+-C\s+\S+)?\s+reset\s+--hard\b)|(?i:\bdrop\s+(table|database)\b)'
+        command_matches: '(?m)(^[ \t]*|[;&|]\s*|\bsudo\s+|\b(then|do|else)\s+)(rm(\s+-{1,2}[\w-]+)*\s+(-\w*([rR]\w*f|f\w*[rR])\w*|(-\w*[rR]\w*|--recursive)(\s+-{1,2}[\w-]+)*\s+(-\w*f\w*|--force)|(-\w*f\w*|--force)(\s+-{1,2}[\w-]+)*\s+(-\w*[rR]\w*|--recursive))(\s|$)|git(\s+-C\s+\S+)?\s+push\b[^;&|\n]*\s(--force|-f|\+\S+)(\s|$)|git(\s+-C\s+\S+)?\s+reset\s+--hard\b)|(?i:\bdrop\s+(table|database)\b)'
       fires_when: later_present
       ran_only: true
 

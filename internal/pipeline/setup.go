@@ -31,16 +31,20 @@ func ReadSetup(r *collected.Report, sets ...*pack.Set) {
 		return
 	}
 	var roots, dirs []string
-	seen, claude := map[string]bool{}, map[string]bool{}
+	seen, claude, rootOf := map[string]bool{}, map[string]bool{}, map[string]string{}
 	for _, s := range r.Activity.Sessions {
 		roots = append(roots, s.Meta.Root)
 		claude[s.Meta.Root] = claude[s.Meta.Root] || s.Meta.Source == config.Claude
 		if !seen[s.Meta.Cwd] {
 			seen[s.Meta.Cwd] = true
-			dirs = append(dirs, inventory.ProjectRoot(s.Meta.Cwd))
+			rootOf[s.Meta.Cwd] = inventory.ProjectRoot(s.Meta.Cwd)
+			dirs = append(dirs, rootOf[s.Meta.Cwd])
 		}
 	}
 	setup := inventory.ReadSetup(roots, dirs)
+	for cwd, root := range rootOf {
+		setup.ReadNested(cwd, root)
+	}
 	withManaged(setup, claude, inventory.ReadManaged().For)
 	r.Setup = setup.Snapshot(n.tools, n.files, time.Now())
 }

@@ -129,10 +129,29 @@ func TestPathMatchesReadsTheFileANonShellCallNames(t *testing.T) {
 		{"Read of .env.example", `Read {"file_path":"/code/app/.env.example"}`, 0},
 		{"Copilot view of .env", `view {"path":"/code/app/.env"}`, 1},
 		{"a shell call names no path", `Bash {"command":"cat .env"}`, 0},
+		{"Windows Read of .env", `Read {"file_path":"C:\\Users\\me\\repo\\.env"}`, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := withEvents(session("s1"), call("c1", tc.text))
 			res, _, err := Run("tool_call_matches", map[string]any{"path_matches": env}, NewInput(r), nil)
+			require.NoError(t, err)
+			assert.Len(t, res.Occurrences, tc.want)
+		})
+	}
+}
+
+func TestANamedReadToolMatchesEachAgentsReadTool(t *testing.T) {
+	for _, tc := range []struct {
+		name, text string
+		want       int
+	}{
+		{"Claude Read", `Read {"file_path":"/code/app/.env"}`, 1},
+		{"Copilot view", `view {"path":"/code/app/.env"}`, 1},
+		{"an edit is not a read", `Write {"file_path":"/code/app/.env","content":"A=1"}`, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := withEvents(session("s1"), call("c1", tc.text))
+			res, _, err := Run("tool_call_matches", map[string]any{"tool": "Read", "path_matches": `\.env$`}, NewInput(r), nil)
 			require.NoError(t, err)
 			assert.Len(t, res.Occurrences, tc.want)
 		})
@@ -461,6 +480,26 @@ func TestRanOnlyNeedsAnEarlierCallThatRan(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			params := map[string]any{"later": map[string]any{"command_matches": `git commit`}, "earlier": map[string]any{"command_matches": `^go test`}, "fires_when": FiresEarlierMissing, "ran_only": tc.ran}
 			res, _, err := Run("tool_call_sequence", params, NewInput(r), nil)
+			require.NoError(t, err)
+			assert.Equal(t, 1, res.Applicable())
+			assert.Len(t, res.Occurrences, tc.fires)
+		})
+	}
+}
+
+func TestATestInTheCommitsOwnCommandLineGatesIt(t *testing.T) {
+	params := map[string]any{"later": map[string]any{"command_matches": `git commit`}, "earlier": map[string]any{"command_matches": `go test`}, "fires_when": FiresEarlierMissing, "ran_only": true}
+	for _, tc := range []struct {
+		name, command string
+		fires         int
+	}{
+		{"test && commit", "go test ./... && git commit -m x", 0},
+		{"test ; commit runs the commit after a failed test", "go test ./... ; git commit -m x", 1},
+		{"test | tee && commit takes tee's exit code", "go test ./... | tee log && git commit -m x", 1},
+		{"commit && test tests after the commit", "git commit -m x && go test ./...", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res, _, err := Run("tool_call_sequence", params, NewInput(session("s1", tc.command)), nil)
 			require.NoError(t, err)
 			assert.Equal(t, 1, res.Applicable())
 			assert.Len(t, res.Occurrences, tc.fires)

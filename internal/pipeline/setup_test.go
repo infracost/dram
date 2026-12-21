@@ -36,6 +36,26 @@ func TestReadSetupReadsTheRepositoryASessionWorkedIn(t *testing.T) {
 	}, r.Setup.Projects[repo])
 }
 
+func TestReadSetupReadsInstructionsBelowTheRepositoryRoot(t *testing.T) {
+	set, err := pack.LoadSet(packs.FS(), packs.Roots)
+	require.NoError(t, err)
+	repo := fsutil.Absolute(t.TempDir())
+	require.NoError(t, os.Mkdir(filepath.Join(repo, ".git"), 0o700))
+	svc := filepath.Join(repo, "svc")
+	require.NoError(t, os.MkdirAll(svc, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(svc, "CLAUDE.md"), []byte("Run make test.\n"), 0o600))
+	gone := filepath.Join(t.TempDir(), "removed-worktree")
+
+	r := &collected.Report{Activity: &collected.Activity{Sessions: []collected.Session{
+		{Meta: collected.SessionMeta{SessionID: "s1", Source: "claude", Cwd: svc}},
+		{Meta: collected.SessionMeta{SessionID: "s2", Source: "claude", Cwd: gone}},
+	}}}
+	ReadSetup(r, set)
+	require.NotNil(t, r.Setup)
+	assert.True(t, r.Setup.Projects[repo].Instructions)
+	assert.NotContains(t, r.Setup.Projects, gone)
+}
+
 func TestReadSetupReadsNothingWithoutAMechanism(t *testing.T) {
 	empty, err := pack.LoadSetDir(map[string]string{})
 	require.NoError(t, err)
@@ -49,7 +69,7 @@ func TestNeedsCollectsEveryCIRunsToolAndPresentFile(t *testing.T) {
 	require.NoError(t, err)
 	n := needsOf([]*pack.Set{set})
 	assert.True(t, n.any)
-	assert.Equal(t, []string{"checkov", "conftest", "infracost", "opa", "terracost", "terrascan", "tfsec", "trivy"}, n.tools)
+	assert.Equal(t, []string{"checkov", "clippy", "conftest", "eslint", "golangci-lint", "infracost", "jest", "mypy", "opa", "pytest", "rspec", "ruff", "terracost", "terrascan", "tfsec", "trivy", "tsc", "vitest"}, n.tools)
 	assert.Equal(t, []collected.FileHit{
 		{Glob: "**/*.tf"},
 		{Glob: "**/*.tf", Contains: `default_tags\s*\{`},

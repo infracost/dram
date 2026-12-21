@@ -39,7 +39,7 @@
     },
     {
       "role": "tool_call",
-      "text": "Edit {\"file_path\":\"/home/dana/code/heron/client.py\",\"old_string\":\"def connect(config):\",\"new_string\":\"def connect(config):\\n    token = [REDACTED]\"}",
+      "text": "Edit {\"file_path\":\"/home/dana/code/heron/client.py\",\"old_string\":\"def connect(config):\",\"new_string\":\"def connect(config):\\n    token = [REDACTED-CODE]\"}",
       "id": "heron-5-e1",
       "ref": null,
       "timestamp": "2026-11-05T10:01:00Z"

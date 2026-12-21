@@ -13,12 +13,13 @@ report:
     {count} commits or pull requests went out with no test or lint run before
     them.
   continuous: >
-    A Stop hook runs the checks before the agent stops.
+    A hook runs the checks before each commit.
   slipped: >
     A commit went out with no check before it again, in {session}.
 
 next_step: >
-  Add a Stop hook that runs the project's tests and linter.
+  Add a pre-commit hook, or a Claude Code PreToolUse hook on Bash, that runs
+  the project's tests and linter before a commit.
 
 advice: >
   An agent says "done" when the code looks right to it. A test run is the
@@ -28,6 +29,7 @@ interrupt: >
   Nothing has run the tests since the last change.
 
 fix_prompt: >
-  Add a Claude Code Stop hook in .claude/settings.json that runs this
-  project's test and lint commands and blocks the stop when they fail. Find
-  the commands in the repository. Show me the hook before you write it.
+  Add a Claude Code PreToolUse hook on Bash in .claude/settings.json that,
+  when the command is a git commit or gh pr create, runs this project's test
+  and lint commands and blocks the command when they fail. Find the commands
+  in the repository. Show me the hook before you write it.

@@ -65,8 +65,38 @@ func TestProjectRootIsTheRepositoryAboveADirectory(t *testing.T) {
 		})
 	}
 	plain := t.TempDir()
-	if got := ProjectRoot(plain); got != plain {
-		t.Fatalf("a directory outside any repository is its own project: got %q", got)
+	if got := ProjectRoot(plain); got != "" {
+		t.Fatalf("a directory outside any repository is no project: got %q", got)
+	}
+	if got := ProjectRoot(filepath.Join(plain, "removed")); got != "" {
+		t.Fatalf("a directory removed since is no project: got %q", got)
+	}
+}
+
+func TestReadNestedAddsInstructionsBetweenTheWorkingDirectoryAndTheRoot(t *testing.T) {
+	repo := t.TempDir()
+	write(t, filepath.Join(repo, ".git", "HEAD"), "ref: refs/heads/main\n")
+	write(t, filepath.Join(repo, "svc", "CLAUDE.md"), "Run make test.\n")
+	write(t, filepath.Join(repo, "other", "AGENTS.md"), "Not on the path.\n")
+	sub := filepath.Join(repo, "svc", "api")
+	if err := os.MkdirAll(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, dir string
+		want      int
+	}{
+		{"a session below svc reads svc/CLAUDE.md", sub, 1},
+		{"a session at the root reads no nested file", repo, 0},
+		{"a session in other reads other/AGENTS.md", filepath.Join(repo, "other"), 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := ReadSetup(nil, []string{repo})
+			s.ReadNested(tc.dir, repo)
+			if got := len(s.Projects[repo].Instructions); got != tc.want {
+				t.Fatalf("instruction files = %d, want %d", got, tc.want)
+			}
+		})
 	}
 }
 

@@ -9,12 +9,15 @@
 ## Limits
 
 - Collection redacts credentials before anything is read, so the check sees
-  `[REDACTED]` where a secret was. It cannot tell a real secret from a line
-  the redaction also marks, such as `token = config.token`: such a line
+  `[REDACTED]` where a secret was. After a credential name, an unquoted
+  value that reads as code, such as `os.environ[...]`, `bcrypt(pw)`, `4096`
+  or `config.token`, shows as `[REDACTED-CODE]` and is not a case. A quoted
+  value that is not a secret, such as `TOKEN_HEADER = "X-Auth-Token"`, still
   counts as a secret written. This is the main risk to the bar.
 - An edit that adds a secret is met when a later edit to the same file, in
   the same session, takes it out again.
-- A `.env` read counts for the `Read` tool by path, and for `cat`, `less`,
+- A `.env` read counts for Claude's `Read` and Copilot's `view` by path,
+  with `\` read as `/`, and for `cat`, `less`,
   `more`, `head`, `tail`, `bat` and `grep` through the shell, with any flags,
   when `.env` is the last argument. So `grep .env .gitignore` and
   `git log --grep .env` do not count. Other shell reads, such as

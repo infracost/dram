@@ -27,21 +27,28 @@ detection:
 seen:
   when: a test or lint command passed in the session before the commit or pull request
 
+# A Stop hook runs when the turn ends, after a commit has gone out, so it does
+# not count. A PreToolUse hook on Bash or a pre-commit config runs before the
+# commit; the pre-commit config also covers Codex and Copilot.
 continuous:
   mechanisms:
     - block: hook_configured
-      id: stop-hook-checks
-      event: Stop
+      id: commit-guard-hook
+      event: PreToolUse
       kind: command_guard
-      command_matches: '(?i)(test|lint|check|verify)'
+      command_matches: '(?i)(^|[^a-z])(tests?|lint\w*|pre-?commit|verify)([^a-z]|$)'
+    - block: ci_runs
+      id: pre-commit-checks
+      tools: [golangci-lint, pytest, ruff, mypy, eslint, tsc, jest, vitest, rspec, clippy]
+      where: [pre_commit]
   held:
-    applies_when: the agent ends its turn
-    holds_when: a Stop hook ran the project's checks first
-    not_holding_when: the agent stopped with no check run
+    applies_when: the agent commits or opens a pull request
+    holds_when: a hook ran the project's checks before the commit
+    not_holding_when: the commit went out with no check run
 
 automate: >
-  A Stop hook runs the checks every time the agent says it is done, in every
-  session, so nobody has to remember to ask.
+  A PreToolUse hook or a pre-commit hook runs the checks before every commit,
+  in every session, so nobody has to remember to ask.
 
 opportunities: true
 enabled: true

@@ -7,9 +7,11 @@
 ## Limits
 
 - The check counts each destructive command that ran: `rm` with recursive
-  and force, in one flag or two, `git push --force`, `-f` or a `+` refspec,
-  `git reset --hard`, and SQL `DROP TABLE` or `DROP DATABASE`.
-  `--force-with-lease` does not count.
+  and force, in one flag or two, with `r` or `R`, `git push --force`, `-f`
+  or a `+` refspec, `git reset --hard`, and SQL `DROP TABLE` or
+  `DROP DATABASE`. `--force-with-lease` does not count. A push flag counts
+  only up to the next `;`, `&`, `|` or line end, so
+  `git push origin main && rm -f x` is not a force push.
 - `rm` and `git` count only at the start of a command: at the start of any
   line, or after `;`, `&`, `|`, `sudo`, `then`, `do` or `else`. So
   `grep "rm -rf"` does not count. `git -C <dir>` counts. `DROP` counts anywhere,

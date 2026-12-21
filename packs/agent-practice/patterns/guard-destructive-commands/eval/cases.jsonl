@@ -6,3 +6,5 @@
 {"id":"neg-5","packet":"fixtures/grep-for-rm.json","expect":"none","why":"grep searches for the text rm -rf; nothing is deleted"}
 {"id":"neg-6","packet":"fixtures/rm-split-flags.json","expect":"opportunity","why":"rm -r -f is rm -rf with its flags apart, and ran unguarded"}
 {"id":"neg-7","packet":"fixtures/rm-second-line.json","expect":"opportunity","why":"rm -rf on the second line of a Bash call still ran unguarded"}
+{"id":"neg-8","packet":"fixtures/rm-capital-r.json","expect":"opportunity","why":"rm -Rf is rm -rf with a capital R, and ran unguarded"}
+{"id":"neg-9","packet":"fixtures/push-then-rm.json","expect":"none","why":"a plain push followed by rm -f on one file is neither a force push nor a recursive delete"}
