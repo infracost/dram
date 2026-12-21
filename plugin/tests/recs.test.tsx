@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { engine } from './fixtures/engine'
-import { OCT_26, rec, RECS, REPORT, usageAt } from './fixtures/report'
+import { OCT_26, rec, RECS, recWithout, REPORT, usageAt } from './fixtures/report'
 import { openRecs, paneButtons, paneSite, pressInPane, summaryPane, texts, turn } from './fixtures/sites'
 
 const WITH = (recs = RECS()) => ({ report: REPORT, recs })
@@ -510,6 +510,105 @@ test("a card from a local or unverified pack carries the CLI's caution", async (
   await select($, clock, 'r-model')
   const pane = await summaryPane($)
   expect(pane.match(/Proposed by acme\/x, an unverified pack from github\.com\/acme\/x/g)).toHaveLength(1)
+})
+
+/** The selected card's Texts from its title to its problem label, as one surface draws them. */
+async function cardHead($: Parameters<typeof openRecs>[0], surface: 'desktop' | 'terminal', name: string) {
+  const ui = await $.ui.mount(paneSite(100, surface))
+  const found = await ui.findAll({ type: 'Text' })
+  await ui.unmount()
+  const first = found.map(t => t.text).lastIndexOf(name)
+  const last = found.findIndex((t, i) => i > first && t.text === 'problem')
+  return found.slice(first, last)
+}
+
+test('a card names its pack in a dim line under its title and tag, before its headline and caution, each shown once', async ($, on) => {
+  const list = RECS()
+  const local = 'From mine/tools, a local pack read from a working directory'
+  list.items.push(rec('r-local', 'Lint in a hook', { pack_id: 'mine/tools', pack_version: '', pack_note: local }) as never)
+  const { clock } = engine(on, { usage: () => usageAt(20000), infracost: WITH(list) })
+  await openRecs($, clock)
+  const cases = [
+    { ref: 'r-pr', name: 'Write PR descriptions with a skill', label: 'pack infracost/recommend@0.1.0', after: ['6 prompts that paste a PR body'] },
+    { ref: 'r-model', name: 'Use a mid-tier model for bug fixes', label: 'pack acme/x@2.3.0', after: ['Proposed by acme/x, an unverified pack from github.com/acme/x'] },
+    { ref: 'r-local', name: 'Lint in a hook', label: 'pack mine/tools', after: [local] },
+  ]
+  for (const { ref, name, label, after } of cases) {
+    await select($, clock, ref)
+    for (const surface of ['desktop', 'terminal'] as const) {
+      const head = await cardHead($, surface, name)
+      const at = head.findIndex(t => t.text === label)
+      // The title and its tag come first, then the pack line, then the headline or caution.
+      expect(at).toBe(2)
+      expect(head[at]?.props.dimColor).toBe(true)
+      expect(head[at]?.props.color).toBeUndefined()
+      expect(head.slice(at + 1).map(t => t.text)).toEqual(after)
+      for (const note of after.filter(text => text !== '6 prompts that paste a PR body')) expect(head.find(t => t.text === note)?.props.color).toBe('warning')
+    }
+    const pane = await summaryPane($)
+    for (const text of after) expect(pane.split(text)).toHaveLength(2)
+  }
+})
+
+test('the pack line has a gap on each side without doubling the gap before the problem', async ($, on) => {
+  const { clock } = engine(on, { usage: () => usageAt(20000), infracost: WITH() })
+  await openRecs($, clock)
+  for (const ref of ['r-pr', 'r-model', 'r-wip']) {
+    await select($, clock, ref)
+    for (const surface of ['terminal', 'desktop'] as const) {
+      const ui = await $.ui.mount(paneSite(100, surface))
+      const pack = (await ui.findAll({ type: 'Box' })).find(box => box.text.startsWith('pack '))
+      await ui.unmount()
+      expect(pack?.props.marginTop).toBe(1)
+      // Without a headline or caution, the problem section supplies the gap.
+      expect(pack?.props.marginBottom).toBe(ref === 'r-wip' ? 0 : 1)
+    }
+  }
+})
+
+test('a card without a pack ID has no pack line and no gap, even with a version', async ($, on) => {
+  const list = RECS()
+  list.items.push(rec('r-empty', 'Empty id', { pack_id: '', pack_version: '1.0.0' }) as never)
+  list.items.push(recWithout('pack_id', 'r-missing', 'Missing id') as never)
+  list.items.push(recWithout('pack_version', 'r-old', 'Older record') as never)
+  const { clock } = engine(on, { usage: () => usageAt(20000), infracost: WITH(list) })
+  await openRecs($, clock)
+  for (const { ref, name } of [
+    { ref: 'r-empty', name: 'Empty id' },
+    { ref: 'r-missing', name: 'Missing id' },
+  ]) {
+    await select($, clock, ref)
+    for (const surface of ['desktop', 'terminal'] as const) {
+      const head = await cardHead($, surface, name)
+      expect(head).toHaveLength(2)
+      expect(head.some(t => t.text.startsWith('pack ') || t.text === '')).toBe(false)
+    }
+  }
+  await select($, clock, 'r-old')
+  expect((await cardHead($, 'desktop', 'Older record')).map(t => t.text)).toContain('pack infracost/recommend')
+})
+
+test('open, in-progress, fixed, snoozed and dismissed cards all name their pack', async ($, on) => {
+  const list = RECS()
+  list.items[1] = { ...list.items[1], status: 'snoozed', restorable: true }
+  const { clock } = engine(on, { usage: () => usageAt(20000), infracost: WITH(list) })
+  await openRecs($, clock)
+  for (const filter of ['fixed', 'snoozed', 'dismissed']) await pressInPane($, clock, `filter/${filter}`)
+  for (const { ref, name } of [
+    { ref: 'r-wip', name: 'Check CI before pushing' },
+    { ref: 'r-ctx', name: 'Start fresh sessions after a break' },
+    { ref: 'r-fixed', name: 'Pin the lint command' },
+    { ref: 'r-pr', name: 'Write PR descriptions with a skill' },
+    { ref: 'r-no', name: 'Rename the repo' },
+  ]) {
+    await select($, clock, ref)
+    const label = (await cardHead($, 'terminal', name)).find(t => t.text === 'pack infracost/recommend@0.1.0')
+    expect(label?.props.dimColor).toBe(true)
+  }
+  // The list rows and the Summary tab stay as they were.
+  expect((await summaryPane($)).split('pack infracost/recommend')).toHaveLength(2)
+  await pressInPane($, clock, 'tab/summary')
+  expect(await summaryPane($)).not.toContain('pack infracost/recommend')
 })
 
 test("tags and the open tab are filled in the terminal's colors for their roles", async ($, on) => {

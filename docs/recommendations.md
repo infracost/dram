@@ -230,7 +230,13 @@ kept for one release.
 Each takes `--json`. The list reads saved files only and runs no agent
 until you send an item from the browser. In the JSON, a snoozed item carries
 `snoozed_until`, when it reads as open again, and an item from a local or
-unverified pack carries `pack_note`, the caution the terminal prints. The
+unverified pack carries `pack_note`, the caution the terminal prints. Each
+item carries `pack_id` and `pack_version`, the pack that produced it and its
+version at that refresh, empty when unknown. A carried-forward item keeps
+the version that produced it. The plugin's detail card shows them in a dim
+line under the title, `pack infracost/recommend@0.1.0`; without a version it
+shows `pack infracost/recommend`, and without an ID it shows no line. It
+never looks up the installed version. The
 list, the browser and the plugin each say a snoozed item is `back in Nd`:
 whole days left, rounded up, at least 1. In `--all` a fixed or dismissed
 card says so and when, `fixed 2d ago`. A snoozed item the latest refresh no

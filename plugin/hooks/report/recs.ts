@@ -18,6 +18,12 @@ export const activeRecs = (list: RecList) => list.items.filter(rec => rec.status
 /** The recommendations the summary names. */
 export const topRecs = (list: RecList) => activeRecs(list).slice(0, 3)
 
+/** "pack infracost/recommend@0.1.0", the pack that produced an item, without the version when it is unknown. Null without an ID. */
+export function packLabel(rec: Rec): string | null {
+  if (!rec.pack_id) return null
+  return rec.pack_version ? `pack ${rec.pack_id}@${rec.pack_version}` : `pack ${rec.pack_id}`
+}
+
 const grouped = (value: number) => value.toLocaleString('en-US')
 
 /** Minutes under two hours as they are, else whole hours, as the CLI writes them. */
