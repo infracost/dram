@@ -6,7 +6,7 @@ import type { Settings } from '../hooks/state'
 import { errorLine } from '../hooks/reader/recs'
 import { checked } from '../hooks/reader/report'
 import { isRefreshRunning } from '../hooks/state'
-import { ago, backIn, callProblems, emptyRecsText, isEveryCallUnsuccessful, RECS_READING, RECS_UNAVAILABLE, RECS_UNREADABLE, savingsLine, savingsRows } from '../hooks/report/recs'
+import { ago, backIn, callProblems, emptyRecsText, isEveryCallUnsuccessful, packLabel, RECS_READING, RECS_UNAVAILABLE, RECS_UNREADABLE, savingsLine, savingsRows } from '../hooks/report/recs'
 import { dollars, nextStep } from '../hooks/text'
 
 test('dollars are exact under ten and grouped above a thousand', async () => {
@@ -46,6 +46,18 @@ test('savings read as the CLI writes them, on a line and in rows', async () => {
     expect(savingsLine(rec(savings))).toBe(line)
     expect(savingsRows(rec(savings))).toEqual({ time, cost })
   }
+})
+
+test('the pack label names the full ID and version, the ID alone without a version, and nothing without an ID', async () => {
+  const cases = [
+    { pack: { pack_id: 'infracost/recommend', pack_version: '0.1.0' }, label: 'pack infracost/recommend@0.1.0' },
+    { pack: { pack_id: 'acme/iac-guards', pack_version: '12.0.3' }, label: 'pack acme/iac-guards@12.0.3' },
+    { pack: { pack_id: 'infracost/recommend', pack_version: '' }, label: 'pack infracost/recommend' },
+    { pack: { pack_id: 'infracost/recommend' }, label: 'pack infracost/recommend' },
+    { pack: { pack_id: '', pack_version: '0.1.0' }, label: null },
+    { pack: { pack_version: '0.1.0' }, label: null },
+  ]
+  for (const { pack, label } of cases) expect(packLabel({ ...rec({}), ...pack } as never)).toBe(label)
 })
 
 const call = (status: string) => ({ at: '2026-10-26T06:00:00+00:00', status, proposed: 0 })

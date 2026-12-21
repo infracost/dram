@@ -25,6 +25,7 @@ export const HELD = { drop: "Held by your team's budget policy. Your prompt is k
 
 export const rec = (id: string, name: string, extra: object = {}) => ({
   pack_id: 'infracost/recommend',
+  pack_version: '0.1.0',
   pattern_id: 'infracost/recommend',
   item_id: id,
   kind: 'new-skill',
@@ -38,6 +39,13 @@ export const rec = (id: string, name: string, extra: object = {}) => ({
   ...extra,
 })
 
+/** A recommendation from an older CLI that sends no `key` at all. */
+export const recWithout = (key: 'pack_id' | 'pack_version', id: string, name: string, extra: object = {}) => {
+  const item: Record<string, unknown> = rec(id, name, extra)
+  delete item[key]
+  return item
+}
+
 /** A fake `recommendations --all` list: one in progress, four open, one fixed the latest refresh still has and one dismissed it no longer has. */
 export const RECS = () => ({
   refreshed_at: '2026-10-26T06:00:00+00:00',
@@ -49,7 +57,7 @@ export const RECS = () => ({
       text: { summary: '6 prompts that paste a PR body', report: 'Write PR descriptions with a skill problem.', next_step: 'Write PR descriptions with a skill change.', fix_prompt: 'Fix Write PR descriptions with a skill.' },
     }),
     rec('r-ctx', 'Start fresh sessions after a break', { savings: { minutes_per_month: 300, usd_per_month: '48.40', basis: 'a break a day' } }),
-    rec('r-model', 'Use a mid-tier model for bug fixes', { kind: 'model', tag: 'model', savings: { usd_per_month: '9.5', basis: 'six tasks' }, pack_note: 'Proposed by acme/x, an unverified pack from github.com/acme/x' }),
+    rec('r-model', 'Use a mid-tier model for bug fixes', { kind: 'model', tag: 'model', savings: { usd_per_month: '9.5', basis: 'six tasks' }, pack_id: 'acme/x', pack_version: '2.3.0', pack_note: 'Proposed by acme/x, an unverified pack from github.com/acme/x' }),
     rec('r-none', 'Name tickets in prompts', { savings: { minutes_per_month: 20, basis: 'Too small to show a figure.' } }),
     rec('r-fixed', 'Pin the lint command', { status: 'fixed', restorable: true }),
     rec('r-no', 'Rename the repo', { status: 'dismissed' }),

@@ -2,7 +2,7 @@ import type { ElementTable, EngineInterface, RenderElement, RenderSurface } from
 
 import type { ListFilter, PaneTab, Rec, RecList, RecsState } from '../../types'
 import { cancelFix, clickRec, copyPrompt, dismissRec, fixRec, markRecFixed, openTab, refOf, refreshRecs, restoreRec, ROW_PREFIX, selectRec, snoozeRec } from '../reader/recs'
-import { ago, ALL_CALLS_FAILED, backIn, callProblems, emptyRecsText, isEveryCallUnsuccessful, REC_STATUS, savingsLine, savingsRows, topRecs } from '../report/recs'
+import { ago, ALL_CALLS_FAILED, backIn, callProblems, emptyRecsText, isEveryCallUnsuccessful, packLabel, REC_STATUS, savingsLine, savingsRows, topRecs } from '../report/recs'
 import { background, type Settings } from '../state'
 import { readListFilters, toggleListFilter, writeReplacing, writeSelectedRec } from '../store'
 import { PANE_PADDING_RIGHT } from './kit'
@@ -154,10 +154,11 @@ function changeText(rec: Rec): string {
   return lines.length > CHANGE_LINES ? `${lines.slice(0, CHANGE_LINES).join('\n')}\n…` : lines.join('\n')
 }
 
-/** A card's content: title and tag, its headline and pack caution, problem, change and savings, then `actions`. A closed card is dim but its tag and caution. */
+/** A card's content: title and tag, a dim pack line, its headline and pack caution, problem, change and savings, then `actions`. A closed card is dim but its tag and caution. */
 function cardBody(t: RecsUi, rec: Rec, isDim: boolean, surface: RenderSurface, actions: RenderElement | null): RenderElement {
   const { Box, Text } = t
   const { time, cost } = savingsRows(rec)
+  const pack = packLabel(rec)
   return (
     <>
       <Box flexDirection="row" justifyContent="space-between" gap="sm">
@@ -168,6 +169,11 @@ function cardBody(t: RecsUi, rec: Rec, isDim: boolean, surface: RenderSurface, a
         </Box>
         {tag(t, rec, surface)}
       </Box>
+      {pack ? (
+        <Box flexDirection="column" marginTop={1} marginBottom={rec.text?.summary || rec.pack_note ? 1 : 0}>
+          <Text dimColor>{pack}</Text>
+        </Box>
+      ) : null}
       {rec.text?.summary ? <Text dimColor>{rec.text?.summary}</Text> : null}
       {rec.pack_note ? <Text color="warning">{rec.pack_note}</Text> : null}
       <Box flexDirection="column" paddingLeft={3}>
