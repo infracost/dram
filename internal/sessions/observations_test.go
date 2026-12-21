@@ -2,6 +2,8 @@ package sessions
 
 import (
 	"fmt"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -13,9 +15,30 @@ import (
 func seen(r Record) []string {
 	out := []string{}
 	for _, o := range r.Observations {
-		out = append(out, strings.TrimSpace(fmt.Sprintf("%s %s %s", o.Kind, o.Path, o.Value)))
+		out = append(out, strings.TrimSpace(fmt.Sprintf("%s %s %s", o.Kind, posix(o.Path), o.Value)))
 	}
 	return out
+}
+
+// native gives the test's absolute paths a drive on Windows, where a path
+// without one is not absolute. posix takes it off again.
+func native(s string) string {
+	if runtime.GOOS != "windows" {
+		return s
+	}
+	return strings.NewReplacer("/w/", "C:/w/", "/home/", "C:/home/").Replace(s)
+}
+
+func posix(p string) string {
+	return filepath.ToSlash(strings.TrimPrefix(p, filepath.VolumeName(p)))
+}
+
+func parseObservations(t *testing.T, source, path string, lines ...string) Record {
+	t.Helper()
+	for i := range lines {
+		lines[i] = native(lines[i])
+	}
+	return parseFacts(t, source, path, lines...)
 }
 
 const claudeBase = `"timestamp":"2026-11-01T10:00:00Z","cwd":"/w/repo","sessionId":"s1"`
@@ -81,7 +104,7 @@ func TestClaudeObservations(t *testing.T) {
 		}, []string{}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			got := seen(parseFacts(t, "claude", "/h/projects/p/s1.jsonl", c.lines...))
+			got := seen(parseObservations(t, "claude", "/h/projects/p/s1.jsonl", c.lines...))
 			if !slices.Equal(got, c.want) {
 				t.Fatalf("observations %q, want %q", got, c.want)
 			}
@@ -90,7 +113,7 @@ func TestClaudeObservations(t *testing.T) {
 }
 
 func TestObservationsSurviveHarnessFiltering(t *testing.T) {
-	r := parseFacts(t, "codex", "/h/sessions/rollout-x1.jsonl",
+	r := parseObservations(t, "codex", "/h/sessions/rollout-x1.jsonl",
 		`{"type":"session_meta","timestamp":"2026-11-01T10:00:00Z","payload":{"id":"x1","cwd":"/w/repo"}}`,
 		`{"type":"response_item","timestamp":"2026-11-01T10:00:00Z","payload":{"type":"message","id":"m1","role":"user","content":[{"type":"input_text","text":"# AGENTS.md instructions for /w/repo\n\n<INSTRUCTIONS>\nbody\n</INSTRUCTIONS>"}]}}`)
 	if len(r.Events) != 0 || len(r.Observations) != 1 {
@@ -133,7 +156,7 @@ func TestCodexObservations(t *testing.T) {
 		}, []string{}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			got := seen(parseFacts(t, "codex", "/h/sessions/rollout-x1.jsonl", c.lines...))
+			got := seen(parseObservations(t, "codex", "/h/sessions/rollout-x1.jsonl", c.lines...))
 			if !slices.Equal(got, c.want) {
 				t.Fatalf("observations %q, want %q", got, c.want)
 			}
@@ -149,7 +172,7 @@ func TestCopilotObservations(t *testing.T) {
 	done := func(id string, ok bool, content string) string {
 		return fmt.Sprintf(`{"type":"tool.execution_complete","id":"d-%s","timestamp":"2026-11-01T10:00:02Z","data":{"toolCallId":"%s","success":%v,"result":{"content":%s}}}`, id, id, ok, collected.Encode(content))
 	}
-	r := parseFacts(t, "copilot", "/h/session-state/cp1/events.jsonl", start,
+	r := parseObservations(t, "copilot", "/h/session-state/cp1/events.jsonl", start,
 		call("v1", "view", `{"path":"/w/repo/AGENTS.md"}`), done("v1", true, "body"),
 		call("v2", "view", `{"path":"/w/repo/CLAUDE.md"}`), done("v2", false, ""),
 		call("b1", "bash", `{"command":"cat /w/repo/CLAUDE.local.md"}`), done("b1", true, "body\n<exited with exit code 0>"),
@@ -172,8 +195,8 @@ func TestCatPath(t *testing.T) {
 		"cat AGENTS.md; ls":   "",
 		"cat AGENTS.md 2>&1":  "",
 	} {
-		got, ok := catPath(cmd)
-		if got != want || ok != (want != "") {
+		got, ok := catPath(native(cmd))
+		if posix(got) != want || ok != (want != "") {
 			t.Errorf("catPath(%q) = %q %v, want %q", cmd, got, ok, want)
 		}
 	}
@@ -181,17 +204,17 @@ func TestCatPath(t *testing.T) {
 
 func TestAReplayedRecordCountsOnce(t *testing.T) {
 	attachment := `{"type":"attachment","uuid":"i1",` + claudeBase + `,"attachment":{"type":"nested_memory","path":"/w/repo/CLAUDE.md"}}`
-	r := parseFacts(t, "claude", "/h/projects/p/s1.jsonl", attachment, attachment)
+	r := parseObservations(t, "claude", "/h/projects/p/s1.jsonl", attachment, attachment)
 	if got := seen(r); !slices.Equal(got, []string{"load /w/repo/CLAUDE.md"}) {
 		t.Fatalf("claude replay: %q", got)
 	}
 	agents := `{"type":"response_item","timestamp":"2026-11-01T10:00:00Z","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"# AGENTS.md instructions for /w/repo\n\n<INSTRUCTIONS>body</INSTRUCTIONS>"}]}}`
-	codex := parseFacts(t, "codex", "/h/sessions/rollout-x1.jsonl",
+	codex := parseObservations(t, "codex", "/h/sessions/rollout-x1.jsonl",
 		`{"type":"session_meta","timestamp":"2026-11-01T10:00:00Z","payload":{"id":"x1","cwd":"/w/repo"}}`, agents, agents)
 	if got := seen(codex); !slices.Equal(got, []string{"load /w/repo/AGENTS.md"}) {
 		t.Fatalf("codex replay: %q", got)
 	}
-	again := parseFacts(t, "codex", "/h/sessions/rollout-x1-copy.jsonl",
+	again := parseObservations(t, "codex", "/h/sessions/rollout-x1-copy.jsonl",
 		`{"type":"session_meta","timestamp":"2026-11-01T10:00:00Z","payload":{"id":"x1","cwd":"/w/repo"}}`, agents)
 	if codex.Observations[0].ID != again.Observations[0].ID {
 		t.Fatal("the same line in another file must get the same id, so collection counts it once")
