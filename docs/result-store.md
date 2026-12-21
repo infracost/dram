@@ -17,6 +17,7 @@ runs/
   20261124T104233Z-9f3c21ab.json   one run, never rewritten
   20261124T121500Z-0b77de41.json
   latest.json                      {"schema_version":2,"run":"<id>"}
+setup-history.json                 the setup each saved run observed, 30 days
 ```
 
 Runs are append-only. A new run is written under a fresh id and `latest.json`
@@ -43,7 +44,7 @@ shape; adding an optional field does not need a raise.
 | `started_at`, `finished_at` | UTC timestamps. |
 | `window.start`, `window.end` | The history the run read. |
 | `sessions` | How many sessions were read. |
-| `setup_read_at` | When the configuration behind `held_by` was read. Absent when no loaded pattern names a mechanism. |
+| `setup_read_at` | When this run read the current setup. `held_by` comes from the setup history, not from this read. Absent when no loaded pattern names a mechanism. |
 | `packs` | The packs that produced the run, each stamped with its version. |
 | `findings` | One entry per pattern that was counted against something. |
 | `usage` | What the run's model calls used. Absent on a run saved before it was recorded. |
@@ -108,18 +109,19 @@ same: "N recommendations from packs that did not load, M packs ran".
 | `preview`, `preview_note` | A pattern whose results stay on this machine. |
 | `status` | `met` or `opportunity`. |
 | `checks` | The `detection.code` entries that ran, in the pattern's order. |
-| `held_by` | The ids of the `continuous.mechanisms` in place for every session the pattern was counted against. Absent when none is. |
+| `held_by` | The ids of the `continuous.mechanisms` that passed in the setup observed before each session the pattern was counted against. Absent when none did. |
 | `figures` | The counts the text was filled from. |
 | `text` | The resolved prose, by slot. |
 
 `status` is `opportunity` when at least one check fired, `met` when the
 pattern held everywhere it was counted.
 
-`held_by` is independent of `status`. It says a mechanism is in place now;
-`status` says what the past calls did. A finding can be an `opportunity` held
-by a deny rule added since. The configuration itself is never saved, only the
-mechanism ids. Because it is read at run time, two runs over the same history
-can differ in `held_by` when settings changed in between.
+`held_by` is independent of `status`. It says a mechanism was observed in
+place before each counted session started; `status` says what the past calls
+did. A mechanism added after a session started earns no credit for that
+session. The configuration itself is never saved in a run, only the mechanism
+ids. Two runs over the same history can differ in `held_by` when the setup
+history changed in between. See [Setup history](#setup-history).
 
 `figures` holds `applicable` (cases the pattern was counted against), `cases`
 (where it held), `count` (where it did not), `sessions` (how many sessions
@@ -188,6 +190,57 @@ text in `asked`, redacted and clipped: up to 20 prompts per check across the
 `occurrences` out, so no `asked` text goes to the plugin, and a saved
 status keeps an item's counts without its cases. The `dram-evidence-viewed` event carries no
 text, only whether the reference resolved.
+
+## Setup history
+
+`setup-history.json` records the setup each eligible run observed, so
+`held_by` can use the setup in place when each session ran. It is apart from
+the runs and is not part of a report.
+
+- Only a saved `dram run`, or the scheduled run, with installed packs writes
+  it. `run --local-pack` (saved or not), `run --no-save` and `pack replay`
+  read it and write nothing.
+- After the run is saved, the run reads every enabled `permission_rule`,
+  `hook_configured`, `ci_runs` and `repo_file_matches` mechanism in each
+  collected agent, account and project scope. It records a pass or a failure
+  for each, with the time the setup was read, also when no case matched.
+- An observation holds a hash of the scope and a fingerprint of each
+  mechanism: a hash of its exact definition and its block's check logic
+  version. It holds no path, command, rule or file contents. A hash of a
+  known path or rule can still be guessed.
+- Observations older than 30 days are not read, and the next write removes
+  them. The write is atomic and happens under the run lock.
+- A run does not add an observation that repeats its scope's latest one from
+  the same UTC day, so the file grows with days, scopes and changes, not with
+  runs. Each saved run reads and rewrites the whole file.
+  A run with no mechanism to record does not create the file.
+
+For each counted session, a run uses the latest observation of the session's
+scope at or before the session's `started` time. `started` is the earliest
+timestamp in the whole transcript, before the window clips it, copied records
+of a resumed session included. Times compare in UTC, and the transcript and
+local clocks are assumed to agree. A mechanism is in `held_by` only if it
+passed for every counted session. A session earns no credit when:
+
+- it has no start time,
+- no observation of its scope is at or before its start,
+- the observation before its start expired, even when the session is inside
+  the 30 days,
+- the observation does not hold the mechanism's current fingerprint, because
+  the definition or the check logic changed, or
+- the observation recorded a failure. An older pass never stands in, and
+  neither does the setup read today.
+
+A run that did not collect a scope leaves that scope's observations as they
+are. A history that cannot be read gives a warning and an empty history; the
+run keeps its findings.
+
+The first run after an upgrade records a baseline only. Sessions that started
+before it earn no credit. A mechanism must pass for every counted session,
+so `held_by` stays empty until every session a pattern is counted against
+started after an observation. One older or resumed session in the window
+keeps it empty. With a `days` window longer than 30, a pattern counted
+against a session that started more than 30 days ago has an empty `held_by`.
 
 ## Slots
 

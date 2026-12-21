@@ -214,14 +214,16 @@ a score.
 This build reaches `seen` and `continuous`; it does not judge `forming`,
 `established` or `continuous.held`.
 
-A pattern is `continuous` when one of its mechanisms holds for every session
-it was counted against, whatever its status says about past calls. A
-mechanism is named by its `id`, else `<block>[<index>]`. Mechanisms read a
-`setup` snapshot on the collected report, not the history, so it is the
-configuration as read when the run ran, not when the sessions did. A run
-reads it only when a loaded pattern names a mechanism this build runs, a
-`ci_runs` check, or any `repo_file_matches` entry. The project directory comes
-from setup, so `repo_file_matches` always reads it.
+A pattern is `continuous` when one of its mechanisms passed for every session
+it was counted against, in the latest setup dram observed at or before each
+session started, whatever its status says about past calls. A mechanism is
+named by its `id`, else `<block>[<index>]`. Each saved run with installed
+packs reads a `setup` snapshot and records which mechanisms passed in each
+scope. Later runs judge sessions against that history, as
+[result-store.md](result-store.md#setup-history) describes. A run reads setup only when a
+loaded pattern names a mechanism this build runs, a `ci_runs` check, or any
+`repo_file_matches` entry. The project directory comes from setup, so
+`repo_file_matches` always reads it.
 
 - A session's project is the git repository its working directory is in,
   else that directory. Its account is the agent config directory it was read
@@ -430,6 +432,12 @@ optional `setup` key, as a run would read it:
 `accounts` is keyed by a session's `meta.root`, `projects` by its `cwd` or a
 directory above it. A `files` entry must repeat the pattern's `glob` and
 `contains` exactly.
+
+`pack eval` reads no local setup history. It converts the fixture's `setup`
+into one observation per scope, dated at the fixture's first session start,
+and judges mechanisms with the same logic a run uses. A session's start is its
+`started` field, else the earliest timestamp of the evidence its work records
+cite. A session with neither has no start and earns no credit.
 
 A case that turns on what a file edit wrote puts it in the tool call, as the
 agent sent it: `Edit` with `old_string` and `new_string`, or `Write` with
@@ -743,7 +751,9 @@ The loop for whoever is writing a pack, fastest first. `validate` and `eval`
 read the working directory beside the built-in packs only, so their answer does
 not depend on what this machine has installed. `replay` and `run --local-pack`
 also load the installed and pinned packs, and the working pack replaces any of
-them with the same id.
+them with the same id. `replay` and `--local-pack` do not run mechanism checks,
+so a broken mechanism, such as a bad `matches` regex, is only absent from
+`held_by`. Run `pack eval` to see the warning.
 
 | Command | What it does |
 | --- | --- |

@@ -30,6 +30,15 @@ Install (Terminal)
    The plugin shows your budget and context after each answer, and a
    summary with /dram. After an upgrade, run setup again to update it.
 
+Upgrading
+---------
+A hook, permission rule or CI check now gets credit (held_by in the
+report) for a session only if a saved run saw it in place before that
+session started. Saved runs keep 30 days of these checks, as hashes and
+dates, in setup-history.json in dram's state folder. The first run after
+the upgrade records a baseline only, so held_by stays empty until new
+sessions start after it.
+
 Afterwards
 ----------
     dram run              review now and save your report

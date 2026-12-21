@@ -17,6 +17,7 @@ import (
 	"github.com/infracost/dram/internal/blocks/checks"
 	"github.com/infracost/dram/internal/collected"
 	"github.com/infracost/dram/internal/pack"
+	"github.com/infracost/dram/internal/setuplog"
 	"github.com/infracost/dram/internal/store"
 	"github.com/infracost/dram/internal/tasks"
 	"github.com/infracost/dram/internal/text"
@@ -67,20 +68,21 @@ func ModelPatterns(set *pack.Set) [][]Included {
 	return append([][]Included{shared}, own...)
 }
 
-// Checked runs every enabled pattern's code checks over r. A model block
-// is proposed separately, through Proposed.
-func Checked(set *pack.Set, r *collected.Report, started time.Time) *store.Run {
-	return checked(set, r, started, store.KeptOccurrences)
+// Checked runs every enabled pattern's code checks over r, judging mechanisms
+// against past, the setup history. A model block is proposed separately,
+// through Proposed.
+func Checked(set *pack.Set, r *collected.Report, past *setuplog.History, started time.Time) *store.Run {
+	return checked(set, r, past, started, store.KeptOccurrences)
 }
 
 // CheckedAll is Checked keeping every case each check found, for a caller
 // that compares runs and never saves one, such as pack replay.
-func CheckedAll(set *pack.Set, r *collected.Report, started time.Time) *store.Run {
-	return checked(set, r, started, 0)
+func CheckedAll(set *pack.Set, r *collected.Report, past *setuplog.History, started time.Time) *store.Run {
+	return checked(set, r, past, started, 0)
 }
 
 // checked keeps up to keep cases per check, or all of them when keep is 0.
-func checked(set *pack.Set, r *collected.Report, started time.Time, keep int) *store.Run {
+func checked(set *pack.Set, r *collected.Report, past *setuplog.History, started time.Time, keep int) *store.Run {
 	out := &store.Run{
 		SchemaVersion:   store.SchemaVersion,
 		ID:              store.NewID(started),
@@ -101,7 +103,7 @@ func checked(set *pack.Set, r *collected.Report, started time.Time, keep int) *s
 	var m mechanisms
 	if r != nil {
 		q.byID = tasks.EvidenceByID(r)
-		m = mechanismsOf(r)
+		m = mechanismsOf(r, past)
 	}
 	if m.setup != nil {
 		out.SetupReadAt = m.setup.ReadAt

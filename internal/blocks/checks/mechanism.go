@@ -32,6 +32,19 @@ func MechanismImplemented(block string) bool {
 	return false
 }
 
+// mechanismVersions version each mechanism block's matching and its reading of
+// setup. Bump one when either changes, so saved history earns no credit.
+var mechanismVersions = map[string]int{
+	blockPermissionRule:  1,
+	blockHookConfigured:  1,
+	blockCIRuns:          1,
+	blockRepoFileMatches: 1,
+}
+
+// MechanismVersion is the check logic version of a mechanism block, or 0 for
+// a block this build does not run.
+func MechanismVersion(block string) int { return mechanismVersions[block] }
+
 // Holds reports whether one continuous.mechanisms entry is in place for a
 // session run under s. It reports false for ok for a block this build does
 // not run.

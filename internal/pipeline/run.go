@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sync"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/infracost/dram/internal/detection"
 	"github.com/infracost/dram/internal/fsutil"
 	"github.com/infracost/dram/internal/pack"
+	"github.com/infracost/dram/internal/setuplog"
 	"github.com/infracost/dram/internal/store"
 	"github.com/infracost/dram/internal/tasks"
 )
@@ -82,7 +84,7 @@ func (p *Run) Check(ctx context.Context) (*store.Run, error) {
 		return nil, err
 	}
 	ReadSetup(p.Input, p.o.Packs)
-	r := detection.Checked(p.o.Packs, p.Input, p.started)
+	r := detection.Checked(p.o.Packs, p.Input, setuplog.Load(p.d.Path, p.started), p.started)
 	r.Usage = &collected.RunUsage{}
 	carryForward(p.d.Path, r, p.o.Packs)
 	p.d.pruneParseCache()
@@ -96,7 +98,24 @@ func (p *Run) Check(ctx context.Context) (*store.Run, error) {
 		slog.Debug("run prune failed", "err", err)
 	}
 	p.d.removeEarlierState()
+	p.observe()
 	return r, nil
+}
+
+// observe records the setup this saved run read in the setup history. A run
+// with a working pack records nothing, so an edit in progress cannot earn
+// credit later. A failure costs only the history, never the run.
+func (p *Run) observe() {
+	if p.o.Packs == nil || p.Input == nil || p.Input.Setup == nil {
+		return
+	}
+	if slices.ContainsFunc(p.o.Packs.Packs(), func(one *pack.Pack) bool { return one.Origin.Working() }) {
+		return
+	}
+	obs := detection.Observe(p.o.Packs, p.Input, p.Input.Setup.ReadAt)
+	if err := setuplog.Record(p.d.Path, p.started, obs); err != nil {
+		slog.Warn("setup history not saved", "err", err)
+	}
 }
 
 // pruneParseCache removes old parse cache entries, and the parse cache

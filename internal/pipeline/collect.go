@@ -371,7 +371,7 @@ func collect(ctx context.Context, cfg config.RunConfig, cache parseCache) (*pass
 			w := &works[len(works)-1]
 			w.EvidenceIDs = append(w.EvidenceIDs, e.ID)
 		}
-		session := collected.Session{Meta: meta, Title: title, Tokens: tok, WorkRecords: works, StartsBeforeWindow: earlier, EndsAfterWindow: later, SharesRecords: shared, Facts: windowFacts(p.Facts, inWindow, factIDs)}
+		session := collected.Session{Meta: meta, Started: startOf(p.Events), Title: title, Tokens: tok, WorkRecords: works, StartsBeforeWindow: earlier, EndsAfterWindow: later, SharesRecords: shared, Facts: windowFacts(p.Facts, inWindow, factIDs)}
 		if len(samples) > 0 {
 			session.ContextSampleIDs = samples
 		}
@@ -522,6 +522,18 @@ func excludedSession(ids []string, file sessions.SourceFile) bool {
 	return slices.ContainsFunc(ids, func(id string) bool {
 		return strings.Contains(filepath.Base(file.Path), id) || (file.Source == config.Copilot && strings.Contains(filepath.Base(filepath.Dir(file.Path)), id))
 	})
+}
+
+// startOf is the earliest timestamp of a whole transcript, in UTC, or zero
+// when no event has one.
+func startOf(events []collected.Evidence) time.Time {
+	var out time.Time
+	for _, e := range events {
+		if !e.Timestamp.IsZero() && (out.IsZero() || e.Timestamp.Before(out)) {
+			out = e.Timestamp
+		}
+	}
+	return out.UTC()
 }
 
 func within(start, end time.Time) func(time.Time) bool {

@@ -11,6 +11,16 @@ each of these covers and how to limit it.
   saved.
 - Local git, to see which commits were kept.
 
+## What dram keeps on this machine
+
+Saved runs, and a setup history for the last 30 days. The setup history
+records, for each agent, account and project, which pack mechanisms (such as
+a deny rule or a hook) passed when a run read them. It stores hashes and
+dates, not paths, commands, rules or file contents. A hash of a known path or
+rule can still be guessed. It never leaves this machine. The file is
+`setup-history.json` in dram's state folder. You can delete it at any time;
+the next saved run starts it again.
+
 ## What goes to the model
 
 Chunks of your sessions go through your own agent CLI with your own login.

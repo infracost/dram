@@ -25,6 +25,7 @@ import (
 	"github.com/infracost/dram/internal/fsutil"
 	"github.com/infracost/dram/internal/pack"
 	"github.com/infracost/dram/internal/pipeline"
+	"github.com/infracost/dram/internal/setuplog"
 	"github.com/infracost/dram/internal/store"
 	"github.com/infracost/dram/internal/text"
 	"github.com/infracost/dram/packs"
@@ -123,7 +124,8 @@ func replayCmd(cmd *cobra.Command, g *globals, dir string, since time.Time) (*re
 	}
 	pipeline.ReadSetup(report, installed, working)
 	now := time.Now()
-	return diffRuns(installed, working, detection.CheckedAll(installed, report, now), detection.CheckedAll(working, report, now), dir, since), nil
+	past := setuplog.Load(w.Path, now)
+	return diffRuns(installed, working, detection.CheckedAll(installed, report, past, now), detection.CheckedAll(working, report, past, now), dir, since), nil
 }
 
 // replayDir is the working pack: the directory given, or the current one

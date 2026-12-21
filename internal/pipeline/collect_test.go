@@ -301,6 +301,8 @@ func TestASessionWithRecordsBeforeTheWindowIsMarked(t *testing.T) {
 		}
 		if s := c.activity.Sessions; len(s) != 1 || s[0].StartsBeforeWindow != tc.before || s[0].EndsAfterWindow != tc.after {
 			t.Errorf("window %s to %s: %+v, want before %v after %v", tc.start, tc.end, s, tc.before, tc.after)
+		} else if want := stamp("2026-09-03T05:00:00Z"); !s[0].Started.Equal(want) {
+			t.Errorf("window %s to %s: started %s, want %s: the window does not clip the start", tc.start, tc.end, s[0].Started, want)
 		}
 	}
 }
@@ -352,6 +354,10 @@ func TestASessionThatCopiedAnothersRecordsIsMarked(t *testing.T) {
 	for _, s := range c.activity.Sessions {
 		if s.SharesRecords {
 			marked++
+		}
+		// The resumed copy starts when its copied records do.
+		if want := stamp("2026-09-03T05:00:00Z"); !s.Started.Equal(want) {
+			t.Errorf("%s started %s, want %s", s.Meta.SessionID, s.Started, want)
 		}
 	}
 	if len(c.activity.Sessions) != 2 || marked != 1 {
