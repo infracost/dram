@@ -71,8 +71,10 @@ type Inventory struct {
 	// Compaction is the settings that decide when a conversation is
 	// compacted, by their path in the settings file, as set.
 	Compaction map[string]string
-	// disabled are the plugins settings turn off.
-	disabled map[string]bool
+	// plugins are the plugins settings turn on (true) or off (false).
+	plugins map[string]bool
+	// marketplaceDirs are the directory marketplaces settings add, by name.
+	marketplaceDirs map[string]string
 }
 
 // compactionSettings and compactionEnv are Claude Code's settings keys and
@@ -214,7 +216,7 @@ func (inv *Inventory) readPlugins(r reader, dir string) {
 		return
 	}
 	for id, installs := range installed.Plugins {
-		if inv.disabled[id] {
+		if on, set := inv.plugins[id]; set && !on {
 			continue
 		}
 		id = sessions.Truncate(oneLine(id), 120)
@@ -294,17 +296,42 @@ func (inv *Inventory) addClaudeSettings(raw map[string]json.RawMessage) {
 	var enabled map[string]bool
 	field("enabledPlugins", &enabled)
 	for id, on := range enabled {
-		if !on {
-			if inv.disabled == nil {
-				inv.disabled = map[string]bool{}
+		if inv.plugins == nil {
+			inv.plugins = map[string]bool{}
+		}
+		// Off wins over on, from whichever settings read.
+		if _, seen := inv.plugins[id]; !on || !seen {
+			inv.plugins[id] = on
+		}
+	}
+	var markets map[string]struct {
+		Source struct{ Source, Path string } `json:"source"`
+	}
+	field("extraKnownMarketplaces", &markets)
+	for name, m := range markets {
+		if m.Source.Source == "directory" && m.Source.Path != "" {
+			if inv.marketplaceDirs == nil {
+				inv.marketplaceDirs = map[string]string{}
 			}
-			inv.disabled[id] = true
+			inv.marketplaceDirs[name] = m.Source.Path
 		}
 	}
 	var model, effort string
 	field("model", &model)
 	field("effortLevel", &effort)
 	inv.Model, inv.Effort = cmp.Or(clip(model, 80), inv.Model), cmp.Or(clip(effort, 20), inv.Effort)
+}
+
+// TurnsOn reports whether the settings read turn the plugin id on, and no
+// settings read turn it off.
+func (inv Inventory) TurnsOn(id string) bool {
+	return inv.plugins[id]
+}
+
+// MarketplaceDir is the folder of the directory marketplace name that the
+// settings read add, or "" when they add none.
+func (inv Inventory) MarketplaceDir(name string) string {
+	return inv.marketplaceDirs[name]
 }
 
 // setCompaction keeps a setting's JSON value, a string without its quotes.

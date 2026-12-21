@@ -14,12 +14,14 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/infracost/dram/internal/agent"
 	"github.com/infracost/dram/internal/collected"
 	"github.com/infracost/dram/internal/config"
 	"github.com/infracost/dram/internal/fsutil"
+	"github.com/infracost/dram/internal/inventory"
 )
 
 // Claude is one Claude Code and the folder it keeps its settings in. The zero
@@ -61,6 +63,18 @@ const (
 var ErrNoBundle = errors.New("no release bundle")
 
 var executable = os.Executable
+
+var machineManaged = sync.OnceValue(inventory.ReadManaged)
+
+// Managed reports whether the organization's managed settings for the Claude
+// Code at configDir turn the plugin on from a marketplace this machine has.
+// An unreadable policy is not managed: Claude Code can't apply it either.
+// Tests replace it.
+var Managed = func(configDir string) bool {
+	inv, _ := machineManaged().For(configDir)
+	dir := inv.MarketplaceDir(marketplaceName)
+	return inv.TurnsOn(ID) && (dir == "" || isBundle(dir))
+}
 
 // brewOpts are Homebrew's stable links to an installed bundle.
 var brewOpts = []string{
@@ -203,10 +217,20 @@ func (c Claude) Remove(ctx context.Context) error {
 	return c.claude(ctx, "plugin", "uninstall", ID, "--scope", "user")
 }
 
-// Enabled reports whether the plugin is installed at user scope and turned on.
+// Enabled reports whether the organization's managed settings turn the plugin
+// on, or it is installed at user scope and turned on.
 func (c Claude) Enabled(ctx context.Context) bool {
+	if Managed(c.ConfigDir) {
+		return true
+	}
 	p, err := c.userInstall(ctx)
 	return err == nil && p.ID != "" && p.Enabled
+}
+
+// UserCopy reports whether the plugin is installed at user scope.
+func (c Claude) UserCopy(ctx context.Context) (bool, error) {
+	p, err := c.userInstall(ctx)
+	return p.ID != "", err
 }
 
 func isBundle(root string) bool {

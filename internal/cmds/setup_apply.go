@@ -129,9 +129,13 @@ func refreshSetup(ctx context.Context, c setupChoices) (restart bool) {
 	return restart
 }
 
-// pluginBundle, installPlugin, removePlugin and pluginEnabled reach the
-// release folder and Claude Code; tests replace them.
+// pluginBundle, installPlugin, removePlugin, pluginEnabled and pluginUserCopy
+// reach the release folder and Claude Code; tests replace them, and
+// claudeplugin.Managed.
 var (
+	pluginUserCopy = func(ctx context.Context, binary, root string) (bool, error) {
+		return claudeplugin.Claude{Binary: binary, ConfigDir: root}.UserCopy(ctx)
+	}
 	pluginBundle  = claudeplugin.FindBundle
 	installPlugin = func(ctx context.Context, binary, root, bundle string) (*collected.PluginInstallResult, error) {
 		return claudeplugin.Claude{Binary: binary, ConfigDir: root}.Install(ctx, bundle)
@@ -161,29 +165,47 @@ func applyPlugin(ctx context.Context, c, before setupChoices) (inPlace, restart 
 	if !c.Plugin {
 		for _, root := range before.PluginIn {
 			where, prefix := pluginAt(root, profiles)
-			if err := removePlugin(ctx, a.Presence.Binary, root); err != nil {
-				ui.Warn("The Dram plugin couldn't be removed from " + where + reasonFor(err))
-				ui.Hint(5, "Remove it yourself with "+ui.Code(prefix+"claude plugin uninstall "+claudeplugin.ID))
-				inPlace = true
-				continue
+			managed := claudeplugin.Managed(root)
+			// A copy that can't be checked is removed, in case it is there.
+			if has, err := pluginUserCopy(ctx, a.Presence.Binary, root); !managed || has || err != nil {
+				if err := removePlugin(ctx, a.Presence.Binary, root); err != nil {
+					ui.Warn("The Dram plugin couldn't be removed from " + where + reasonFor(err))
+					ui.Hint(5, "Remove it yourself with "+ui.Code(prefix+"claude plugin uninstall "+claudeplugin.ID+" --scope user"))
+					inPlace = true
+				} else {
+					ui.Success("Removed the Dram plugin from " + where)
+				}
 			}
-			ui.Success("Removed the Dram plugin from " + where)
+			if managed {
+				ui.Warn("Your organization's Dram plugin stays in " + where)
+				inPlace = true
+			}
 		}
 		return inPlace, false
 	}
-	bundle, err := pluginBundle()
-	if err != nil {
-		// A plugin added by hand stays as it is: this dram has no copy to
-		// refresh it from.
-		if len(before.PluginIn) > 0 {
-			return true, false
-		}
-		ui.Warn("The Dram plugin couldn't be added to Claude Code" + reasonFor(err))
-		return false, false
-	}
+	bundle, bundleErr := pluginBundle()
 	inPlace = true
 	for _, root := range pluginRoots(a) {
 		where, prefix := pluginAt(root, profiles)
+		// A user-scope copy beside the organization's could run another dram.
+		if claudeplugin.Managed(root) {
+			ui.Success("Managed by your organization: the Dram plugin in " + where)
+			if has, _ := pluginUserCopy(ctx, a.Presence.Binary, root); has {
+				ui.Warn("Your own copy of the Dram plugin is also in " + where)
+				ui.Hint(5, "Remove it with "+ui.Code(prefix+"claude plugin uninstall "+claudeplugin.ID+" --scope user"))
+			}
+			continue
+		}
+		if bundleErr != nil {
+			// A plugin added by hand stays as it is: this dram has no copy to
+			// refresh it from.
+			if len(before.PluginIn) > 0 {
+				continue
+			}
+			ui.Warn("The Dram plugin couldn't be added to " + where + reasonFor(bundleErr))
+			inPlace = false
+			continue
+		}
 		r, err := installPlugin(ctx, a.Presence.Binary, root, bundle)
 		if err != nil {
 			ui.Warn("The Dram plugin couldn't be added to " + where + reasonFor(err))

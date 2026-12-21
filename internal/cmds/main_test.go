@@ -8,9 +8,13 @@ import (
 	"testing"
 
 	"github.com/infracost/dram/internal/catalog"
+	"github.com/infracost/dram/internal/claudeplugin"
 	"github.com/infracost/dram/internal/telemetry"
 	"github.com/infracost/dram/internal/testutil"
 )
+
+// realManaged reads the machine's managed settings, for a test that opts in.
+var realManaged = claudeplugin.Managed
 
 // TestMain fails the package if a test copied the test binary into the
 // user's real ~/.local/bin or built the real notifier app (InstallSelf and
@@ -40,6 +44,8 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	restoreID := telemetry.UseSharedIDFile(sharedID)
+	// No test reads the developer's own managed settings.
+	claudeplugin.Managed = func(string) bool { return false }
 	home, _ := os.UserHomeDir()
 	config, _ := os.UserConfigDir()
 	targets := []string{

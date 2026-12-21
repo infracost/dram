@@ -1,10 +1,12 @@
 package cmds
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -13,12 +15,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/infracost/dram/internal/agent"
+	"github.com/infracost/dram/internal/claudeplugin"
 	"github.com/infracost/dram/internal/collected"
+	"github.com/infracost/dram/internal/config"
 	"github.com/infracost/dram/internal/fsutil"
 	"github.com/infracost/dram/internal/pipeline"
 	"github.com/infracost/dram/internal/schedule"
 	"github.com/infracost/dram/internal/sessions"
+	"github.com/infracost/dram/internal/ui"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // setup --yes on a Linux machine without a systemd user session saves the
@@ -170,4 +178,170 @@ func TestSetupNeedsATerminalOrYes(t *testing.T) {
 	if _, err := execute(t, t.TempDir(), "setup"); err == nil || !strings.Contains(err.Error(), "--yes") {
 		t.Fatal(err)
 	}
+}
+
+// managedPluginChoices are choices that add the plugin to one Claude Code
+// folder, with the seams that reach Claude Code replaced for the test.
+func managedPluginChoices(t *testing.T, managed, userCopy bool) (setupChoices, string, *[]string) {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	root := filepath.Join(home, ".claude")
+	usable := agent.Presence{Agent: config.Claude, Binary: "/bin/claude", Installed: true, Compatible: true}
+	c := setupChoices{Plugin: true, Plan: planSetup([]agent.Presence{usable}, []sessions.LocationActivity{{Source: config.Claude, Root: root, Files: 1, Recent: 1}}, nil, nil)}
+	savedManaged, savedCopy, savedBundle, savedInstall, savedRemove := claudeplugin.Managed, pluginUserCopy, pluginBundle, installPlugin, removePlugin
+	t.Cleanup(func() {
+		claudeplugin.Managed, pluginUserCopy, pluginBundle, installPlugin, removePlugin = savedManaged, savedCopy, savedBundle, savedInstall, savedRemove
+	})
+	var calls []string
+	claudeplugin.Managed = func(string) bool { return managed }
+	pluginUserCopy = func(context.Context, string, string) (bool, error) { return userCopy, nil }
+	pluginBundle = func() (string, error) { return "/bundle", nil }
+	installPlugin = func(context.Context, string, string, string) (*collected.PluginInstallResult, error) {
+		calls = append(calls, "install")
+		return &collected.PluginInstallResult{Action: collected.PluginInstalled, Version: "1.0.0"}, nil
+	}
+	removePlugin = func(context.Context, string, string) error {
+		calls = append(calls, "remove")
+		return nil
+	}
+	return c, root, &calls
+}
+
+func capturePlugin(run func() (bool, bool)) (said string, inPlace, restart bool) {
+	var out strings.Builder
+	restore := ui.CaptureOutput(&out)
+	defer restore()
+	inPlace, restart = run()
+	return ansi.Strip(out.String()), inPlace, restart
+}
+
+// Managed settings that turn dram@dram on leave setup nothing to install, and
+// a user-scope copy beside them gets a warning, not a removal.
+func TestSetupSkipsTheUserInstallWhenManaged(t *testing.T) {
+	for _, tc := range []struct {
+		name              string
+		managed, userCopy bool
+		wantCalls         []string
+		wantSaid, wantNot []string
+		wantRestart       bool
+	}{
+		{name: "not managed", wantCalls: []string{"install"}, wantSaid: []string{"Added the Dram plugin to Claude Code"}, wantNot: []string{"organization"}, wantRestart: true},
+		{name: "managed", managed: true, wantSaid: []string{"Managed by your organization"}, wantNot: []string{"Your own copy"}},
+		{name: "managed beside a user copy", managed: true, userCopy: true, wantSaid: []string{"Managed by your organization", "Your own copy of the Dram plugin is also in Claude Code", "claude plugin uninstall dram@dram --scope user"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _, calls := managedPluginChoices(t, tc.managed, tc.userCopy)
+			said, inPlace, restart := capturePlugin(func() (bool, bool) { return applyPlugin(context.Background(), c, setupChoices{}) })
+			assert.Equal(t, tc.wantCalls, *calls)
+			assert.True(t, inPlace)
+			assert.Equal(t, tc.wantRestart, restart)
+			for _, s := range tc.wantSaid {
+				assert.Contains(t, said, s)
+			}
+			for _, s := range tc.wantNot {
+				assert.NotContains(t, said, s)
+			}
+		})
+	}
+}
+
+// Turning the plugin off removes the user-scope copy, but the organization's
+// stays, and setup says so.
+func TestSetupRemovalLeavesTheManagedPlugin(t *testing.T) {
+	for _, userCopy := range []bool{false, true} {
+		t.Run(fmt.Sprintf("user copy %t", userCopy), func(t *testing.T) {
+			c, root, calls := managedPluginChoices(t, true, userCopy)
+			c.Plugin = false
+			said, inPlace, _ := capturePlugin(func() (bool, bool) {
+				return applyPlugin(context.Background(), c, setupChoices{Plugin: true, PluginIn: []string{root}})
+			})
+			// Only a user-scope copy is there for setup to remove.
+			var wantCalls []string
+			if userCopy {
+				wantCalls = []string{"remove"}
+			}
+			assert.Equal(t, wantCalls, *calls)
+			assert.True(t, inPlace)
+			assert.Equal(t, userCopy, strings.Contains(said, "Removed the Dram plugin from Claude Code"), said)
+			assert.Contains(t, said, "Your organization's Dram plugin stays in Claude Code")
+		})
+	}
+}
+
+// A user-scope copy that can't be checked is removed when the plugin is
+// turned off, so it can't stay behind without a word.
+func TestSetupRemovalRemovesACopyItCantCheck(t *testing.T) {
+	c, root, calls := managedPluginChoices(t, true, false)
+	pluginUserCopy = func(context.Context, string, string) (bool, error) { return false, errors.New("timed out") }
+	c.Plugin = false
+	said, _, _ := capturePlugin(func() (bool, bool) {
+		return applyPlugin(context.Background(), c, setupChoices{Plugin: true, PluginIn: []string{root}})
+	})
+	assert.Equal(t, []string{"remove"}, *calls)
+	assert.Contains(t, said, "Your organization's Dram plugin stays in Claude Code")
+}
+
+// A failed removal beside a managed plugin still says the organization's
+// stays, and the hint names the user scope.
+func TestSetupFailedRemovalBesideAManagedPlugin(t *testing.T) {
+	c, root, _ := managedPluginChoices(t, true, true)
+	removePlugin = func(context.Context, string, string) error { return errors.New("exit status 1") }
+	c.Plugin = false
+	said, inPlace, _ := capturePlugin(func() (bool, bool) {
+		return applyPlugin(context.Background(), c, setupChoices{Plugin: true, PluginIn: []string{root}})
+	})
+	assert.True(t, inPlace)
+	assert.Contains(t, said, "claude plugin uninstall dram@dram --scope user")
+	assert.Contains(t, said, "Your organization's Dram plugin stays in Claude Code")
+}
+
+// A managed plugin needs no release bundle, so a dram without one still
+// reports it, and the user-scope copy beside it, with no other warning. The
+// managed root is already in before.PluginIn, as Enabled puts it there.
+func TestSetupWithoutABundleStillReportsTheManagedPlugin(t *testing.T) {
+	c, root, calls := managedPluginChoices(t, true, true)
+	pluginBundle = func() (string, error) { return "", claudeplugin.ErrNoBundle }
+	said, inPlace, _ := capturePlugin(func() (bool, bool) {
+		return applyPlugin(context.Background(), c, setupChoices{Plugin: true, PluginIn: []string{root}})
+	})
+	assert.Empty(t, *calls)
+	assert.True(t, inPlace)
+	assert.Contains(t, said, "Managed by your organization")
+	assert.Contains(t, said, "Your own copy of the Dram plugin is also in")
+	assert.NotContains(t, said, "couldn't be added")
+}
+
+// TestManagedPluginWithRealClaude runs the setup path against the real claude
+// on a machine whose managed settings turn dram@dram on and that has a
+// user-scope copy too. CI's plugin job opts in with DRAM_TEST_MANAGED_CLAUDE=1.
+func TestManagedPluginWithRealClaude(t *testing.T) {
+	if os.Getenv("DRAM_TEST_MANAGED_CLAUDE") != "1" {
+		t.Skip("set DRAM_TEST_MANAGED_CLAUDE=1 on a machine with managed settings that turn dram@dram on")
+	}
+	binary, err := exec.LookPath("claude")
+	require.NoError(t, err)
+	root := os.Getenv(agent.ConfigEnv[config.Claude])
+	require.NotEmpty(t, root, "set %s to the Claude Code folder with the user-scope copy", agent.ConfigEnv[config.Claude])
+	savedManaged, savedBundle, savedInstall := claudeplugin.Managed, pluginBundle, installPlugin
+	t.Cleanup(func() { claudeplugin.Managed, pluginBundle, installPlugin = savedManaged, savedBundle, savedInstall })
+	claudeplugin.Managed = realManaged
+	pluginBundle = func() (string, error) { return "/unused", nil }
+	installPlugin = func(context.Context, string, string, string) (*collected.PluginInstallResult, error) {
+		t.Error("setup installed a user-scope copy beside the managed one")
+		return nil, errors.New("not expected")
+	}
+	require.True(t, claudeplugin.Managed(root), "managed settings do not turn %s on", claudeplugin.ID)
+	has, err := pluginUserCopy(context.Background(), binary, root)
+	require.NoError(t, err)
+	require.True(t, has, "no user-scope copy to warn about")
+
+	usable := agent.Presence{Agent: config.Claude, Binary: binary, Installed: true, Compatible: true}
+	c := setupChoices{Plugin: true, Plan: planSetup([]agent.Presence{usable}, []sessions.LocationActivity{{Source: config.Claude, Root: root, Files: 1, Recent: 1}}, nil, nil)}
+	said, inPlace, _ := capturePlugin(func() (bool, bool) { return applyPlugin(context.Background(), c, setupChoices{}) })
+	t.Log(said)
+	assert.True(t, inPlace)
+	assert.Contains(t, said, "Managed by your organization")
+	assert.Contains(t, said, "Your own copy of the Dram plugin is also in")
+	assert.True(t, claudeplugin.Claude{Binary: binary, ConfigDir: root}.Enabled(context.Background()))
 }
