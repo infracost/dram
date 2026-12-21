@@ -226,7 +226,7 @@ func TestSetupSkipsTheUserInstallWhenManaged(t *testing.T) {
 	}{
 		{name: "not managed", wantCalls: []string{"install"}, wantSaid: []string{"Added the Dram plugin to Claude Code"}, wantNot: []string{"organization"}, wantRestart: true},
 		{name: "managed", managed: true, wantSaid: []string{"Managed by your organization"}, wantNot: []string{"Your own copy"}},
-		{name: "managed beside a user copy", managed: true, userCopy: true, wantSaid: []string{"Managed by your organization", "Your own copy of the Dram plugin is also in Claude Code", "claude plugin uninstall dram@dram --scope user"}},
+		{name: "managed beside a user copy", managed: true, userCopy: true, wantSaid: []string{"Managed by your organization", "Your own copy of the Dram plugin is also in Claude Code", "claude plugin uninstall dram@dram --scope user", "claude plugin marketplace remove dram --scope user"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, _, calls := managedPluginChoices(t, tc.managed, tc.userCopy)
@@ -242,6 +242,13 @@ func TestSetupSkipsTheUserInstallWhenManaged(t *testing.T) {
 			}
 		})
 	}
+	t.Run("managed with a copy it can't check", func(t *testing.T) {
+		c, _, calls := managedPluginChoices(t, true, false)
+		pluginUserCopy = func(context.Context, string, string) (bool, error) { return false, errors.New("claude failed") }
+		said, _, _ := capturePlugin(func() (bool, bool) { return applyPlugin(context.Background(), c, setupChoices{}) })
+		assert.Empty(t, *calls)
+		assert.Contains(t, said, "Setup couldn't check for your own copy of the Dram plugin in Claude Code")
+	})
 }
 
 // Turning the plugin off removes the user-scope copy, but the organization's

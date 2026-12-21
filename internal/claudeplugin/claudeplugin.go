@@ -73,7 +73,7 @@ var machineManaged = sync.OnceValue(inventory.ReadManaged)
 var Managed = func(configDir string) bool {
 	inv, _ := machineManaged().For(configDir)
 	dir := inv.MarketplaceDir(marketplaceName)
-	return inv.TurnsOn(ID) && (dir == "" || isBundle(dir))
+	return inv.TurnsOn(ID) && dir != "" && isBundle(dir)
 }
 
 // brewOpts are Homebrew's stable links to an installed bundle.

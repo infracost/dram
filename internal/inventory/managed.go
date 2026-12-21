@@ -57,7 +57,7 @@ func (m Managed) For(root string) (Inventory, string) {
 
 // selectManaged picks sources as Claude Code does: the highest source with a
 // top-level key wins, unless it sets managedSourcesBehavior to "merge", which
-// adds every source. A present source that cannot be read stops the search,
+// adds every source, the highest last so its values win. A present source that cannot be read stops the search,
 // as no rules is safer than rules Claude Code may not apply.
 func selectManaged(sources []source) (Inventory, string) {
 	for _, s := range sources {
@@ -73,7 +73,7 @@ func selectManaged(sources []source) (Inventory, string) {
 			inv.addDocs(docs)
 		} else {
 			from = managedMerged
-			for _, other := range sources {
+			for _, other := range slices.Backward(sources) {
 				all, _ := parseDocs(other)
 				inv.addDocs(all)
 			}

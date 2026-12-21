@@ -299,10 +299,8 @@ func (inv *Inventory) addClaudeSettings(raw map[string]json.RawMessage) {
 		if inv.plugins == nil {
 			inv.plugins = map[string]bool{}
 		}
-		// Off wins over on, from whichever settings read.
-		if _, seen := inv.plugins[id]; !on || !seen {
-			inv.plugins[id] = on
-		}
+		// The settings read last win, as they rank higher.
+		inv.plugins[id] = on
 	}
 	var markets map[string]struct {
 		Source struct{ Source, Path string } `json:"source"`

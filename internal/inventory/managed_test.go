@@ -77,7 +77,8 @@ func TestManagedTurnsOnAPlugin(t *testing.T) {
 		{"off", []source{plugins(`{"dram@dram":false}`)}, false},
 		{"another plugin", []source{plugins(`{"other@dram":true}`)}, false},
 		{"no source", []source{{name: managedFiles}}, false},
-		{"merged, one turns it off", []source{{name: managedServer, docs: [][]byte{[]byte(`{"managedSourcesBehavior":"merge","enabledPlugins":{"dram@dram":true}}`)}}, plugins(`{"dram@dram":false}`)}, false},
+		{"merged, the higher turns it on", []source{{name: managedServer, docs: [][]byte{[]byte(`{"managedSourcesBehavior":"merge","enabledPlugins":{"dram@dram":true}}`)}}, plugins(`{"dram@dram":false}`)}, true},
+		{"merged, the higher turns it off", []source{{name: managedServer, docs: [][]byte{[]byte(`{"managedSourcesBehavior":"merge","enabledPlugins":{"dram@dram":false}}`)}}, plugins(`{"dram@dram":true}`)}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			inv, _ := selectManaged(tc.sources)

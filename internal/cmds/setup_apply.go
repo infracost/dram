@@ -190,9 +190,12 @@ func applyPlugin(ctx context.Context, c, before setupChoices) (inPlace, restart 
 		// A user-scope copy beside the organization's could run another dram.
 		if claudeplugin.Managed(root) {
 			ui.Success("Managed by your organization: the Dram plugin in " + where)
-			if has, _ := pluginUserCopy(ctx, a.Presence.Binary, root); has {
+			switch has, err := pluginUserCopy(ctx, a.Presence.Binary, root); {
+			case err != nil:
+				ui.Warn("Setup couldn't check for your own copy of the Dram plugin in " + where + reasonFor(err))
+			case has:
 				ui.Warn("Your own copy of the Dram plugin is also in " + where)
-				ui.Hint(5, "Remove it with "+ui.Code(prefix+"claude plugin uninstall "+claudeplugin.ID+" --scope user"))
+				ui.Hint(5, "Remove it with "+ui.Code(prefix+"claude plugin uninstall "+claudeplugin.ID+" --scope user")+" and then "+ui.Code(prefix+"claude plugin marketplace remove dram --scope user"))
 			}
 			continue
 		}

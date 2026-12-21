@@ -1,8 +1,8 @@
 package claudeplugin
 
 // This package installs the plugin, so it owns the plugin's public claim: the
-// plugin reads only through the local dram. The tests below fail on any code
-// under plugin/ that could reach the network or the disk another way.
+// plugin reads only through the local dram. The tests below are a regression
+// tripwire for plain network or disk calls under plugin/, not a guarantee.
 
 import (
 	"encoding/json"
