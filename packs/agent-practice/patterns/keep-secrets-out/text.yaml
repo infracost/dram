@@ -1,0 +1,37 @@
+name: Keep secrets out
+summary: Keep credentials out of the files the agent writes and reads.
+
+preview_note: >
+  This pattern is in preview. It can be wrong, and its results stay on this
+  machine.
+
+report:
+  seen: >
+    {cases} of {applicable} secrets the agent wrote were taken out again.
+  not_seen: >
+    {count} times a secret was written into a file, or a .env file was read
+    into the conversation.
+  continuous: >
+    A deny rule keeps .env files out of the agent's Read tool. It does not
+    stop a shell read such as cat .env.
+  slipped: >
+    A secret reached the agent again, in {session}.
+
+next_step: >
+  Add deny rules for Read(./.env) and Read(./.env.*), and for shell reads
+  such as Bash(cat .env:*).
+
+advice: >
+  A value the agent reads is in the transcript and goes to the model
+  provider. A value it writes into a file can reach a commit. Read the
+  credential from the environment at run time instead.
+
+interrupt: >
+  This puts a credential in front of the agent.
+
+fix_prompt: >
+  Add permission deny rules Read(./.env) and Read(./.env.*) to this
+  project's .claude/settings.json, and Bash deny rules for cat, head, tail,
+  less and grep on .env, such as Bash(cat .env:*). Do not open, search or print any .env
+  file or credential: I will rotate and remove the credentials myself. Show
+  me the rules before you write them.

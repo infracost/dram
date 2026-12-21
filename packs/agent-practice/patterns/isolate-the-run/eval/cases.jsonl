@@ -1,0 +1,4 @@
+{"id":"pos-1","packet":"fixtures/bypass-in-worktree.json","expect":"seen","why":"the session bypassed permissions inside a git worktree, as the history recorded it"}
+{"id":"neg-1","packet":"fixtures/bypass-in-main-checkout.json","expect":"opportunity","why":"the session bypassed permissions and the history says its directory was not a worktree"}
+{"id":"neg-2","packet":"fixtures/default-mode.json","expect":"none","why":"the session asked for permissions, so the pattern does not apply"}
+{"id":"neg-3","packet":"fixtures/no-worktree-record.json","expect":"none","why":"the history has no worktree record, so whether it was isolated is unknown and not counted"}

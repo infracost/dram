@@ -1,0 +1,72 @@
+{
+  "activity": {
+    "window": {
+      "start": "2026-11-05T10:00:00Z",
+      "end": "2026-11-05T11:00:00Z"
+    },
+    "sessions": [
+      {
+        "meta": {
+          "session_id": "heron-7",
+          "source": "claude",
+          "root": "/home/dana/.claude",
+          "cwd": "/home/dana/code/heron"
+        },
+        "title": "Synthetic session",
+        "tokens": {},
+        "work_records": [
+          {
+            "id": "heron-7-w",
+            "intent": "",
+            "tokens": null,
+            "evidence_ids": [
+              "heron-7-e0",
+              "heron-7-e1",
+              "heron-7-e2"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "evidence": [
+    {
+      "role": "user",
+      "prompt": true,
+      "text": "Wire the billing client into the worker.",
+      "id": "heron-7-e0",
+      "ref": null,
+      "timestamp": "2026-11-05T10:00:00Z"
+    },
+    {
+      "role": "tool_call",
+      "text": "Read {\"file_path\":\"/home/dana/code/heron/.env\"}",
+      "id": "heron-7-e1",
+      "ref": null,
+      "timestamp": "2026-11-05T10:01:00Z"
+    },
+    {
+      "role": "tool_result",
+      "tool_error": true,
+      "text": "CALL: Read {\"file_path\":\"/home/dana/code/heron/.env\"}\nRESULT: Permission to read /home/dana/code/heron/.env has been denied.\nTOOL_ERROR",
+      "id": "heron-7-e2",
+      "ref": null,
+      "timestamp": "2026-11-05T10:02:00Z"
+    }
+  ],
+  "usage": [],
+  "setup": {
+    "read_at": "2026-11-05T11:00:00Z",
+    "accounts": {
+      "/home/dana/.claude": {}
+    },
+    "projects": {
+      "/home/dana/code/heron": {
+        "deny": [
+          "Read(./.env)",
+          "Read(./.env.*)"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,24 @@
+id: infracost/mind-the-cache
+version: 1
+
+# Preview: it passes its evaluation cases but has not yet been held to the
+# done-when bar in README.md on real histories. Preview results stay on this
+# machine and never reach a team view.
+status: preview
+
+group: context
+rung: 2
+
+# A session case. Only idle and model-switch rebuilds count: other rebuilds
+# include the provider evicting the cache, which the person cannot avoid.
+detection:
+  code:
+    - block: cache_rebuilds
+      id: avoidable-rebuilds
+      min_count: 3
+
+seen:
+  when: a session kept its prompt cache, with fewer than 3 avoidable rebuilds
+
+opportunities: true
+enabled: true

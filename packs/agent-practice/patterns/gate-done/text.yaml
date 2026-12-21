@@ -1,0 +1,35 @@
+name: Gate "done"
+summary: Run the tests before the agent commits or opens a pull request.
+
+preview_note: >
+  This pattern is in preview. It can be wrong, and its results stay on this
+  machine.
+
+report:
+  seen: >
+    Tests or linters ran before {cases} of {applicable} commits and pull
+    requests.
+  not_seen: >
+    {count} commits or pull requests went out with no test or lint run before
+    them.
+  continuous: >
+    A hook runs the checks before each commit.
+  slipped: >
+    A commit went out with no check before it again, in {session}.
+
+next_step: >
+  Add a pre-commit hook, or a Claude Code PreToolUse hook on Bash, that runs
+  the project's tests and linter before a commit.
+
+advice: >
+  An agent says "done" when the code looks right to it. A test run is the
+  first time anything else checks that claim.
+
+interrupt: >
+  Nothing has run the tests since the last change.
+
+fix_prompt: >
+  Add a Claude Code PreToolUse hook on Bash in .claude/settings.json that,
+  when the command is a git commit or gh pr create, runs this project's test
+  and lint commands and blocks the command when they fail. Find the commands
+  in the repository. Show me the hook before you write it.

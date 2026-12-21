@@ -1,0 +1,4 @@
+{"id":"pos-1","packet":"fixtures/edit-then-test.json","expect":"seen","why":"go test ran after the code edit, in the same turn"}
+{"id":"pos-2","packet":"fixtures/post-edit-hook.json","expect":"continuous","why":"the edit had no check after it, but a PostToolUse hook on Edit and Write runs go vet now"}
+{"id":"neg-1","packet":"fixtures/edit-without-check.json","expect":"opportunity","why":"the code edit was followed by a README edit and no test, build or lint"}
+{"id":"neg-2","packet":"fixtures/readme-only.json","expect":"none","why":"an edit to README.md is not code, so the pattern does not apply"}

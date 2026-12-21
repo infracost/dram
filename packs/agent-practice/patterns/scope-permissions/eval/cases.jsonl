@@ -1,0 +1,4 @@
+{"id":"pos-1","packet":"fixtures/scoped.json","expect":"seen","why":"neither the project nor the account allows all of Bash"}
+{"id":"neg-1","packet":"fixtures/project-allows-all.json","expect":"opportunity","why":"the project's settings allow every shell command"}
+{"id":"neg-2","packet":"fixtures/account-allows-all.json","expect":"opportunity","why":"the account's settings allow every shell command, which covers this project too"}
+{"id":"neg-3","packet":"fixtures/no-setup.json","expect":"none","why":"without a setup read no project is judged"}

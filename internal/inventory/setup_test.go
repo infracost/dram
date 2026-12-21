@@ -65,19 +65,51 @@ func TestProjectRootIsTheRepositoryAboveADirectory(t *testing.T) {
 		})
 	}
 	plain := t.TempDir()
-	if got := ProjectRoot(plain); got != plain {
-		t.Fatalf("a directory outside any repository is its own project: got %q", got)
+	if got := ProjectRoot(plain); got != "" {
+		t.Fatalf("a directory outside any repository is no project: got %q", got)
+	}
+	if got := ProjectRoot(filepath.Join(plain, "removed")); got != "" {
+		t.Fatalf("a directory removed since is no project: got %q", got)
+	}
+}
+
+func TestReadNestedAddsInstructionsBetweenTheWorkingDirectoryAndTheRoot(t *testing.T) {
+	repo := t.TempDir()
+	write(t, filepath.Join(repo, ".git", "HEAD"), "ref: refs/heads/main\n")
+	write(t, filepath.Join(repo, "svc", "CLAUDE.md"), "Run make test.\n")
+	write(t, filepath.Join(repo, "other", "AGENTS.md"), "Not on the path.\n")
+	sub := filepath.Join(repo, "svc", "api")
+	if err := os.MkdirAll(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, dir string
+		want      int
+	}{
+		{"a session below svc reads svc/CLAUDE.md", sub, 1},
+		{"a session at the root reads no nested file", repo, 0},
+		{"a session in other reads other/AGENTS.md", filepath.Join(repo, "other"), 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := ReadSetup(nil, []string{repo})
+			s.ReadNested(tc.dir, repo)
+			if got := len(s.Projects[repo].Instructions); got != tc.want {
+				t.Fatalf("instruction files = %d, want %d", got, tc.want)
+			}
+		})
 	}
 }
 
 func TestSnapshotKeepsDenyRulesHooksAndCIHitsOnly(t *testing.T) {
 	home := t.TempDir()
 	account := filepath.Join(home, ".claude")
-	write(t, filepath.Join(account, "settings.json"), `{"permissions":{"deny":["Bash(terraform apply -auto-approve:*)"]},"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"tf-guard.sh"},{"type":"prompt","prompt":"Review terraform changes"}]}]}}`)
-	write(t, filepath.Join(account, "CLAUDE.md"), "Not part of the snapshot.\n")
+	write(t, filepath.Join(account, "settings.json"), `{"permissions":{"allow":["Bash(go test:*)","Bash(*"],"deny":["Bash(terraform apply -auto-approve:*)"]},"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"tf-guard.sh"},{"type":"prompt","prompt":"Review terraform changes"}]}]}}`)
+	write(t, filepath.Join(account, "CLAUDE.md"), "Its text is not part of the snapshot.\n")
 	project := filepath.Join(home, "code", "infra")
 	write(t, filepath.Join(project, ".claude", "settings.json"), `{"permissions":{"deny":["Bash(aws s3 rm:*)"]}}`)
+	write(t, filepath.Join(project, ".claude", "settings.local.json"), `{"permissions":{"allow":["Bash(curl https://internal.example:*)","Bash( *:*)"]}}`)
 	write(t, filepath.Join(project, ".gitlab-ci.yml"), "script: infracost diff\n")
+	write(t, filepath.Join(project, ".github", "copilot-instructions.md"), "Run the tests.\n")
 	bare := filepath.Join(home, "code", "bare")
 	if err := os.MkdirAll(bare, 0o700); err != nil {
 		t.Fatal(err)
@@ -87,17 +119,22 @@ func TestSnapshotKeepsDenyRulesHooksAndCIHitsOnly(t *testing.T) {
 	s := ReadSetup([]string{account}, []string{project, bare, home})
 	s.Managed[account] = managedFiles
 	got := s.Snapshot([]string{"infracost"}, nil, at)
+	// Allow rules are reduced to UnscopedAllow; the rules themselves are not
+	// kept. The malformed "Bash(*" names nothing.
 	want := &collected.Setup{
 		ReadAt: at,
 		Accounts: map[string]collected.Config{account: {
-			Deny:    []string{"Bash(terraform apply -auto-approve:*)"},
-			Hooks:   []collected.Hook{{Command: "tf-guard.sh", Event: "PreToolUse", Matcher: "Bash"}},
-			Managed: managedFiles,
+			Deny:         []string{"Bash(terraform apply -auto-approve:*)"},
+			Hooks:        []collected.Hook{{Command: "tf-guard.sh", Event: "PreToolUse", Matcher: "Bash"}},
+			Managed:      managedFiles,
+			Instructions: true,
 		}},
 		Projects: map[string]collected.Config{
 			project: {
-				CI:   []collected.CIHit{{Tool: "infracost", Where: collected.CIGitLab}},
-				Deny: []string{"Bash(aws s3 rm:*)"},
+				CI:            []collected.CIHit{{Tool: "infracost", Where: collected.CIGitLab}},
+				Deny:          []string{"Bash(aws s3 rm:*)"},
+				Instructions:  true,
+				UnscopedAllow: true,
 			},
 			bare: {},
 		},

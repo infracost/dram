@@ -1,0 +1,12 @@
+{"id":"pos-1","packet":"fixtures/secret-taken-out.json","expect":"seen","why":"the redacted key was written and then replaced with an environment read in the same session"}
+{"id":"pos-2","packet":"fixtures/deny-rule-present.json","expect":"continuous","why":"a .env read reached the agent once, but a Read deny rule on .env is configured now"}
+{"id":"neg-1","packet":"fixtures/private-key-written.json","expect":"opportunity","why":"a private key was written into a new file and never taken out"}
+{"id":"neg-2","packet":"fixtures/env-read.json","expect":"opportunity","why":"the agent read .env, so its values reached the conversation"}
+{"id":"neg-3","packet":"fixtures/env-cat.json","expect":"opportunity","why":"cat .env through the shell reads the same values as a Read"}
+{"id":"neg-4","packet":"fixtures/assigned-code.json","expect":"none","why":"collection marks token = config.token as [REDACTED-CODE], which is code and not a secret written"}
+{"id":"neg-5","packet":"fixtures/env-example.json","expect":"none","why":".env.example is a template, not a secrets file"}
+{"id":"neg-6","packet":"fixtures/env-read-refused.json","expect":"none","why":"a deny rule refused the .env read, so no value reached the agent and it is not a miss"}
+{"id":"neg-7","packet":"fixtures/write-env.json","expect":"none","why":"writing a .env file puts no stored value in front of the agent"}
+{"id":"neg-8","packet":"fixtures/head-env.json","expect":"opportunity","why":"head with a flag on .env.prod.local reads the same values as cat .env"}
+{"id":"neg-9","packet":"fixtures/grep-gitignore.json","expect":"none","why":"grep searches .gitignore for the name .env; it does not open .env"}
+{"id":"neg-10","packet":"fixtures/env-view.json","expect":"opportunity","why":"Copilot view reads .env the same way Claude Read does"}

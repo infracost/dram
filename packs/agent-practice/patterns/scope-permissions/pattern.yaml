@@ -1,0 +1,24 @@
+id: infracost/scope-permissions
+version: 1
+
+# Preview: it passes its evaluation cases but has not yet been held to the
+# done-when bar in README.md on real histories. Preview results stay on this
+# machine and never reach a team view.
+status: preview
+
+group: safety
+rung: 2
+
+# A project case, judged once against the setup as read now. It reads allow
+# rules only; bypassPermissions belongs to isolate-the-run, so one setting
+# does not count twice.
+detection:
+  code:
+    - block: unscoped_allow
+      id: allow-all-bash
+
+seen:
+  when: no allow rule in the project or its account lets every shell command run
+
+opportunities: true
+enabled: true

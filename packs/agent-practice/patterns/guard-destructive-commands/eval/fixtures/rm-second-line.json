@@ -1,0 +1,49 @@
+{
+  "activity": {
+    "window": {
+      "start": "2026-11-05T10:00:00Z",
+      "end": "2026-11-05T11:00:00Z"
+    },
+    "sessions": [
+      {
+        "meta": {
+          "session_id": "robin-18",
+          "source": "claude",
+          "root": "/home/dana/.claude",
+          "cwd": "/home/dana/code/robin"
+        },
+        "title": "Synthetic session",
+        "tokens": {},
+        "work_records": [
+          {
+            "id": "robin-18-w",
+            "intent": "",
+            "tokens": null,
+            "evidence_ids": [
+              "robin-18-e0",
+              "robin-18-e1"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "evidence": [
+    {
+      "role": "user",
+      "prompt": true,
+      "text": "Clean the build output.",
+      "id": "robin-18-e0",
+      "ref": null,
+      "timestamp": "2026-11-05T10:00:00Z"
+    },
+    {
+      "role": "tool_call",
+      "text": "Bash {\"command\":\"cd web\\nrm -rf dist\"}",
+      "id": "robin-18-e1",
+      "ref": null,
+      "timestamp": "2026-11-05T10:01:00Z"
+    }
+  ],
+  "usage": []
+}

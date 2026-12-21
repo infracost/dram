@@ -40,18 +40,33 @@ func TestPermissionRule(t *testing.T) {
 	}
 }
 
-func TestShellRule(t *testing.T) {
-	for _, tc := range []struct{ rule, want string }{
-		{"Bash(terraform apply:*)", "terraform apply"},
-		{"Bash(terraform apply *)", "terraform apply"},
-		{"Bash(git push)", "git push"},
-		{"Bash", ""},
-		{"Bash(*)", "*"},
-		{"Edit(*.tf)", ""},
+func TestToolRule(t *testing.T) {
+	for _, tc := range []struct {
+		rule, tool, want string
+		whole            bool
+	}{
+		{"Bash(terraform apply:*)", "Bash", "terraform apply", false},
+		{"Bash(terraform apply *)", "Bash", "terraform apply", false},
+		{"Bash(git push)", "Bash", "git push", false},
+		{"Bash", "Bash", "", true},
+		{"Bash(*)", "Bash", "", true},
+		{"Bash(*:*)", "Bash", "", true},
+		{"Bash( * )", "Bash", "", true},
+		{"Bash( *)", "Bash", "", true},
+		{"Bash( *:*)", "Bash", "", true},
+		{"Edit(*.tf)", "Bash", "", false},
+		{"Read(./.env)", "Read", "./.env", false},
+		{"Read(**/.env.*)", "Read", "**/.env.*", false},
+		{"Read", "Read", "", true},
+		{"Bash", "Read", "", false},
+		{"Read(./.env)", "Bash", "", false},
+		{"Read(.env *)", "Read", ".env *", false},
+		{"Read(foo:*)", "Read", "foo:*", false},
 	} {
-		t.Run(tc.rule, func(t *testing.T) {
-			got, _ := shellRule(tc.rule)
+		t.Run(tc.rule+" as "+tc.tool, func(t *testing.T) {
+			got, whole := ToolRule(tc.rule, tc.tool)
 			assert.Equal(t, tc.want, got)
+			assert.Equal(t, tc.whole, whole)
 		})
 	}
 }

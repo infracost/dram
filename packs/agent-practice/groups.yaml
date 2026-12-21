@@ -1,0 +1,25 @@
+groups:
+  - id: context
+    name: Context
+    description: >
+      What the agent knows when it starts, and what it keeps between turns.
+    # Foundational first, advanced last.
+    patterns:
+      - give-it-instructions
+      - mind-the-cache
+  - id: verification
+    name: Verification
+    description: >
+      Checks that run before the agent calls the work done.
+    patterns:
+      - gate-done
+      - gate-each-step
+  - id: safety
+    name: Safety
+    description: >
+      Limits on what the agent can read, run and change.
+    patterns:
+      - keep-secrets-out
+      - scope-permissions
+      - guard-destructive-commands
+      - isolate-the-run

@@ -49,6 +49,14 @@
   "setup_read_at": "2026-01-01T00:00:00Z",
   "packs": [
     {
+      "id": "infracost/agent-practice",
+      "name": "Agent practice",
+      "version": "0.1.0",
+      "section": "Agent practice",
+      "trust": "builtin",
+      "kind": "builtin"
+    },
+    {
       "id": "infracost/iac",
       "name": "Infrastructure as code",
       "version": "0.3.0",
@@ -66,7 +74,196 @@
       "kind": "builtin"
     }
   ],
-  "recommendations": [],
+  "recommendations": [
+    {
+      "pack_id": "infracost/agent-practice",
+      "pack_version": "0.1.0",
+      "pattern_id": "infracost/give-it-instructions",
+      "pattern_version": 1,
+      "pack_trust": "builtin",
+      "pack_kind": "builtin",
+      "number": 1,
+      "name": "Give it instructions",
+      "preview": true,
+      "preview_note": "This pattern is in preview. It can be wrong, and its results stay on this machine.",
+      "status": "opportunity",
+      "checks": [
+        {
+          "id": "no-instructions",
+          "block": "instructions_file",
+          "applicable": 2,
+          "met": 0,
+          "occurrences": [
+            {
+              "session_id": "claude:22222222-bbbb-4bbb-8bbb-000000000002",
+              "at": "2026-09-11T14:00:00Z",
+              "evidence_id": "<TMP>/repos/repo-b",
+              "detail": "<TMP>/repos/repo-b has no instructions file",
+              "unit": "project"
+            },
+            {
+              "session_id": "claude:11111111-aaaa-4aaa-8aaa-000000000001",
+              "at": "2026-09-10T09:00:00Z",
+              "evidence_id": "<TMP>/repos/repo-a",
+              "detail": "<TMP>/repos/repo-a has no instructions file",
+              "unit": "project"
+            }
+          ]
+        }
+      ],
+      "figures": {
+        "applicable": "2",
+        "cases": "0",
+        "count": "2",
+        "session": "11 Sep",
+        "sessions": "2"
+      },
+      "text": {
+        "advice": "Without an instructions file, the agent finds out how the project works by trial in every session. A short file with the commands and the rules you repeat saves those turns each time.",
+        "fix_prompt": "Read this repository and write a short AGENTS.md at its root: the commands to build, test and lint, the directory layout, and any rule a contributor must follow. Keep it under 60 lines. Show it to me before you write it.\n\nRead any file before you change it, and keep everything else it says.\n\nShow me the exact change before you save it.",
+        "interrupt": "This project has no instructions file for the agent.",
+        "next_step": "Add a CLAUDE.md or AGENTS.md at the project root with the build, test and lint commands.",
+        "report": "2 projects give the agent no instructions file.",
+        "summary": "Tell the agent how this project builds, tests and ships, once."
+      }
+    },
+    {
+      "pack_id": "infracost/agent-practice",
+      "pack_version": "0.1.0",
+      "pattern_id": "infracost/gate-done",
+      "pattern_version": 1,
+      "pack_trust": "builtin",
+      "pack_kind": "builtin",
+      "name": "Gate \"done\"",
+      "preview": true,
+      "preview_note": "This pattern is in preview. It can be wrong, and its results stay on this machine.",
+      "status": "met",
+      "checks": [
+        {
+          "id": "done-without-checks",
+          "block": "tool_call_sequence",
+          "applicable": 3,
+          "met": 3
+        }
+      ],
+      "figures": {
+        "applicable": "3",
+        "cases": "3",
+        "count": "0",
+        "sessions": "0"
+      },
+      "text": {
+        "advice": "An agent says \"done\" when the code looks right to it. A test run is the first time anything else checks that claim.",
+        "fix_prompt": "Add a Claude Code PreToolUse hook on Bash in .claude/settings.json that, when the command is a git commit or gh pr create, runs this project's test and lint commands and blocks the command when they fail. Find the commands in the repository. Show me the hook before you write it.\n\nRead any file before you change it, and keep everything else it says.\n\nShow me the exact change before you save it.",
+        "interrupt": "Nothing has run the tests since the last change.",
+        "next_step": "Add a pre-commit hook, or a Claude Code PreToolUse hook on Bash, that runs the project's tests and linter before a commit.",
+        "report": "Tests or linters ran before 3 of 3 commits and pull requests.",
+        "summary": "Run the tests before the agent commits or opens a pull request."
+      }
+    },
+    {
+      "pack_id": "infracost/agent-practice",
+      "pack_version": "0.1.0",
+      "pattern_id": "infracost/gate-each-step",
+      "pattern_version": 1,
+      "pack_trust": "builtin",
+      "pack_kind": "builtin",
+      "name": "Gate each step",
+      "preview": true,
+      "preview_note": "This pattern is in preview. It can be wrong, and its results stay on this machine.",
+      "status": "met",
+      "checks": [
+        {
+          "id": "edit-without-check",
+          "block": "tool_call_sequence",
+          "applicable": 2,
+          "met": 2
+        }
+      ],
+      "figures": {
+        "applicable": "2",
+        "cases": "2",
+        "count": "0",
+        "sessions": "0"
+      },
+      "text": {
+        "advice": "A mistake found one edit after it was made is one change to undo. Found five edits later, it is tangled with the work built on top of it.",
+        "fix_prompt": "Add a Claude Code PostToolUse hook in .claude/settings.json with the matcher Edit|Write that runs this project's fastest check, such as a build or a type check, on the changed file. Show me the hook before you write it.\n\nRead any file before you change it, and keep everything else it says.\n\nShow me the exact change before you save it.",
+        "interrupt": "This edit has no check after it yet.",
+        "next_step": "Add a PostToolUse hook on Edit and Write that runs the fast checks.",
+        "report": "A check ran after 2 of 2 turns that edited code.",
+        "summary": "Check each code change before the agent builds on it."
+      }
+    },
+    {
+      "pack_id": "infracost/agent-practice",
+      "pack_version": "0.1.0",
+      "pattern_id": "infracost/mind-the-cache",
+      "pattern_version": 1,
+      "pack_trust": "builtin",
+      "pack_kind": "builtin",
+      "name": "Mind the cache",
+      "preview": true,
+      "preview_note": "This pattern is in preview. It can be wrong, and its results stay on this machine.",
+      "status": "met",
+      "checks": [
+        {
+          "id": "avoidable-rebuilds",
+          "block": "cache_rebuilds",
+          "applicable": 8,
+          "met": 8
+        }
+      ],
+      "figures": {
+        "applicable": "8",
+        "cases": "8",
+        "count": "0",
+        "sessions": "0"
+      },
+      "text": {
+        "advice": "The provider keeps a session's context in a cache for a few minutes. After a longer break, or a switch to another model, the next call sends the whole context again at the full input price.",
+        "fix_prompt": "Write a short handoff for this session: the goal, what is done, what is next and the files that matter. Keep it under 30 lines so a fresh session can start from it.\n\nRead any file before you change it, and keep everything else it says.\n\nShow me the exact change before you save it.",
+        "interrupt": "This session has rebuilt its cache several times.",
+        "next_step": "After a long break, start a fresh session with a short handoff instead of resuming a long one.",
+        "report": "8 of 8 sessions kept their cache warm.",
+        "summary": "Long breaks and mid-session model switches send the whole context again."
+      }
+    },
+    {
+      "pack_id": "infracost/agent-practice",
+      "pack_version": "0.1.0",
+      "pattern_id": "infracost/scope-permissions",
+      "pattern_version": 1,
+      "pack_trust": "builtin",
+      "pack_kind": "builtin",
+      "name": "Scope permissions",
+      "preview": true,
+      "preview_note": "This pattern is in preview. It can be wrong, and its results stay on this machine.",
+      "status": "met",
+      "checks": [
+        {
+          "id": "allow-all-bash",
+          "block": "unscoped_allow",
+          "applicable": 2,
+          "met": 2
+        }
+      ],
+      "figures": {
+        "applicable": "2",
+        "cases": "2",
+        "count": "0",
+        "sessions": "0"
+      },
+      "text": {
+        "advice": "An allow rule on all of Bash lets every command run without a prompt, including the ones you would have refused. Named rules keep the daily commands fast and still ask about the rest.",
+        "fix_prompt": "Find the Bash or Bash(*) allow rule in this project's and my account's Claude settings. Propose named allow rules, such as Bash(go test:*), for the commands this project runs every day. Show me the change before you make it.\n\nRead any file before you change it, and keep everything else it says.\n\nShow me the exact change before you save it.",
+        "interrupt": "Every shell command in this project runs without asking.",
+        "next_step": "Replace the Bash allow rule with rules for the commands you approve every day, such as Bash(go test:*).",
+        "report": "2 of 2 projects allow named commands only.",
+        "summary": "Allow the commands the agent needs, not every shell command."
+      }
+    }
+  ],
   "usage": {
     "cache_write": 0,
     "cached_input": 0,

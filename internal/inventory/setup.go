@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/infracost/dram/internal/blocks/checks"
 	"github.com/infracost/dram/internal/collected"
 	"github.com/infracost/dram/internal/fsutil"
 )
@@ -57,8 +58,24 @@ func ReadSetup(roots, dirs []string) Setup {
 	return s
 }
 
+// ReadNested adds the instruction files in the directories from dir up to,
+// not including, its project root, which an agent started in dir also reads.
+func (s Setup) ReadNested(dir, root string) {
+	inv, ok := s.Projects[root]
+	top := filepath.Clean(root)
+	if !ok || !fsutil.Inside(dir, top) {
+		return
+	}
+	r := reader{root: fsutil.Absolute(top), base: top}
+	for d := filepath.Clean(dir); d != top && fsutil.Inside(d, top); d = filepath.Dir(d) {
+		inv.readInstructions(r, d, "CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", filepath.Join(".claude", "CLAUDE.md"))
+	}
+	s.Projects[root] = inv
+}
+
 // ProjectRoot is the repository a directory is in: the nearest directory at
-// or above it holding .git, below the home directory. Without one it is dir.
+// or above it holding .git, below the home directory. Without one it is "":
+// a directory outside any repository, or one removed since, is no project.
 func ProjectRoot(dir string) string {
 	if dir == "" {
 		return ""
@@ -74,7 +91,7 @@ func ProjectRoot(dir string) string {
 		}
 		d = up
 	}
-	return dir
+	return ""
 }
 
 // Snapshot is the setup as the checks read it. A project with nothing found
@@ -239,9 +256,14 @@ func uncommented(text string) string {
 }
 
 // configOf keeps the deny rules and the command hooks: a prompt hook asks a
-// model, it does not run a guard.
+// model, it does not run a guard. Of the allow rules it keeps only whether
+// one names all of Bash.
 func configOf(inv Inventory, ci []collected.CIHit) collected.Config {
-	c := collected.Config{CI: ci, Deny: inv.Permissions.Deny}
+	c := collected.Config{CI: ci, Deny: inv.Permissions.Deny, Instructions: len(inv.Instructions) > 0}
+	c.UnscopedAllow = slices.ContainsFunc(inv.Permissions.Allow, func(rule string) bool {
+		_, whole := checks.ToolRule(rule, "Bash")
+		return whole
+	})
 	for _, h := range inv.Hooks {
 		if h.Type != "" && h.Type != "command" {
 			continue

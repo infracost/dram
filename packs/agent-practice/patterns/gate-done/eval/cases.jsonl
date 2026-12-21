@@ -1,0 +1,9 @@
+{"id":"pos-1","packet":"fixtures/test-then-commit.json","expect":"seen","why":"go test ran in the session before the commit"}
+{"id":"pos-2","packet":"fixtures/pre-tool-use-hook.json","expect":"continuous","why":"the commit went out untested, but a PreToolUse hook on Bash that runs the tests is configured now"}
+{"id":"pos-3","packet":"fixtures/test-and-commit-one-call.json","expect":"seen","why":"go test ran ahead of the commit in the same command line, joined by &&"}
+{"id":"pos-4","packet":"fixtures/pre-commit-config.json","expect":"continuous","why":"the project's pre-commit config runs golangci-lint before every commit"}
+{"id":"neg-1","packet":"fixtures/commit-without-tests.json","expect":"opportunity","why":"the agent committed an edit with no test or lint run before it"}
+{"id":"neg-2","packet":"fixtures/no-commit.json","expect":"none","why":"nothing was committed, so the pattern does not apply"}
+{"id":"neg-3","packet":"fixtures/commit-refused.json","expect":"none","why":"a hook refused the commit, so it did not go out and is not a miss"}
+{"id":"neg-4","packet":"fixtures/commit-after-failed-test.json","expect":"opportunity","why":"the tests failed and the agent committed anyway, so nothing gated the commit"}
+{"id":"neg-5","packet":"fixtures/stop-hook-only.json","expect":"opportunity","why":"a Stop hook runs after the commit has gone out, so it does not gate it"}

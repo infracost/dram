@@ -1,0 +1,54 @@
+id: infracost/gate-done
+version: 1
+
+# Preview: it passes its evaluation cases but has not yet been held to the
+# done-when bar in README.md on real histories. Preview results stay on this
+# machine and never reach a team view.
+status: preview
+
+group: verification
+rung: 1
+
+# A call case: each commit or pull request the agent made. A commit a hook or
+# rule refused is not a miss, and with ran_only a test that failed does not
+# gate one.
+detection:
+  code:
+    - block: tool_call_sequence
+      id: done-without-checks
+      later:
+        command_matches: '\bgit(\s+-C\s+\S+)?\s+commit\b|\bgh\s+pr\s+create\b'
+      earlier:
+        command_matches: '\b(go\s+(test|vet)|golangci-lint|pytest|ruff|mypy|cargo\s+(test|clippy)|(npm|pnpm|yarn|bun)(\s+run)?\s+(test|lint|check|typecheck)|npx\s+(tsc|eslint|vitest|jest)|tsc|eslint|make\s+(test|lint|check)|rspec|mvn\s+(test|verify)|(\./)?gradlew?\s+(test|check))\b'
+      within_turns: 10
+      fires_when: earlier_missing
+      ran_only: true
+
+seen:
+  when: a test or lint command passed in the session before the commit or pull request
+
+# A Stop hook runs when the turn ends, after a commit has gone out, so it does
+# not count. A PreToolUse hook on Bash or a pre-commit config runs before the
+# commit; the pre-commit config also covers Codex and Copilot.
+continuous:
+  mechanisms:
+    - block: hook_configured
+      id: commit-guard-hook
+      event: PreToolUse
+      kind: command_guard
+      command_matches: '(?i)(^|[^a-z])(tests?|lint\w*|pre-?commit|verify)([^a-z]|$)'
+    - block: ci_runs
+      id: pre-commit-checks
+      tools: [golangci-lint, pytest, ruff, mypy, eslint, tsc, jest, vitest, rspec, clippy]
+      where: [pre_commit]
+  held:
+    applies_when: the agent commits or opens a pull request
+    holds_when: a hook ran the project's checks before the commit
+    not_holding_when: the commit went out with no check run
+
+automate: >
+  A PreToolUse hook or a pre-commit hook runs the checks before every commit,
+  in every session, so nobody has to remember to ask.
+
+opportunities: true
+enabled: true

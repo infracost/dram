@@ -60,7 +60,13 @@ func TestRedact(t *testing.T) {
 		{`SECRET_TOKEN = "abc123"`, `SECRET_TOKEN = [REDACTED]`},
 		{"the password field is required", "the password field is required"},
 		// A tool call's JSON keeps its escapes, so it still parses.
-		{`{"new_string":"password = var.db_password\n}\nresource \"x\" {"}`, `{"new_string":"password = [REDACTED]\n}\nresource \"x\" {"}`},
+		{`{"new_string":"password = var.db_password\n}\nresource \"x\" {"}`, `{"new_string":"password = [REDACTED-CODE]\n}\nresource \"x\" {"}`},
+		// An unquoted value that reads as code gets a marker of its own.
+		{`{"new_string":"API_KEY = os.environ[\"BILLING_API_KEY\"]"}`, `{"new_string":"API_KEY = [REDACTED-CODE]\"BILLING_API_KEY\"]"}`},
+		{"max_tokens = 4096", "max_tokens = [REDACTED-CODE]"},
+		{"password_hash = bcrypt(pw)", "password_hash = [REDACTED-CODE]"},
+		{`if token == ""`, `if token =[REDACTED-CODE] ""`},
+		{"API_KEY=sk-abcdefghijklmnop", "API_KEY=[REDACTED]"},
 		{`{"new_string":"password = \"hunter2\"\n"}`, `{"new_string":"password = [REDACTED]\n"}`},
 		{`{"command":"DB_PASSWORD=a\\b ./run"}`, `{"command":"DB_PASSWORD=[REDACTED] ./run"}`},
 		// The price of keeping JSON escapes whole: in plain text, a value

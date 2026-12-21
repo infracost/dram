@@ -1,0 +1,18 @@
+{
+  "activity": {
+    "window": {"start": "2026-11-04T09:00:00Z", "end": "2026-11-04T18:00:00Z"},
+    "cache_rebuilds": {"avoidable_high_usd": "0", "spend_high_usd": "0", "rebuilds": [{"at": "2026-11-04T11:00:00Z", "cause": "idle", "idle_minutes": 45, "model": "claude-opus", "session_id": "wren-1", "source": "claude", "tokens": 90000, "usage_id": "u1"}, {"at": "2026-11-04T12:00:00Z", "cause": "other", "idle_minutes": 45, "model": "claude-opus", "session_id": "wren-1", "source": "claude", "tokens": 90000, "usage_id": "u2"}, {"at": "2026-11-04T13:00:00Z", "cause": "other", "idle_minutes": 45, "model": "claude-opus", "session_id": "wren-1", "source": "claude", "tokens": 90000, "usage_id": "u3"}, {"at": "2026-11-04T14:00:00Z", "cause": "other", "idle_minutes": 45, "model": "claude-opus", "session_id": "wren-1", "source": "claude", "tokens": 90000, "usage_id": "u4"}, {"at": "2026-11-04T15:00:00Z", "cause": "other", "idle_minutes": 45, "model": "claude-opus", "session_id": "wren-1", "source": "claude", "tokens": 90000, "usage_id": "u5"}]},
+    "sessions": [{
+      "meta": {"session_id": "wren-1", "source": "claude", "cwd": "/home/dana/code/wren", "subagent": false},
+      "title": "Port the importer",
+      "tokens": {},
+      "work_records": [{"id": "wren-1-w", "intent": "", "tokens": null, "evidence_ids": ["w1-p1", "w1-c1", "w1-p2"]}]
+    }]
+  },
+  "evidence": [
+    {"id": "w1-p1", "role": "user", "prompt": true, "ref": null, "text": "Port the CSV importer to the new schema.", "timestamp": "2026-11-04T09:00:00Z"},
+    {"id": "w1-c1", "role": "tool_call", "ref": null, "text": "Read {\"file_path\":\"/home/dana/code/wren/importer.py\"}", "timestamp": "2026-11-04T09:01:00Z"},
+    {"id": "w1-p2", "role": "user", "prompt": true, "ref": null, "text": "Back. Carry on.", "timestamp": "2026-11-04T13:00:00Z"}
+  ],
+  "usage": [{"id": "u0", "basis": "exact", "model": "claude-opus", "native": {}, "ref": null, "session_id": "wren-1", "source": "claude", "tokens": {}, "timestamp": "2026-11-04T09:01:00Z"}]
+}

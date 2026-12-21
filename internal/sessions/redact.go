@@ -1,6 +1,9 @@
 package sessions
 
-import "regexp"
+import (
+	"regexp"
+	"strings"
+)
 
 var (
 	bearer = regexp.MustCompile(`(?i)(bearer\s+)[\w.\-]+`)
@@ -8,6 +11,8 @@ var (
 	// assigned is a value after a credential name. It stops at a JSON escape,
 	// and a quote followed by , or } may end a JSON string, so is left alone.
 	assigned = regexp.MustCompile(`(?i)\b(\w*(?:password|passwd|secret|token|api_?key)\w*\s*=\s*)(?:\\"(?:[^"\\]|\\[^"n])*\\"|"[^"\\,}][^"\\]*"|\\'(?:[^'\\]|\\[^'n])*\\'|'[^'"\\]+'|\\["'](?:[^\s"'&\\]|\\[^nrt"'])*|["'](?:[^\s"'&\\,}]|\\[^nrt"'])(?:[^\s"'&\\]|\\[^nrt"'])*|(?:[^\s"'&\\]|\\[^nrt"'])+)`)
+	// codeLike is an unquoted value that reads as code, not a literal.
+	codeLike = regexp.MustCompile(`^(=|\d+$)|[.(\[]`)
 	// privateKey is a PEM private key block, or its start when the text was
 	// cut before the end line.
 	privateKey = regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----(?s:.*?)(?:-----END [A-Z ]*PRIVATE KEY-----|\z)`)
@@ -29,12 +34,33 @@ func Redact(s string) string {
 	s = privateKey.ReplaceAllString(s, "[REDACTED PRIVATE KEY]")
 	s = bearer.ReplaceAllString(s, "${1}[REDACTED]")
 	s = secret.ReplaceAllString(s, "[REDACTED]")
-	s = assigned.ReplaceAllString(s, "${1}[REDACTED]")
+	s = maskAssigned(s)
 	s = awsSecret.ReplaceAllString(s, "${1}[REDACTED]")
 	s = awsKey.ReplaceAllString(s, "[REDACTED]")
 	s = jwt.ReplaceAllString(s, "[REDACTED]")
 	s = urlPassword.ReplaceAllString(s, "${1}[REDACTED]@")
 	return urlToken.ReplaceAllString(s, "${1}[REDACTED]")
+}
+
+// maskAssigned masks each value after a credential name. An unquoted value
+// that reads as code, such as os.environ[...], bcrypt(pw), 4096 or the second
+// = of ==, reads [REDACTED-CODE], so a check can tell it from a literal.
+func maskAssigned(s string) string {
+	var b strings.Builder
+	last := 0
+	for _, m := range assigned.FindAllStringSubmatchIndex(s, -1) {
+		b.WriteString(s[last:m[3]])
+		switch v := s[m[3]:m[1]]; {
+		case strings.HasPrefix(v, "[REDACTED"):
+			b.WriteString(v)
+		case !strings.ContainsAny(v[:1], `"'\`) && codeLike.MatchString(v):
+			b.WriteString("[REDACTED-CODE]")
+		default:
+			b.WriteString("[REDACTED]")
+		}
+		last = m[1]
+	}
+	return b.String() + s[last:]
 }
 
 // RedactPersonal is Redact that also masks email addresses, for text sent to

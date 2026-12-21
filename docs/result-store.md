@@ -211,9 +211,17 @@ call that matched, shortened to one line. `evidence_id` cites the history
 record the case came from, and `index` the call's place in its turn: one
 record can hold several calls, so the record alone does not name a case.
 
+A case that is not a call has a `unit`. A `session` case cites the session id
+as `evidence_id`. A `project` case cites the project directory, from `~`, as
+`evidence_id`, and its first session as `session_id`. Both have `index` 0.
+A call case has no `unit`.
+
 `detail` is the person's own command line, or for a `repo_file_matches` case
 the edited file's path and the check's `capture`. The path is relative to the
-project, or starts at `~` when the file is outside it. `detail` is redacted
+project, or starts at `~` when the file is outside it. A call with no command
+line, such as a `Read`, shows its tool and the file it names, from `~`. A
+session or project case shows what was found there, and `recs show` labels
+it **Found**, not **Ran**. `detail` is redacted
 and clipped to 200 runes before it is saved, the same treatment the history digest gives text
 it sends to a model. A check keeps its 20 newest cases; `applicable`, `cases`,
 `count` and `sessions` still count every one of them.

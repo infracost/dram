@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/infracost/dram/internal/fsutil"
+	"github.com/infracost/dram/internal/tasks"
 )
 
 // Edit is what one file-editing call wrote. A whole-file write's Old is what
@@ -46,6 +47,8 @@ var (
 	// editTools are the file-editing tools. A named one matches any of them,
 	// so a pack's Edit also means Write, MultiEdit and Copilot's create.
 	editTools = map[string]bool{"edit": true, "multiedit": true, "write": true, "create": true}
+	// readTools are the file-reading tools: Claude's Read and Copilot's view.
+	readTools = map[string]bool{"read": true, "view": true}
 	// heredoc is a line that starts an HCL heredoc, and its end marker.
 	heredoc = regexp.MustCompile(`<<-?\s*"?([A-Za-z_][A-Za-z0-9_]*)"?$`)
 )
@@ -272,4 +275,22 @@ func braces(t string) int {
 		}
 	}
 	return n
+}
+
+// pathOf is the file a non-shell call names: its file_path or path, read from
+// a clipped payload too. A shell call names none. A Windows path reads with
+// / separators, so a pack's path regex matches it.
+func pathOf(call string) string {
+	name, args, _ := strings.Cut(strings.TrimSpace(call), " ")
+	if tasks.ShellTool(name) {
+		return ""
+	}
+	var path string
+	var p map[string]json.RawMessage
+	if json.Unmarshal([]byte(args), &p) == nil {
+		path = str(p, "file_path", "path", "filePath")
+	} else if m := clippedPath.FindStringSubmatch(args); m == nil || json.Unmarshal([]byte(m[1]), &path) != nil {
+		path = ""
+	}
+	return strings.ReplaceAll(path, `\`, "/")
 }

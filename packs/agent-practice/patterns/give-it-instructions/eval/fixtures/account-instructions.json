@@ -1,0 +1,17 @@
+{
+  "activity": {
+    "window": {"start": "2026-11-03T09:00:00Z", "end": "2026-11-03T10:00:00Z"},
+    "sessions": [{
+      "meta": {"session_id": "lark-1", "source": "claude", "root": "/home/dana/.claude", "cwd": "/home/dana/code/lark/cmd"},
+      "title": "Fix the date parser",
+      "tokens": {},
+      "work_records": [{"id": "lark-1-w", "intent": "", "tokens": null, "evidence_ids": ["l1-p1", "l1-c1"]}]
+    }]
+  },
+  "evidence": [
+    {"id": "l1-p1", "role": "user", "prompt": true, "ref": null, "text": "The date parser drops the time zone. Fix it.", "timestamp": "2026-11-03T09:00:00Z"},
+    {"id": "l1-c1", "role": "tool_call", "ref": null, "text": "Bash {\"command\":\"go test ./internal/dates/\"}", "timestamp": "2026-11-03T09:01:00Z"}
+  ],
+  "setup": {"read_at": "2026-11-03T10:00:00Z", "accounts": {"/home/dana/.claude": {"instructions": true}}, "projects": {"/home/dana/code/lark": {}}},
+  "usage": []
+}

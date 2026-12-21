@@ -1,0 +1,5 @@
+{"id":"pos-1","packet":"fixtures/one-break.json","expect":"seen","why":"one idle rebuild after a long break is below the bar of 3"}
+{"id":"pos-2","packet":"fixtures/evictions.json","expect":"seen","why":"other rebuilds include provider evictions the person cannot avoid, so only the one idle rebuild counts"}
+{"id":"neg-1","packet":"fixtures/rebuilt.json","expect":"opportunity","why":"two idle rebuilds and a model switch in one session reach the bar of 3"}
+{"id":"neg-2","packet":"fixtures/subagent-only.json","expect":"none","why":"a subagent session is not a session case on its own"}
+{"id":"neg-3","packet":"fixtures/unmeasured.json","expect":"none","why":"no cache rebuild data was read for the session, so it says nothing about its cache"}

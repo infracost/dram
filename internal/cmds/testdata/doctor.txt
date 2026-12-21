@@ -15,7 +15,7 @@
      →  Run dram schedule on to run in the background
 
   Last report
-  ✓  <TIME>: 12 sessions, 13 Aug to 12 Sep, 0 recommendations, 2 packs ran, none matched
+  ✓  <TIME>: 12 sessions, 13 Aug to 12 Sep, 1 recommendation, infracost/agent-practice 0.1.0 built in
 
   Prices
   !  From 17 Oct 2026: older than 3 days

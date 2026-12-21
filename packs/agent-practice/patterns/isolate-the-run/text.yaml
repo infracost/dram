@@ -1,0 +1,30 @@
+name: Isolate the run
+summary: When the agent runs unasked, give it a worktree of its own.
+
+preview_note: >
+  This pattern is in preview. It can be wrong, and its results stay on this
+  machine.
+
+report:
+  seen: >
+    {cases} of {applicable} sessions that bypassed permissions ran in a
+    worktree.
+  not_seen: >
+    {count} sessions bypassed every permission in your main checkout.
+
+next_step: >
+  Start sessions that skip permissions in a git worktree, such as with
+  claude --worktree.
+
+advice: >
+  With every permission bypassed, the agent changes files with no one
+  asking. In a worktree, a bad run touches a copy you can throw away, not
+  the checkout you work in.
+
+interrupt: >
+  This session skips permissions in your main checkout.
+
+fix_prompt: >
+  Show me how to start this agent with permissions bypassed inside a new git
+  worktree of this repository, and how to remove the worktree afterwards.
+  Do not run the commands.

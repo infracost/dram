@@ -1,0 +1,31 @@
+name: Gate each step
+summary: Check each code change before the agent builds on it.
+
+preview_note: >
+  This pattern is in preview. It can be wrong, and its results stay on this
+  machine.
+
+report:
+  seen: >
+    A check ran after {cases} of {applicable} turns that edited code.
+  not_seen: >
+    {count} turns edited code with no test, build or lint after them.
+  continuous: >
+    A hook runs a check after every edit.
+  slipped: >
+    Code changed with no check after it again, in {session}.
+
+next_step: >
+  Add a PostToolUse hook on Edit and Write that runs the fast checks.
+
+advice: >
+  A mistake found one edit after it was made is one change to undo. Found
+  five edits later, it is tangled with the work built on top of it.
+
+interrupt: >
+  This edit has no check after it yet.
+
+fix_prompt: >
+  Add a Claude Code PostToolUse hook in .claude/settings.json with the
+  matcher Edit|Write that runs this project's fastest check, such as a build
+  or a type check, on the changed file. Show me the hook before you write it.

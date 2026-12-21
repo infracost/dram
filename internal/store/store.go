@@ -233,6 +233,9 @@ type Occurrence struct {
 	Asked string `json:"asked,omitempty"`
 	// Ended is how the call's result ended: ran, failed, refused or no_result.
 	Ended string `json:"ended,omitempty"`
+	// Unit is session or project for a case that is not a call. A session
+	// case's EvidenceID is the session id, a project case's its directory.
+	Unit string `json:"unit,omitempty"`
 }
 
 // FigureSessions is the figure counting the sessions a code finding's cases

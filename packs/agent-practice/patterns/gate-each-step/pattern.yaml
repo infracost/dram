@@ -1,0 +1,53 @@
+id: infracost/gate-each-step
+version: 1
+
+# Preview: it passes its evaluation cases but has not yet been held to the
+# done-when bar in README.md on real histories. Preview results stay on this
+# machine and never reach a team view.
+status: preview
+
+group: verification
+rung: 2
+
+# Only edits to code count, so an edit to README.md does not fire. With
+# later_missing the gate applies to the edits.
+applies_to:
+  block: repo_file_matches
+  glob: '**/*.{go,ts,tsx,js,jsx,mjs,py,rb,rs,java,kt,cs,php,swift,c,cc,cpp,h,hpp,scala}'
+  changed: true
+
+# A call case: the last code edit in a turn. It is met when a test or lint
+# command follows it in the same turn or the next.
+detection:
+  code:
+    - block: tool_call_sequence
+      id: edit-without-check
+      earlier:
+        tool: Edit
+      later:
+        command_matches: '\b(go\s+(test|vet|build)|golangci-lint|pytest|ruff|mypy|cargo\s+(test|check|clippy)|(npm|pnpm|yarn|bun)(\s+run)?\s+(test|lint|check|typecheck)|npx\s+(tsc|eslint|vitest|jest)|tsc|eslint|make\s+(test|lint|check)|rspec|mvn\s+(test|verify)|(\./)?gradlew?\s+(test|check))\b'
+      within_turns: 2
+      fires_when: later_missing
+
+seen:
+  when: a test, build or lint command ran after the edit, in the same turn or the next
+
+continuous:
+  mechanisms:
+    - block: hook_configured
+      id: post-edit-hook
+      event: PostToolUse
+      tool: Edit|Write
+      kind: command_guard
+      command_matches: '(?i)(test|lint|check|vet|build|typecheck)'
+  held:
+    applies_when: the agent edits code
+    holds_when: a PostToolUse hook ran a check after the edit
+    not_holding_when: the edit stood with no check after it
+
+automate: >
+  A PostToolUse hook on edits runs the fast checks after every change, so a
+  broken step shows up at the step and not five edits later.
+
+opportunities: true
+enabled: true

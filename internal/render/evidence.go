@@ -90,8 +90,12 @@ func (v *View) occurrence(o store.Occurrence) {
 		// none is shown.
 		v.hang("      "+v.paint("Asked   ", ui.Muted), "No prompt quoted.")
 	}
-	if o.Detail != "" {
-		v.hang("      "+v.paint("Ran     ", ui.Muted), Text(o.Detail))
+	// A session or project case is not a call the session ran.
+	if label := "Ran     "; o.Detail != "" {
+		if o.Unit != "" {
+			label = "Found   "
+		}
+		v.hang("      "+v.paint(label, ui.Muted), Text(o.Detail))
 	}
 	if line := endedLines[o.Ended]; line != "" {
 		v.hang("      "+v.paint("Ended   ", ui.Muted), line)

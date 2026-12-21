@@ -1,0 +1,5 @@
+{"id":"pos-1","packet":"fixtures/has-instructions.json","expect":"seen","why":"the project has an instructions file, as setup read it now"}
+{"id":"pos-2","packet":"fixtures/account-instructions.json","expect":"seen","why":"the account's CLAUDE.md covers a session in a subdirectory of a project with none"}
+{"id":"neg-1","packet":"fixtures/no-instructions.json","expect":"opportunity","why":"neither the project nor the account has an instructions file"}
+{"id":"neg-2","packet":"fixtures/no-setup.json","expect":"none","why":"without a setup read no project is judged, so nothing is counted"}
+{"id":"neg-3","packet":"fixtures/home-directory.json","expect":"none","why":"a session in the home directory is not in a project setup read"}

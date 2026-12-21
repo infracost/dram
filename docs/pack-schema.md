@@ -104,22 +104,103 @@ Blocks in use:
 
 | Block | Parameters seen |
 | --- | --- |
-| `tool_call_sequence` | `later`, `earlier` (each `tool` and/or `command_matches`), `within_turns`, `fires_when` (`earlier_missing`, `later_present`, `never`) |
+| `tool_call_sequence` | `later`, `earlier` (each `tool`, `command_matches` and/or `path_matches`), `within_turns`, `fires_when` (`earlier_missing`, `later_present`, `never`, `later_missing`), `ran_only` |
+| `tool_call_matches` | `tool`, `command_matches`, `path_matches`, `ran_only` |
 | `repo_file_matches` | `scope` (`changed_lines`, `added_blocks`), `any` (list of patterns), `block_matches`, `missing`, `except_in`, `capture` (named capture group) |
 | `ci_runs` | `tools` (list), `where` (`github_actions`, `gitlab_ci`, `pre_commit`) |
+| `cache_rebuilds` | `min_count` (default 3) |
+| `isolated_run` | none |
+| `instructions_file` | none |
+| `unscoped_allow` | none |
 | `price_lookup` | `input` (a capture from an earlier check, as `<check-id>.<capture>`), `flag_when` (`above_percentile_in_repo`, `or_monthly_above_usd`) |
-| `permission_rule` | `kind` (`deny`), `matches` |
-| `hook_configured` | `event` (`PreToolUse`), `kind` (`command_guard`), `command_matches` |
+| `permission_rule` | `kind` (`deny`), `matches`, `tool` (default `Bash`) |
+| `hook_configured` | `event` (`PreToolUse`), `kind` (`command_guard`), `command_matches`, `tool` (default `Bash`) |
 
 This build runs `tool_call_sequence`, `tool_call_matches`,
-`repo_file_matches` and `ci_runs` in `detection.code`. `permission_rule` and
-`hook_configured` run only as `continuous.mechanisms`; see Stages. A pattern
-whose `detection.code` names a block this build does not run produces no
-finding, because that check could have fired on cases the others passed. The
-run logs `pattern skipped` at debug level for it.
+`repo_file_matches`, `ci_runs`, `cache_rebuilds`, `isolated_run`,
+`instructions_file` and `unscoped_allow` in `detection.code`.
+`permission_rule` and `hook_configured` run only as `continuous.mechanisms`;
+see Stages. A pattern whose `detection.code` names a block this build does
+not run produces no finding, because that check could have fired on cases the
+others passed. The run logs `pattern skipped` at debug level for it.
 
 A `tool` of `Edit`, `MultiEdit`, `Write` or `create` matches any file-editing
-call, the same way a named shell tool matches any agent's shell tool.
+call, the same way a named shell tool matches any agent's shell tool. A
+`tool` of `Read` or `view` matches Claude's `Read` and Copilot's `view`.
+
+`command_matches` runs over a shell call's command line, so it never matches
+a call from another tool. `path_matches` runs over the file path a non-shell
+call names in `file_path`, `path` or `filePath`, such as a `Read` of `.env`,
+with `\` read as `/`. It never matches a shell call: `cat .env` needs
+`command_matches`.
+
+`ran_only: true` leaves out a call that failed, or that a deny rule, a hook or
+the person refused. Without it such a call is a case, as before. A call with
+no recorded result is taken to have run. In `tool_call_sequence` it applies to
+`later`, and with `earlier_missing` an `earlier` call that failed does not
+clear the case: a test that failed before a commit does not gate it.
+
+With `earlier_missing` or `never`, an `earlier` match ahead of the `later`
+match in the same command line counts when `&&` joins them with no `;`, `|`
+or line break between, as in `go test ./... && git commit`. Both sides must
+use `command_matches`.
+
+`tool_call_sequence` with `fires_when: later_missing` needs `earlier` and
+`later`. In each turn it counts one case: the last `earlier` call that ran and
+that the gate passes. The gate applies to `earlier` here, not to `later`. The
+case is met when a `later` call that was not refused comes after it, in the
+same session, within `within_turns` turns counting its own. Gate each step
+counts an edit to code with no test after it.
+
+#### Case units
+
+Most checks count calls. A call case cites its record and its place in the
+turn. Four checks count a session or a project instead. Their cases have a
+`unit`, and `index` 0:
+
+| Unit | Blocks | The case cites |
+| --- | --- | --- |
+| Session | `cache_rebuilds`, `isolated_run` | The session id |
+| Project | `instructions_file`, `unscoped_allow` | The project directory, from `~`, and the project's first session |
+
+A session or project case is never the same case as a call case, so a pattern
+that mixes units counts them apart. A session case needs a turn in the
+window. A subagent session is not a session case: it shares its parent's
+mode and project. When the pattern has a gate, a session or project counts
+only if one of its calls passes the gate. A cache rebuild has a usage id, not
+a record id, so its case cites the session.
+
+A project case is judged once, against setup as read when the run ran. It
+never judges the sessions in the past: adding `CLAUDE.md` today makes the
+project met, and it does not turn every earlier session to met. Without a
+setup read there is no project case. A session whose directory setup did not
+read as a project, such as the home directory, adds no project case.
+
+- `cache_rebuilds` counts each session whose model calls were read for cache
+  rebuilds: the report has rebuild data, and usage records for the session.
+  It fires on a session with at least
+  `min_count` `idle` or `model_switch` cache rebuilds. `other` rebuilds, which
+  include the provider evicting the cache, do not count: the person cannot
+  avoid them.
+- `isolated_run` counts a session whose history recorded the
+  `bypassPermissions` permission mode and a worktree fact. It walks the mode
+  and worktree state in order, and fires when `bypassPermissions` was on
+  while the directory was not a git worktree. Before the first worktree
+  fact, that fact's state holds. It reads the history
+  only, never the file system, so a worktree removed since still counts as a
+  worktree. A session with no worktree fact is unknown and not counted.
+  Claude Code records both facts. Codex records `approval_policy`, not a
+  permission mode, so a Codex session is never counted.
+- `instructions_file` counts each project. It fires when the project has no
+  `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.claude/CLAUDE.md` or
+  `.github/copilot-instructions.md`, and no account its sessions came from has
+  a `CLAUDE.md` or `AGENTS.md`. A `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`
+  or `.claude/CLAUDE.md` in a directory between a session's working directory
+  and the repository root also counts for the project.
+- `unscoped_allow` counts each project. It fires when the project's Claude
+  settings, or the account settings of one of its sessions, have a `Bash` or
+  `Bash(*)` allow rule. Setup keeps only that yes or no, as `unscoped_allow`,
+  not the allow rules: they can hold internal hosts, paths and tokens.
 
 `tool_call_sequence` with `fires_when: never` counts only a `later` call that
 has an `earlier` call behind it, both of which ran (neither failed nor was
@@ -221,12 +302,15 @@ named by its `id`, else `<block>[<index>]`. Each saved run with installed
 packs reads a `setup` snapshot and records which mechanisms passed in each
 scope. Later runs judge sessions against that history, as
 [result-store.md](result-store.md#setup-history) describes. A run reads setup only when a
-loaded pattern names a mechanism this build runs, a `ci_runs` check, or any
-`repo_file_matches` entry. The project directory comes from setup, so
-`repo_file_matches` always reads it.
+loaded pattern names a mechanism this build runs, a `ci_runs`,
+`instructions_file` or `unscoped_allow` check, or any `repo_file_matches`
+entry. The project directory comes from setup, so `repo_file_matches` always
+reads it. `instructions_file` and `unscoped_allow` judge each project against
+the setup as read when the run ran, not against the history.
 
-- A session's project is the git repository its working directory is in,
-  else that directory. Its account is the agent config directory it was read
+- A session's project is the git repository its working directory is in. A
+  session outside any repository, or in a directory removed since, has no
+  project, so no project check counts it. Its account is the agent config directory it was read
   from. Account settings apply only to sessions from that directory.
 - A Claude account's managed policy comes from the highest of these sources
   that has a top-level key, as in Claude Code:
@@ -255,6 +339,12 @@ loaded pattern names a mechanism this build runs, a `ci_runs` check, or any
   `Bash` and `Bash(*)` deny every command, so they always hold. Rules on
   other tools are skipped. An unreadable `matches` leaves that mechanism
   out, not the pattern's finding.
+- `permission_rule` and `hook_configured` take `tool`: one tool name, or
+  several joined by `|`. Without it the tool is `Bash`. With `tool: Read`,
+  `matches` runs over a `Read(...)` rule's argument as written, so
+  `Read(./.env)` is read as `./.env`. A rule on all of a tool, such as `Read`
+  or `Read(*)`, holds only for that tool: a `Bash` deny does not hold for
+  `tool: Read`. A hook holds when its matcher covers any of the tools.
 - `matches` is compared with the rule's text, not with the commands the
   pattern counted. Write it to accept every rule that blocks those commands
   and nothing narrower: `^(terraform|tofu)\s+apply(\s.*-auto-approve.*)?$`
@@ -264,8 +354,8 @@ loaded pattern names a mechanism this build runs, a `ci_runs` check, or any
   `aws ec2 delete-snapshot` leaves other mutations open. A deny rule matches
   a command prefix, so another spelling, such as `terraform -chdir=x apply`,
   can still run.
-- `hook_configured` holds when a hook on `event` covers the shell tool (its
-  matcher is empty, `*`, or a regex matching `Bash`) and `command_matches`
+- `hook_configured` holds when a hook on `event` covers the tool (its
+  matcher is empty, `*`, or a regex matching the tool name) and `command_matches`
   matches its command. Only `type: command` hooks count. A `command_guard`
   without `command_matches` never holds. The command is usually a script
   path, so `command_matches` mostly sees a file name: a guard named
@@ -431,7 +521,14 @@ optional `setup` key, as a run would read it:
 
 `accounts` is keyed by a session's `meta.root`, `projects` by its `cwd` or a
 directory above it. A `files` entry must repeat the pattern's `glob` and
-`contains` exactly.
+`contains` exactly. `instructions: true` and `unscoped_allow: true` on an
+account or a project are what `instructions_file` and `unscoped_allow` read.
+
+A case that turns on how the host ran a session puts `facts` on the session,
+as collection writes them: `{"kind": "permission_mode", "mode":
+"bypassPermissions"}` or `{"kind": "worktree", "worktree": false}`, each with
+an `id` and a `timestamp`. A case that turns on cache rebuilds writes
+`activity.cache_rebuilds.rebuilds`, each with `session_id` and `cause`.
 
 `pack eval` reads no local setup history. It converts the fixture's `setup`
 into one observation per scope, dated at the fixture's first session start,
@@ -759,7 +856,7 @@ so a broken mechanism, such as a bad `matches` regex, is only absent from
 | --- | --- |
 | `pack validate DIR` | Schema and block references. |
 | `pack eval [DIR]` | The pack's own `cases.jsonl` against its fixtures. |
-| `pack replay [DIR] --since 30d` | Reads this machine's sessions since then once, runs the installed packs and then the same packs with DIR in place, and names every pattern that now says something different. Code checks only; it never calls a model. DIR defaults to the current directory when it holds `pack.yaml`. |
+| `pack replay [DIR] --since 30d` | Reads this machine's sessions since then once, runs the installed packs and then the same packs with DIR in place, and names every pattern that now says something different. Code checks only; it never calls a model. DIR defaults to the current directory when it holds `pack.yaml`. With `--json` it also lists DIR's findings: the newest 20 cases per check, the ones a run keeps. |
 | `run --local-pack DIR` | A real run with the working pack. It calls no model and does not refresh recommendations. Add `--no-save`, here or on any run, to print the result without saving it or refreshing recommendations. |
 
 A run from `--local-pack` that is saved becomes the latest run, stamped

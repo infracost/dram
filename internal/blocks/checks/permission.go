@@ -7,9 +7,10 @@ import (
 	"github.com/infracost/dram/internal/config"
 )
 
-// permissionRule holds when a Claude Code deny rule on the shell tool matches
-// the pattern. The pattern runs over the rule's command, so Bash(x:*) is read
-// as x. Codex rules are not read, so a Codex session is never held.
+// permissionRule holds when a Claude Code deny rule on one of the tools (Bash
+// when tool is not set) matches the pattern. The pattern runs over the rule's
+// argument, so Bash(x:*) is read as x. A rule on all of a tool holds only for
+// that tool. Codex rules are not read, so a Codex session is never held.
 func permissionRule(params map[string]any, s Scope) (bool, error) {
 	re, err := regexParam(params, "matches")
 	if err != nil || re == nil {
@@ -18,28 +19,40 @@ func permissionRule(params map[string]any, s Scope) (bool, error) {
 	if kind, _ := params["kind"].(string); kind != "deny" || s.Source != config.Claude {
 		return false, nil
 	}
+	tools := toolsOf(params)
 	for _, rule := range slices.Concat(s.Account.Deny, s.Project.Deny) {
-		cmd, ok := shellRule(rule)
-		// Bash and Bash(*) deny every shell command, the pattern's included.
-		if r := strings.TrimSpace(rule); r == "Bash" || cmd == "*" {
-			return true, nil
-		}
-		if ok && re.MatchString(cmd) {
-			return true, nil
+		for _, tool := range tools {
+			arg, whole := ToolRule(rule, tool)
+			// Bash and Bash(*) deny every shell command, the pattern's included.
+			if whole || (arg != "" && re.MatchString(arg)) {
+				return true, nil
+			}
 		}
 	}
 	return false, nil
 }
 
-// shellRule is the command a Bash(...) rule names, without its trailing
-// wildcard. A rule on another tool, or on all of Bash, names none.
-func shellRule(rule string) (string, bool) {
-	inner, ok := strings.CutPrefix(strings.TrimSpace(rule), "Bash(")
+// ToolRule is the argument a Tool(...) rule names, and whether the rule
+// covers all of tool. A Bash rule's trailing wildcard is dropped. A rule on
+// another tool names nothing.
+func ToolRule(rule, tool string) (string, bool) {
+	r := strings.TrimSpace(rule)
+	if r == tool {
+		return "", true
+	}
+	inner, ok := strings.CutPrefix(r, tool+"(")
 	if !ok || !strings.HasSuffix(inner, ")") {
 		return "", false
 	}
 	inner = strings.TrimSuffix(inner, ")")
-	inner = strings.TrimSuffix(inner, ":*")
-	inner = strings.TrimSpace(strings.TrimSuffix(inner, " *"))
-	return inner, inner != ""
+	if tool == "Bash" {
+		inner = strings.TrimSuffix(inner, ":*")
+	}
+	if strings.TrimSpace(inner) == "*" {
+		return "", true
+	}
+	if tool == "Bash" {
+		inner = strings.TrimSuffix(inner, " *")
+	}
+	return strings.TrimSpace(inner), false
 }

@@ -127,7 +127,7 @@ func ReadProject(dir string) Inventory {
 		return inv
 	}
 	r := reader{root: fsutil.Absolute(dir), base: dir}
-	inv.readInstructions(r, dir, "CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", filepath.Join(".claude", "CLAUDE.md"))
+	inv.readInstructions(r, dir, "CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", filepath.Join(".claude", "CLAUDE.md"), filepath.Join(".github", "copilot-instructions.md"))
 	inv.readConfig(r, filepath.Join(dir, ".claude"), "")
 	inv.readClaudeSettings(r, filepath.Join(dir, ".claude", "settings.json"))
 	inv.readClaudeSettings(r, filepath.Join(dir, ".claude", "settings.local.json"))
