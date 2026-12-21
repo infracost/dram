@@ -52,7 +52,11 @@ function noteFor(figures: Figures, { budget, plan, sessionUsd: session }: Snapsh
     spend.push(`This month ${dollars(spentBefore + session)}`, turn)
     isCatalogPriced = true
   }
-  if (isCatalogPriced && figures.pricesFrom) spend.push(`prices from ${dayOf(figures.pricesFrom)}`)
+  if (isCatalogPriced && figures.pricesFrom) {
+    // The year only when it isn't this year's, so last year's prices don't read as recent.
+    const from = new Date(figures.pricesFrom)
+    spend.push(`prices from ${dayOf(figures.pricesFrom)}${from.getFullYear() === now.getFullYear() ? '' : ` ${from.getFullYear()}`}`)
+  }
   // The budget and this turn's movement are one part, joined by commas, and it alone warns: the context stays dim beside it.
   const parts: StatusPart[] = [{ text: spend.join(', '), isWarning: (budget?.percent ?? 0) >= settings.budgetWarnPercent }]
   parts.push({ text: `context ${thousands(contextTokensOf(usage))}` })

@@ -231,6 +231,7 @@ func TestPricesResult(t *testing.T) {
 		{"fresh prices pass", &catalog.Catalog{TakenAt: now.Add(-48 * time.Hour)}, false, "doctor-prices-pass.txt"},
 		{"stale prices warn", &catalog.Catalog{TakenAt: now.Add(-96 * time.Hour)}, false, "doctor-prices-stale.txt"},
 		{"no prices warn, not fail", nil, false, "doctor-prices-none.txt"},
+		{"prices with no date warn", &catalog.Catalog{}, false, "doctor-prices-undated.txt"},
 		{"unknown tiers warn", unknown, false, "doctor-prices-tiers.txt"},
 		{"with fetching off, the hint says so", &catalog.Catalog{TakenAt: now.Add(-96 * time.Hour)}, true, "doctor-prices-off.txt"},
 	} {

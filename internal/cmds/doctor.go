@@ -305,6 +305,8 @@ func pricesResult(c *catalog.Catalog, now time.Time, networkOff bool) doctorResu
 	switch {
 	case c == nil:
 		return doctorResult{Status: statusWarning, Label: "None cached yet", Hint: refresh}
+	case c.TakenAt.IsZero():
+		return doctorResult{Status: statusWarning, Label: "Age unknown", Detail: "the cache has no fetch date", Hint: refresh}
 	case c.Stale(now):
 		// The year, because old prices can be from an earlier year.
 		return doctorResult{Status: statusWarning, Label: "From " + text.Date(c.TakenAt) + c.TakenAt.Local().Format(" 2006"), Detail: "older than " + text.Plural(int(catalog.StaleAfter/(24*time.Hour)), "day"), Hint: refresh}

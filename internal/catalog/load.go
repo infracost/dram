@@ -130,9 +130,10 @@ func load(ctx context.Context, dir string, o options) *Catalog {
 		defer cancel()
 		r, err := Fetch(ctx, http.DefaultClient, o.BaseURL, now(), cached)
 		// Tiers still unknown count as a failure, or every stats read would
-		// fetch again.
+		// fetch again. A caller that cancels, such as on Ctrl-C, is not a
+		// cost.dev failure. The deadline of a parent context is a failure.
 		if err != nil || r.Catalog.TiersUnknown() {
-			if o.IfStale {
+			if o.IfStale && !errors.Is(ctx.Err(), context.Canceled) {
 				writeStamp(stamp, now())
 			}
 		} else {

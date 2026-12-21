@@ -378,6 +378,16 @@ func TestLoadIfStale(t *testing.T) {
 				t.Fatalf("origin %q, stamped %v", c.Origin(), stamped(dir))
 			}
 		}},
+		{"a cancelled caller writes no stamp", func(t *testing.T, dir string) {
+			seed(t, dir)
+			s, _ := fakeCostDev(t, nil)
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			c := load(ctx, dir, options{BaseURL: s.URL, IfStale: true, Now: func() time.Time { return t0.Add(48 * time.Hour) }})
+			if c.Origin() != OriginCache || stamped(dir) {
+				t.Fatalf("origin %q, stamped %v", c.Origin(), stamped(dir))
+			}
+		}},
 		{"tiers left unknown keep a cache with every tier known", func(t *testing.T, dir string) {
 			seed(t, dir)
 			// Other base prices, so the fetch cannot reuse the cached tiers.

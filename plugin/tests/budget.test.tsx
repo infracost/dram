@@ -217,6 +217,13 @@ test('a stale catalog names the date its prices are from', async ($, on) => {
   expect(await closingLine($, 'line-1')).toContain('This month $301, this turn $0.00, prices from Oct 17')
 })
 
+test('a stale catalog from an earlier year names the year', async ($, on) => {
+  const { clock } = engine(on, { usage: () => usageAt(20000), infracost: { spend: { ...SPEND, catalog: { taken_at: '2025-12-16T12:00:00Z', stale: true } } } })
+  await start($, clock)
+  await turn($, 't1')
+  expect(await closingLine($, 'line-1')).toContain('prices from Dec 16 2025')
+})
+
 test('a fresh catalog with nothing unpriced adds nothing', { options: { monthly_budget_usd: 500 } }, async ($, on) => {
   const { clock } = engine(on, { usage: () => usageAt(20000), infracost: { spend: { ...SPEND, unpriced_records: 0, catalog: { taken_at: '2026-10-25T00:00:00Z', stale: false } } } })
   await start($, clock)
