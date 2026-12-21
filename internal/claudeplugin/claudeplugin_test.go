@@ -398,7 +398,39 @@ func withFakeClaude(t *testing.T) string {
 	require.NoError(t, os.Chmod(filepath.Join(dir, "claude"), 0o755)) // #nosec G302 -- a test script must be executable
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+"/usr/bin:/bin")
 	t.Setenv("FAKE_CLAUDE", dir)
+	stubManaged(t, false)
 	return dir
+}
+
+// stubManaged stands in for the machine's managed settings.
+func stubManaged(t *testing.T, on bool) {
+	t.Helper()
+	saved := Managed
+	t.Cleanup(func() { Managed = saved })
+	Managed = func(string) bool { return on }
+}
+
+// Managed settings that turn the plugin on report it on with no user-scope
+// copy, and a user-scope copy beside them still shows.
+func TestEnabledWhenManagedSettingsTurnItOn(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake claude is a shell script")
+	}
+	dir := withFakeClaude(t)
+	writeFile(t, filepath.Join(dir, "plugins.json"), `[]`)
+	assert.False(t, Claude{}.Enabled(context.Background()))
+	stubManaged(t, true)
+	assert.True(t, Claude{}.Enabled(context.Background()))
+	has, err := Claude{}.UserCopy(context.Background())
+	require.NoError(t, err)
+	assert.False(t, has)
+	writeFile(t, filepath.Join(dir, "plugins.json"), `[{"id":"dram@dram","enabled":false,"scope":"user","version":"1.2.0"}]`)
+	has, err = Claude{}.UserCopy(context.Background())
+	require.NoError(t, err)
+	assert.True(t, has)
+	writeFile(t, filepath.Join(dir, "plugins.json"), `not a list`)
+	_, err = Claude{}.UserCopy(context.Background())
+	assert.Error(t, err)
 }
 
 func calls(t *testing.T, dir string) []string {

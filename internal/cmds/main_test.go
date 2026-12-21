@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/infracost/dram/internal/catalog"
+	"github.com/infracost/dram/internal/claudeplugin"
 	"github.com/infracost/dram/internal/telemetry"
 	"github.com/infracost/dram/internal/testutil"
 )
@@ -40,6 +41,8 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	restoreID := telemetry.UseSharedIDFile(sharedID)
+	// No test reads the developer's own managed settings.
+	claudeplugin.Managed = func(string) bool { return false }
 	home, _ := os.UserHomeDir()
 	config, _ := os.UserConfigDir()
 	targets := []string{

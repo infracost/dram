@@ -64,6 +64,38 @@ func TestReadManagedFilesReadsThePolicyFileAndItsDropIns(t *testing.T) {
 	assert.Equal(t, source{name: managedFiles}, readManagedFiles(t.TempDir()))
 }
 
+func TestManagedTurnsOnAPlugin(t *testing.T) {
+	plugins := func(enabled string) source {
+		return source{name: managedFiles, docs: [][]byte{[]byte(`{"enabledPlugins":` + enabled + `}`)}}
+	}
+	for _, tc := range []struct {
+		name    string
+		sources []source
+		want    bool
+	}{
+		{"on", []source{plugins(`{"dram@dram":true}`)}, true},
+		{"off", []source{plugins(`{"dram@dram":false}`)}, false},
+		{"another plugin", []source{plugins(`{"other@dram":true}`)}, false},
+		{"no source", []source{{name: managedFiles}}, false},
+		{"merged, the higher turns it on", []source{{name: managedServer, docs: [][]byte{[]byte(`{"managedSourcesBehavior":"merge","enabledPlugins":{"dram@dram":true}}`)}}, plugins(`{"dram@dram":false}`)}, true},
+		{"merged, the higher turns it off", []source{{name: managedServer, docs: [][]byte{[]byte(`{"managedSourcesBehavior":"merge","enabledPlugins":{"dram@dram":false}}`)}}, plugins(`{"dram@dram":true}`)}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			inv, _ := selectManaged(tc.sources)
+			assert.Equal(t, tc.want, inv.TurnsOn("dram@dram"))
+		})
+	}
+}
+
+func TestManagedNamesADirectoryMarketplace(t *testing.T) {
+	inv, _ := selectManaged([]source{{name: managedFiles, docs: [][]byte{[]byte(`{"extraKnownMarketplaces":{
+		"dram":{"source":{"source":"directory","path":"/opt/dram"}},
+		"acme":{"source":{"source":"github","repo":"acme/plugins"}}}}`)}}})
+	assert.Equal(t, "/opt/dram", inv.MarketplaceDir("dram"))
+	assert.Empty(t, inv.MarketplaceDir("acme"))
+	assert.Empty(t, inv.MarketplaceDir("other"))
+}
+
 func TestReadManagedFilesIsUnreadableOverTheCap(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "managed-settings.json"), `{"env":{"X":"`+strings.Repeat("x", maxFileBytes)+`"}}`)
