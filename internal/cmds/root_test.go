@@ -14,6 +14,20 @@ import (
 	"github.com/spf13/pflag"
 )
 
+func TestLoginAndLogoutAreUnknownCommands(t *testing.T) {
+	for _, name := range []string{"login", "logout"} {
+		if _, err := execute(t, t.TempDir(), name); err == nil || !strings.Contains(err.Error(), `unknown command "`+name+`"`) {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	out := mustExecute(t, t.TempDir(), "__complete", "")
+	for line := range strings.Lines(out) {
+		if name, _, _ := strings.Cut(strings.TrimSpace(line), "\t"); name == "login" || name == "logout" {
+			t.Fatalf("completions offer %s:\n%s", name, out)
+		}
+	}
+}
+
 func TestEveryVisibleCommandAndFlagHasShortPlainHelp(t *testing.T) {
 	root := Root()
 	visible := []string{}
@@ -23,7 +37,7 @@ func TestEveryVisibleCommandAndFlagHasShortPlainHelp(t *testing.T) {
 		}
 		visible = append(visible, c.Name())
 	}
-	if strings.Join(visible, ",") != "setup,run,recommendations,schedule,doctor,config,pack,login,logout" {
+	if strings.Join(visible, ",") != "setup,run,recommendations,schedule,doctor,config,pack" {
 		t.Fatal(visible)
 	}
 	check := func(name, text string) {

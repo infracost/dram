@@ -78,20 +78,18 @@ linters:
           deny:
             - pkg: github.com/infracost/dram/internal
               desc: every stage reads report and config, so they import none of them
-        telemetry-and-auth-below-stages:
+        telemetry-below-stages:
           list-mode: strict
           files:
             - "**/internal/telemetry/*.go"
-            - "**/internal/auth/*.go"
           allow:
             - $gostd
-            - golang.org/x/oauth2
             - github.com/infracost/analytics-go
             - github.com/infracost/dram/internal/fsutil
             - github.com/infracost/dram/internal/testutil
           deny:
             - pkg: github.com/infracost/dram/internal
-              desc: telemetry sends only what cmds and pipeline give it, and auth is only the login, so neither reads a stage
+              desc: telemetry sends only what cmds and pipeline give it, so it reads no stage
     govet:
       enable-all: true
       disable:

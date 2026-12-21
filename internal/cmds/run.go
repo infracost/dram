@@ -5,12 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 	"time"
 
 	analytics "github.com/infracost/analytics-go"
-	"github.com/infracost/dram/internal/auth"
 	"github.com/infracost/dram/internal/blocks/propose"
 	"github.com/infracost/dram/internal/collected"
 	"github.com/infracost/dram/internal/config"
@@ -34,7 +32,6 @@ func runCommand(g *globals) *cobra.Command {
 			"--no-save and --local-pack skip that and call no model.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			refreshLogin(cmd.Context())
 			if scheduled, _ := cmd.Flags().GetBool("scheduled"); scheduled {
 				return scheduledRun(cmd, g)
 			}
@@ -314,18 +311,6 @@ func recsAfterRun(ctx context.Context, w *pipeline.StateDir, s *config.Settings,
 		return "", &out, err
 	}
 	return "refreshed", &out, nil
-}
-
-// refreshLogin renews an expired Infracost login, so telemetry, which never
-// refreshes, stays linked to it. A run that cannot refresh goes on without.
-func refreshLogin(ctx context.Context) {
-	c, err := auth.New()
-	if err == nil {
-		err = c.Refresh(ctx)
-	}
-	if err != nil {
-		slog.Debug("login refresh failed", "err", err)
-	}
 }
 
 // runRead is the browser's title line: the window a run read and how much of

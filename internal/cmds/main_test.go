@@ -20,23 +20,16 @@ func TestMain(m *testing.M) {
 	if err := os.Setenv(catalog.EnvVar, "off"); err != nil {
 		panic(err)
 	}
-	// Point the shared login at files that do not exist, so no test reads (or
-	// sends) the developer's own.
-	login, err := os.MkdirTemp("", "dram-login")
+	shared, err := os.MkdirTemp("", "dram-shared-id")
 	if err != nil {
 		panic(err)
-	}
-	for name, file := range map[string]string{"INFRACOST_CLI_OAUTH_TOKEN_CACHE_PATH": "token.json", "INFRACOST_CLI_USER_CACHE_PATH": "user.json"} {
-		if err := os.Setenv(name, filepath.Join(login, file)); err != nil {
-			panic(err)
-		}
 	}
 	if err := os.Setenv(telemetry.EnvEndpoint, telemetry.TestEndpoint); err != nil {
 		panic(err)
 	}
 	// The same shared install id on every machine, so no test depends on
 	// whether the developer has the infracost CLI, or writes an id of its own.
-	sharedID := filepath.Join(login, "installId")
+	sharedID := filepath.Join(shared, "installId")
 	if err := os.WriteFile(sharedID, []byte("00000000-0000-4000-8000-000000000001\n"), 0o600); err != nil {
 		panic(err)
 	}
@@ -60,7 +53,7 @@ func TestMain(m *testing.M) {
 	code := m.Run()
 	restoreID()
 	cleanup()
-	_ = os.RemoveAll(login)
+	_ = os.RemoveAll(shared)
 	for _, t := range targets {
 		after, err := os.Stat(t)
 		if err == nil && (before[t] == nil || !after.ModTime().Equal(before[t].ModTime())) {

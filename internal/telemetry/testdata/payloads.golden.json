@@ -44,25 +44,6 @@
   },
   {
     "env": {
-      "arch": "ARCH",
-      "caller": "dram",
-      "client": "cli",
-      "eventId": "EVENT_ID",
-      "installId": "00000000000000000000000000000000",
-      "installMethod": "local-bin",
-      "installSource": "docs",
-      "method": "device",
-      "os": "OS",
-      "packsAdded": 2,
-      "pluginInstalled": true,
-      "scheduleOn": true,
-      "sinceFirstSetup": "under-3d",
-      "version": "1.2.3"
-    },
-    "event": "dram-login"
-  },
-  {
-    "env": {
       "action": "install",
       "arch": "ARCH",
       "caller": "dram",

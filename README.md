@@ -54,11 +54,10 @@ dram recommendations        # changes worth making; show N has the sessions behi
 dram schedule on|off        # install or remove the background run; no argument shows it
 dram config list|get|set    # read and change settings
 dram doctor                 # check agents, logs, git, schedule and last run
-dram login|logout           # log in to Infracost Cloud; shared with the infracost CLI
 ```
 
 Only `setup`, `run`, `recommendations refresh` and `schedule` spend quota or
-change the system. `login` and `logout` also write the shared Infracost token.
+change the system.
 
 - `run --preview` shows what would run first.
 - `run` checks your logs against the installed packs. Then, at most once a

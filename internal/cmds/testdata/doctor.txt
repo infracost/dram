@@ -21,10 +21,6 @@
   !  From 17 Oct 2026: older than 3 days
      →  DRAM_CATALOG=off stops fetches; unset it, then run dram run with network access
 
-  Infracost Cloud
-  ○  Not logged in
-     →  Run dram login to connect Infracost Cloud; local reports don't need it
-
   Telemetry
   ○  not asked yet
      →  Answer with dram config set telemetry on (or off)
