@@ -19,6 +19,15 @@ test: ## Run tests
 plugin-test: ## Run the Claude Code plugin's tests (needs the claude CLI)
 	claude plugin test plugin
 
+.PHONY: plugin-run
+plugin-run: build ## Start Claude Code with this checkout's plugin and dram for one session
+	@set -e; \
+	dir=$$(mktemp -d "$${TMPDIR:-/tmp}/dram-plugin.XXXXXXXX"); \
+	trap 'rm -rf "$$dir"' EXIT; \
+	sh scripts/stage_release.sh bin/dram "$$dir/dram"; \
+	test -f "$$dir/dram/plugin/hooks/register.tsx"; \
+	claude --plugin-dir "$$dir/dram/plugin"
+
 .PHONY: stage
 stage: build ## Lay out dist/dram as an organization installs it: the plugin with its executable, and the marketplace
 	rm -rf dist/dram
