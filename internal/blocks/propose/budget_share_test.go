@@ -60,6 +60,9 @@ func TestAnAddedPackIsCappedAtItsShare(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "packs that are not built in may spend $2.50 of the $10.00 budget")
 	assert.Contains(t, err.Error(), "acme/cost")
+	var skip *skipError
+	require.ErrorAs(t, err, &skip)
+	assert.Equal(t, budgetAdded, skip.budget)
 
 	// The core pack is not capped, and the budget still has room for it.
 	_, err = reserveUnpaced(p, call("infracost/recommend", builtin, "0.40"))

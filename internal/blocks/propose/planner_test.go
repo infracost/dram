@@ -73,6 +73,7 @@ func TestFixedCostComesFirstAndTheCheapestFullReadsAreFunded(t *testing.T) {
 	require.ErrorAs(t, err, &skip)
 	assert.Contains(t, skip.reason, "the last 7 days' share of the AI budget has $1.00 left, too little to read one session")
 	assert.Contains(t, skip.action, "recommendations refresh reads now")
+	assert.Equal(t, budgetPace, skip.budget)
 }
 
 // sampledCall plans a call for the work history with an allotment that

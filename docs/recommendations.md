@@ -71,6 +71,20 @@ shared call's record is keyed by the account in `dram recs --json` `calls`,
 with each pattern's outcome under `patterns`; an added pattern's own call is
 keyed by its pack, its pattern and the account.
 
+A call that a budget stopped has a `budget` field: `pace` (the 7-day share),
+`total` (the 30-day budget), `added` (the share of packs that are not built
+in) or `off` (`budget.usd_30d` is 0). `dram recs --json` also sends
+`problems`, the warning lines, and `notes`, the muted lines. Each budget that
+stopped calls in the latest refresh gives 1 line in `problems`, whatever the
+number of calls and accounts. The line names the accounts, the `dram config
+set` command that changes that budget, and `dram recommendations refresh`. If
+`total` and `pace` both stopped calls, only the `total` line shows, with the
+accounts of both. A budget skip from an earlier refresh gives no line. A
+failed call keeps its own line, and an added pattern's line names the
+pattern. A $0 budget gives 1 line in `notes`, not a warning. `dram
+recommendations` and the plugin's Recommendations tab print these lines as
+they are.
+
 ## Budget and sampling
 
 Every call is planned before any is sent, so a refresh splits its money once.

@@ -152,7 +152,17 @@ const (
 type skipError struct {
 	reason, action string
 	kind           skipKind
+	// budget is which budget stopped the call, when one did.
+	budget string
 }
+
+// Which budget stopped a call; Call.Budget and the docs use these values.
+const (
+	budgetPace  = "pace"
+	budgetTotal = "total"
+	budgetAdded = "added"
+	budgetOff   = "off"
+)
 
 func (e *skipError) Error() string { return e.reason }
 
@@ -173,6 +183,8 @@ type planned struct {
 	// not the 30-day budget, set it.
 	allot decimal.Decimal
 	paced bool
+	// off is set when the 30-day budget is $0: no new reviews.
+	off bool
 	// refused is why call would refuse the account, so it is allotted nothing.
 	refused error
 }
@@ -235,7 +247,7 @@ func (p *Proposer) send(ctx context.Context, c *Candidates, s status.Statuses, p
 			}
 		}
 	case errors.As(err, &skip):
-		call.Status, call.Input, call.Action = CallSkipped, "", skip.action
+		call.Status, call.Input, call.Action, call.Budget = CallSkipped, "", skip.action, skip.budget
 	case ctx.Err() != nil:
 		call.Status, call.Input = CallSkipped, ""
 	}
@@ -244,7 +256,11 @@ func (p *Proposer) send(ctx context.Context, c *Candidates, s status.Statuses, p
 	}
 	switch {
 	case call.Status == CallFailed:
-		call.Problem = fmt.Sprintf("%s: the last refresh couldn't propose: %s", call.AccountLabel, call.Error)
+		who := call.AccountLabel
+		if !req.cfgs.merged() {
+			who += ": " + req.cfgs[0].PatternID
+		}
+		call.Problem = fmt.Sprintf("%s: the last refresh couldn't propose: %s", who, call.Error)
 	case call.Action != "":
 		call.Problem = fmt.Sprintf("%s: the last refresh didn't propose: %s. %s.", call.AccountLabel, call.Error, call.Action)
 	case !call.allDone():
@@ -347,7 +363,7 @@ func (p *Proposer) allot(plans []*planned, paced bool, now time.Time) (decimal.D
 	order := slices.Clone(plans)
 	slices.SortStableFunc(order, func(a, b *planned) int { return a.full.Cmp(b.full) })
 	for _, pl := range order {
-		pl.paced = byPace
+		pl.paced, pl.off = byPace, limit.IsZero()
 		if pl.refused != nil {
 			continue
 		}
@@ -382,6 +398,7 @@ func (p *Proposer) sampled(pl *planned) (request, map[*history.Session]bool, err
 			reason: fmt.Sprintf("%s has $%s left, too little to read one session", budgetName(pl.paced), pl.allot.StringFixed(2)),
 			action: budgetAction(pl.paced),
 			kind:   skipBudget,
+			budget: budgetKind(pl.paced, pl.off),
 		}
 	}
 	req := pl.req
@@ -427,6 +444,18 @@ func budgetAction(paced bool) string {
 		return config.CommandName + " recommendations refresh reads now, from the 30-day budget"
 	}
 	return config.CommandName + " config set budget.usd_30d <dollars> raises the budget"
+}
+
+// budgetKind is which budget stopped a call: off when the 30-day budget is
+// $0, else the pace or the 30-day budget.
+func budgetKind(paced, off bool) string {
+	switch {
+	case off:
+		return budgetOff
+	case paced:
+		return budgetPace
+	}
+	return budgetTotal
 }
 
 // errLedger wraps a failure to read or write the usage ledger.
@@ -504,6 +533,7 @@ func (p *Proposer) reserve(rc collected.ReviewCall, allot decimal.Decimal, paced
 			reason: fmt.Sprintf("the AI budget has $%s left of $%s, and this call is estimated at $%s", decimal.Max(limit.Sub(spent), decimal.Zero).StringFixed(2), limit.StringFixed(2), rc.EstimateUSD.StringFixed(2)),
 			action: budgetAction(false),
 			kind:   skipBudget,
+			budget: budgetKind(false, limit.IsZero()),
 		}
 	}
 	if allot.LessThan(rc.EstimateUSD) {
@@ -511,6 +541,7 @@ func (p *Proposer) reserve(rc collected.ReviewCall, allot decimal.Decimal, paced
 			reason: fmt.Sprintf("%s has $%s left for this call, and it is estimated at $%s", budgetName(paced), allot.StringFixed(2), rc.EstimateUSD.StringFixed(2)),
 			action: budgetAction(paced),
 			kind:   skipBudget,
+			budget: budgetKind(paced, false),
 		}
 	}
 	if err := p.reserveAdded(rc, limit); err != nil {
@@ -540,6 +571,7 @@ func (p *Proposer) reserveAdded(rc collected.ReviewCall, limit decimal.Decimal) 
 		reason: fmt.Sprintf("packs that are not built in may spend $%s of the $%s budget, and %s has spent $%s", share.StringFixed(2), limit.StringFixed(2), rc.PackID, spent.StringFixed(2)),
 		action: config.CommandName + " config set budget.added_percent <percent> changes their share",
 		kind:   skipBudget,
+		budget: budgetAdded,
 	}
 }
 

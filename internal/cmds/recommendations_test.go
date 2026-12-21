@@ -29,10 +29,12 @@ func seedRecs(t *testing.T, state string) {
 	at := time.Now().UTC().Add(-time.Hour)
 	usd, minutes := decimal.RequireFromString("12.5"), 34
 	c := &propose.Candidates{RefreshedAt: &at, Calls: map[string]propose.Call{
-		recsCallKey("claude-1"): {AccountLabel: "claude", At: at, Status: propose.CallDone, Proposed: 2},
-		recsCallKey("codex-1"):  {AccountLabel: "codex", At: at, Status: propose.CallFailed, Error: "codex usage limit", Problem: "codex: the last refresh couldn't propose: codex usage limit"},
-		recsCallKey("claude-2"): {AccountLabel: "claude-work", At: at, Status: propose.CallSkipped, Error: "the AI budget has $0.00 left", Action: "raise it", Problem: "claude-work: the last refresh didn't propose: the AI budget has $0.00 left. raise it."},
-		recsCallKey("claude-3"): {AccountLabel: "claude-old", At: at, Status: propose.CallSkipped, Error: "an agent that can't run"},
+		recsCallKey("claude-1"):        {AccountLabel: "claude", At: at, Status: propose.CallDone, Proposed: 2},
+		recsCallKey("codex-1"):         {AccountLabel: "codex", At: at, Status: propose.CallFailed, Error: "codex usage limit", Problem: "codex: the last refresh couldn't propose: codex usage limit"},
+		recsCallKey("claude-2"):        {AccountLabel: "claude-work", At: at, Status: propose.CallSkipped, Budget: "total", Error: "the AI budget has $0.00 left", Action: "raise it", Problem: "claude-work: the last refresh didn't propose: the AI budget has $0.00 left. raise it."},
+		recsCallKey("claude-2/acme/x"): {AccountLabel: "claude-work", At: at, Status: propose.CallSkipped, Budget: "total", Error: "the AI budget has $0.00 left", Action: "raise it", Problem: "claude-work: the last refresh didn't propose: the AI budget has $0.00 left. raise it."},
+		recsCallKey("claude-4"):        {AccountLabel: "claude-home", At: at, Status: propose.CallSkipped, Budget: "total", Error: "the AI budget has $1.20 left", Action: "raise it", Problem: "claude-home: the last refresh didn't propose: the AI budget has $1.20 left. raise it."},
+		recsCallKey("claude-3"):        {AccountLabel: "claude-old", At: at, Status: propose.CallSkipped, Error: "an agent that can't run"},
 	}, Items: map[string]*propose.Candidate{
 		"rec-a": {Verified: true, Item: store.Recommendation{ItemID: "rec-a", Kind: "script", Name: "A prs script", AccountKey: "claude-1", Text: map[store.Slot]string{store.SlotSummary: "6 prompts that ran gh pr view", store.SlotReport: "You ask for PR status by hand.", store.SlotNextStep: "Write ~/bin/prs", store.SlotFixPrompt: "Make this change."}, Savings: &store.Savings{MinutesPerMonth: &minutes, USDPerMonth: &usd, Basis: "The wait and spend."}, Signal: &store.Signal{Type: "shell", Value: "gh pr view"}}},
 		"rec-b": {Verified: true, Item: store.Recommendation{ItemID: "rec-b", Kind: "hook", Name: "A hook", AccountKey: "claude-1", Text: map[store.Slot]string{store.SlotReport: "p", store.SlotFixPrompt: "Add the hook."}}},
@@ -86,11 +88,18 @@ func TestRecsListsShowsAndActsOnRecommendations(t *testing.T) {
 	if err := json.Unmarshal([]byte(mustExecute(t, state, "recs", "--json")), &l); err != nil || len(l.Items) != 2 || l.Items[0].ItemID != "rec-a" || l.Counts[status.Open] != 2 || l.Calls[recsCallKey("claude-3")].Status != propose.CallSkipped {
 		t.Fatalf("list %+v %v", l, err)
 	}
-	text := mustExecute(t, state, "recs")
-	if strings.Contains(text, "an agent that can't run") {
-		t.Errorf("a skip without an action is in the list:\n%s", text)
+	budgetLine := "The last refresh skipped calls for claude-work, claude-home: the AI budget has too little left for the last 30 days."
+	if len(l.Problems) != 2 || !strings.HasPrefix(l.Problems[0], budgetLine) || l.Problems[1] != "codex: the last refresh couldn't propose: codex usage limit" {
+		t.Fatalf("problems %q", l.Problems)
 	}
-	for _, want := range []string{"A prs script", " script ", "6 prompts that ran gh pr view", "time 34 min per month", "cost $13 per month", "rec-a", " config ", "time -", "cost -", "rec-b", "! codex: the last refresh couldn't propose: codex usage limit", "! claude-work: the last refresh didn't propose: the AI budget has $0.00 left. raise it."} {
+	text := mustExecute(t, state, "recs")
+	if strings.Contains(text, "an agent that can't run") || strings.Contains(text, "didn't propose") {
+		t.Errorf("a skip without an action, or a per-call budget line, is in the list:\n%s", text)
+	}
+	if n := strings.Count(text, "skipped calls for"); n != 1 {
+		t.Errorf("budget line %d times:\n%s", n, text)
+	}
+	for _, want := range []string{"A prs script", " script ", "6 prompts that ran gh pr view", "time 34 min per month", "cost $13 per month", "rec-a", " config ", "time -", "cost -", "rec-b", "! codex: the last refresh couldn't propose: codex usage limit", "! The last refresh skipped calls for claude-work, claude-home"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("list lacks %q:\n%s", want, text)
 		}

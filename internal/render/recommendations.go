@@ -41,11 +41,15 @@ func recommendations(w io.Writer, l propose.List, card func(*View, propose.Rec, 
 	return renderView(w, func(v *View) {
 		cmd := config.CommandName + " recommendations"
 		called := false
+		for _, p := range l.Problems {
+			v.Paragraph(v.paint(ui.GlyphWarn+" "+p, ui.Caution))
+		}
+		for _, n := range l.Notes {
+			v.Paragraph(v.paint(n, ui.Muted))
+		}
 		for _, key := range slices.Sorted(maps.Keys(l.Calls)) {
 			r := l.Calls[key]
-			if r.Problem != "" {
-				v.Paragraph(v.paint(ui.GlyphWarn+" "+r.Problem, ui.Caution))
-			} else if r.Read != nil && !r.Read.Complete() {
+			if r.Problem == "" && r.Read != nil && !r.Read.Complete() {
 				v.Paragraph(v.paint(readText(r), ui.Muted))
 			}
 			called = called || r.Status == propose.CallDone || r.Status == propose.CallUnchanged

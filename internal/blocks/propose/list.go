@@ -42,6 +42,10 @@ type List struct {
 	Items  []Rec          `json:"items"`
 	// Calls are how the last proposal call for each account went.
 	Calls map[string]Call `json:"calls,omitempty"`
+	// Problems are warning lines and Notes muted lines. An empty Problems is
+	// sent, so a reader does not fall back to each call's own problem.
+	Problems []string `json:"problems"`
+	Notes    []string `json:"notes,omitempty"`
 	// Reviewing is set while a review is in progress, so the
 	// Claude Code plugin can say recommendations are on their way.
 	Reviewing bool `json:"reviewing,omitempty"`

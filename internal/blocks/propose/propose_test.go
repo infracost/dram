@@ -18,6 +18,8 @@ import (
 	"github.com/infracost/dram/internal/pipeline"
 	"github.com/infracost/dram/internal/review"
 	"github.com/shopspring/decimal"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/infracost/dram/internal/blocks/history"
 )
@@ -104,6 +106,45 @@ func TestAProposalCallStopsForAPauseOrASpentBudget(t *testing.T) {
 	p, _ = proposer(t, 0, f)
 	if err := p.propose(context.Background(), c, status.Statuses{}, tg, refreshed, shipped()); err != nil || len(f.calls) != 0 || !strings.Contains(c.Calls[account.Key].Error, "AI budget has $0.00 left") || !strings.Contains(c.Calls[account.Key].Action, "config set budget.usd_30d") || !strings.HasPrefix(c.Calls[account.Key].Problem, account.Label+": the last refresh didn't propose: ") {
 		t.Fatalf("budget: calls %d run %+v %v", len(f.calls), c.Calls[account.Key], err)
+	}
+	if got := c.Calls[account.Key].Budget; got != budgetOff {
+		t.Fatalf("a $0 budget is %q, not off", got)
+	}
+}
+
+func TestABudgetSkipSaysWhichBudgetStoppedIt(t *testing.T) {
+	cases := []struct {
+		name        string
+		limit       int64
+		allot, want string
+		paced       bool
+	}{
+		{name: "30-day budget", limit: 1, allot: "100", want: budgetTotal},
+		{name: "zero 30-day budget", limit: 0, allot: "100", want: budgetOff},
+		{name: "allotment unpaced", limit: 100, allot: "1", want: budgetTotal},
+		{name: "allotment paced", limit: 100, allot: "1", paced: true, want: budgetPace},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p, _ := proposer(t, tc.limit, &fakeRunner{})
+			_, err := p.reserve(call("", builtin, "5"), usd(tc.allot), tc.paced)
+			var skip *skipError
+			require.ErrorAs(t, err, &skip)
+			assert.Equal(t, tc.want, skip.budget)
+		})
+	}
+}
+
+func TestASampleSkipAtAZeroBudgetIsOff(t *testing.T) {
+	for _, paced := range []bool{false, true} {
+		p, _ := proposer(t, 0, &fakeRunner{})
+		pl := &planned{fixed: usd("1.50"), full: usd("9"), priced: true}
+		p.allot([]*planned{pl}, paced, time.Now())
+		require.True(t, pl.off)
+		_, _, err := p.sampled(pl)
+		var skip *skipError
+		require.ErrorAs(t, err, &skip)
+		assert.Equal(t, budgetOff, skip.budget, "paced %v", paced)
 	}
 }
 

@@ -2,9 +2,11 @@ package propose
 
 import (
 	"encoding/json"
+	"fmt"
 	"github.com/infracost/dram/internal/store"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/shopspring/decimal"
 
@@ -103,4 +105,120 @@ func TestVerifiedLeavesTheOtherPatternsItems(t *testing.T) {
 	got := c.Verified(mine)
 	assert.Len(t, got, 1)
 	assert.Equal(t, "rec-mine", got[0].ItemID)
+}
+
+func TestProblems(t *testing.T) {
+	now := time.Date(2026, 3, 1, 6, 0, 0, 0, time.UTC)
+	earlier := now.Add(-24 * time.Hour)
+	skip := func(label, budget, amount string, at time.Time) Call {
+		return Call{AccountLabel: label, At: at, Status: CallSkipped, Budget: budget, Error: "has $" + amount + " left", Action: "act", Problem: label + ": the last refresh didn't propose: $" + amount}
+	}
+	failed := func(label string, at time.Time) Call {
+		return Call{AccountLabel: label, At: at, Status: CallFailed, Problem: label + ": acme/x: the last refresh couldn't propose: boom"}
+	}
+	// 2 accounts, each with the shared call and 2 added patterns.
+	spread := func(budget string) map[string]Call {
+		out := map[string]Call{}
+		for _, a := range []string{"claude", "codex"} {
+			for i, k := range []string{"", "/acme/x", "/acme/y"} {
+				out[a+k] = skip(a, budget, fmt.Sprintf("%d.10", i), now)
+			}
+		}
+		return out
+	}
+	with := func(calls map[string]Call, key string, c Call) map[string]Call {
+		calls[key] = c
+		return calls
+	}
+	cases := []struct {
+		name     string
+		calls    map[string]Call
+		problems []string
+		notes    []string
+	}{
+		{name: "pace on every call is one line", calls: spread(budgetPace), problems: []string{budgetProblem(budgetPace, []string{"claude", "codex"})}},
+		{name: "total on every call is one line", calls: spread(budgetTotal), problems: []string{budgetProblem(budgetTotal, []string{"claude", "codex"})}},
+		{
+			name:     "a failed added pattern keeps its line after the budget line",
+			calls:    with(spread(budgetPace), "codex/acme/z", failed("codex", now)),
+			problems: []string{budgetProblem(budgetPace, []string{"claude", "codex"}), "codex: acme/x: the last refresh couldn't propose: boom"},
+		},
+		{
+			name:     "a pattern's failed list keeps its line",
+			calls:    map[string]Call{"claude": {AccountLabel: "claude", At: now, Status: CallDone, Problem: "claude: the last refresh couldn't read every pattern's answer: the answer has no list for infracost/second"}},
+			problems: []string{"claude: the last refresh couldn't read every pattern's answer: the answer has no list for infracost/second"},
+		},
+		{name: "a pause gives no line", calls: map[string]Call{"claude": {AccountLabel: "claude", At: now, Status: CallSkipped, Error: "paused"}}, problems: []string{}},
+		{
+			name:     "total takes in pace",
+			calls:    map[string]Call{"a": skip("A", budgetPace, "1", now), "b": skip("B", budgetTotal, "2", now)},
+			problems: []string{budgetProblem(budgetTotal, []string{"B", "A"})},
+		},
+		{
+			name:     "an account under total and pace is named once",
+			calls:    map[string]Call{"a": skip("A", budgetTotal, "1", now), "a/acme/x": skip("A", budgetPace, "1", now)},
+			problems: []string{budgetProblem(budgetTotal, []string{"A"})},
+		},
+		{
+			name:     "added comes before pace",
+			calls:    map[string]Call{"a": skip("A", budgetPace, "1", now), "b": skip("B", budgetAdded, "2", now)},
+			problems: []string{budgetProblem(budgetAdded, []string{"B"}), budgetProblem(budgetPace, []string{"A"})},
+		},
+		{
+			name:     "added and total both show",
+			calls:    map[string]Call{"a": skip("A", budgetAdded, "1", now), "b": skip("B", budgetTotal, "2", now)},
+			problems: []string{budgetProblem(budgetTotal, []string{"B"}), budgetProblem(budgetAdded, []string{"A"})},
+		},
+		{name: "a $0 budget is a note", calls: spread(budgetOff), problems: []string{}, notes: []string{budgetProblem(budgetOff, []string{"claude", "codex"})}},
+		{
+			name:     "an older budget skip gives no line",
+			calls:    map[string]Call{"a": skip("A", budgetPace, "1", earlier), "b": {AccountLabel: "B", At: now, Status: CallDone}},
+			problems: []string{},
+		},
+		{
+			name:     "an older failed call still shows",
+			calls:    map[string]Call{"a": failed("A", earlier), "b": {AccountLabel: "B", At: now, Status: CallDone}},
+			problems: []string{"A: acme/x: the last refresh couldn't propose: boom"},
+		},
+		{
+			name:     "a skip saved before the upgrade keeps its own line",
+			calls:    map[string]Call{"a": skip("A", "", "1", now)},
+			problems: []string{"A: the last refresh didn't propose: $1"},
+		},
+		{
+			name:     "an older skip saved before the upgrade gives no line",
+			calls:    map[string]Call{"a": skip("A", "", "1", earlier), "b": {AccountLabel: "B", At: now, Status: CallDone}},
+			problems: []string{},
+		},
+		{
+			name:     "the budget line comes first",
+			calls:    map[string]Call{"a": failed("A", now), "b": skip("B", budgetTotal, "1", now)},
+			problems: []string{budgetProblem(budgetTotal, []string{"B"}), "A: acme/x: the last refresh couldn't propose: boom"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			problems, notes := Problems(tc.calls)
+			assert.Equal(t, tc.problems, problems)
+			assert.Equal(t, tc.notes, notes)
+		})
+	}
+}
+
+func TestABudgetLineNamesBothCommands(t *testing.T) {
+	for _, b := range []string{budgetPace, budgetTotal, budgetAdded} {
+		line := budgetProblem(b, []string{"claude", "co\x1b[31mdex"})
+		assert.Contains(t, line, "claude, codex", b)
+		assert.Contains(t, line, "recommendations refresh", b)
+		assert.Contains(t, line, "config set budget.", b)
+		assert.NotContains(t, line, "$", b)
+	}
+	assert.Contains(t, budgetProblem(budgetPace, nil), "config set budget.usd_30d")
+	assert.Contains(t, budgetProblem(budgetTotal, nil), "config set budget.usd_30d")
+	assert.Contains(t, budgetProblem(budgetAdded, nil), "config set budget.added_percent")
+	accounts := []string{"claude", "codex"}
+	assert.Equal(t, "The last refresh skipped calls for claude, codex: the last 7 days' share of the AI budget has too little left. dram recommendations refresh reads now, from the 30-day budget. dram config set budget.usd_30d <dollars> changes the budget.", budgetProblem(budgetPace, accounts))
+	assert.Equal(t, "The last refresh skipped calls for claude, codex: the AI budget has too little left for the last 30 days. dram config set budget.usd_30d <dollars> changes the budget, then dram recommendations refresh reads now.", budgetProblem(budgetTotal, accounts))
+	assert.Equal(t, "The last refresh skipped calls for claude, codex: packs that are not built in have spent their share of the AI budget. dram config set budget.added_percent <percent> changes their share, then dram recommendations refresh reads now.", budgetProblem(budgetAdded, accounts))
+	assert.Equal(t, "The AI budget was $0 at the last refresh, so recommendations reuse earlier reviews. dram config set budget.usd_30d <dollars> turns on new ones.", budgetProblem(budgetOff, accounts))
 }

@@ -111,6 +111,8 @@ export type RecCall = {
   error?: string
   /** What the person can do about a skipped call, when it waits on them. */
   action?: string
+  /** Which budget stopped a skipped call: pace, total, added or off. */
+  budget?: 'pace' | 'total' | 'added' | 'off'
   /** What the person is told about a call that failed, or was skipped until they act. */
   problem?: string
   proposed: number
@@ -126,6 +128,10 @@ export type RecList = {
   items: Rec[]
   /** The last proposal call for each account, by its key. */
   calls?: Record<string, RecCall>
+  /** The warning lines about the calls: one for each budget that stopped calls, then each other call's problem. */
+  problems?: string[]
+  /** Lines to show muted, such as the note that a $0 budget makes no new reviews. */
+  notes?: string[]
   /** Whether a scheduled review is running now. */
   reviewing?: boolean
   /** Whether that review is the first: none has finished before it. */
