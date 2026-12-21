@@ -94,7 +94,7 @@ func (t *transcript) codexLine(l logLine, m *message) {
 			// prompt that starts with a tag of its own is missed.
 			m.prompt = p.Role == "user" && !strings.HasPrefix(strings.TrimSpace(m.text), "<")
 			if p.Role == "user" {
-				t.codexLoad(m.text, m, p.ID)
+				t.codexLoads(p.Content, m, p.ID)
 			}
 		case "function_call", "custom_tool_call":
 			args := p.Arguments
@@ -115,9 +115,20 @@ func (t *transcript) codexLine(l logLine, m *message) {
 			m.role, m.text, m.id = "tool_result", flatten(p.Output), cmp.Or(p.CallID, "None")+":result"
 			exits := codexExit.FindAllStringSubmatch(m.text, -1)
 			m.toolError = len(exits) > 0 && exits[len(exits)-1][1] != "0"
-			// exec_command writes its exit code before the output, so a later
-			// match can be the file's own text.
-			t.readDone(p.CallID, len(exits) > 0 && exits[0][1] == "0", m, "")
+			// exec_command writes its exit code line before the output, so a
+			// later line can be the file's own text. A JSON exit_code field
+			// is never the file's text, which JSON escapes; the last one wins.
+			read := false
+			if len(exits) > 0 {
+				exit := exits[0]
+				if strings.HasPrefix(exit[0], `"`) {
+					exit = exits[len(exits)-1]
+				}
+				read = exit[1] == "0"
+			}
+			// A fork copies the call with a new timestamp, so the call id,
+			// not the line hash, names the read.
+			t.readDone(p.CallID, read, m, p.CallID)
 			if call := t.calls[p.CallID]; call != "" {
 				m.text = ToolCallPrefix + Truncate(call, 1800) + ToolResultPrefix + m.text
 			}

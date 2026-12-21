@@ -280,8 +280,8 @@ December 2026 and Copilot `events.jsonl` with `producer: copilot-agent`.
 | Linked worktree | `attachment.type: environment`, `snapshot.isWorktree` | gap | gap |
 | Runtime (host or container) | gap | gap | gap |
 | Trigger (schedule, CI, script) | gap | gap | gap |
-| Instruction file loaded | `attachment.type: instructions`, `files[].path`; `attachment.type: nested_memory`, `path` | user message that starts `# AGENTS.md instructions for <dir>` and holds `<INSTRUCTIONS>` | gap |
-| Instruction file read | `Read` call with `file_path`, matched `tool_result`; `Bash` call `cat <absolute path>` | `shell` or `exec_command` function call `cat <absolute path>`, matched output whose first exit code is 0; a `custom_tool_call` named `exec` runs a script, which is not accepted | `view` call with `path`, matched `tool.execution_complete` with `success: true`; `bash` call `cat <absolute path>` |
+| Instruction file loaded | `attachment.type: instructions`, `files[].path`, except `type: AutoMem`; `attachment.type: nested_memory`, `path` | a user message content item that starts `# AGENTS.md instructions for <dir>` and holds `<INSTRUCTIONS>`; see below for the files | gap |
+| Instruction file read | `Read` call with `file_path`, matched `tool_result`; `Bash` call `cat <absolute path>` | `shell` or `exec_command` function call `cat <absolute path>`, matched output with exit code 0: the first exit code line, or else the last `exit_code` field; a `custom_tool_call` named `exec` runs a script, which is not accepted | `view` call with `path`, matched `tool.execution_complete` with `success: true`; `bash` call `cat <absolute path>` |
 
 Synthetic examples, one per signal:
 
@@ -307,6 +307,17 @@ What the gaps mean:
   and Codex `source` (`cli`, `exec`, `vscode`, `subagent`) say headless or
   SDK, not what launched the session. So `session_facts` records neither a
   runtime nor a trigger.
+- The Codex heading names the session's directory, not the files. The body
+  joins `$CODEX_HOME/AGENTS.md` and the project files with
+  `--- project-doc ---`. So the parser reads each `AGENTS.override.md` and
+  `AGENTS.md` from `<dir>` up to `/`, and in `$CODEX_HOME` (default
+  `~/.codex`). A file counts as loaded when its text now is a whole part of
+  the body. A file that was changed or deleted after the session is missed.
+- Claude Code auto-memory (`type: AutoMem`, `MEMORY.md`) is not counted. It
+  is the harness's own notes, and its folder name holds the full working
+  directory, account name included.
+- Codex records a read by its `call_id`. A fork copies its parent's calls
+  with new timestamps, so a line hash would credit the read to the fork.
 - Copilot writes no record when it loads an instruction file. Its
   `skill.invoked` names a skill, not an instruction file.
 

@@ -104,14 +104,28 @@ func reversed(in []sessions.Record) []sessions.Record {
 // window, works in it, and reads CLAUDE.md with a result after it ends.
 func writeFactsRollout(t *testing.T, root, work string) {
 	t.Helper()
+	writeAgents(t, work, "x")
 	rows := []M{
 		{"type": "session_meta", "timestamp": "2026-08-20T00:00:00Z", "payload": M{"id": "facts", "cwd": work}},
-		{"type": "response_item", "timestamp": "2026-08-20T00:00:00Z", "payload": M{"type": "message", "role": "user", "content": []any{M{"text": "# AGENTS.md instructions for " + work + "\n\n<INSTRUCTIONS>x</INSTRUCTIONS>"}}}},
+		{"type": "response_item", "timestamp": "2026-08-20T00:00:00Z", "payload": M{"type": "message", "role": "user", "content": []any{M{"text": agentsText(work, "x")}}}},
 		{"type": "response_item", "timestamp": "2026-09-10T00:00:00Z", "payload": M{"type": "message", "role": "user", "content": []any{M{"text": "Fix the parser."}}}},
 		{"type": "response_item", "timestamp": "2026-09-10T00:00:01Z", "payload": M{"type": "function_call", "name": "exec_command", "call_id": "c1", "arguments": `{"cmd":"cat ` + work + `/CLAUDE.md"}`}},
 		{"type": "response_item", "timestamp": "2026-10-10T00:00:00Z", "payload": M{"type": "function_call_output", "call_id": "c1", "output": "Process exited with code 0"}},
 	}
 	writeRows(t, filepath.Join(root, "sessions", "facts.jsonl"), time.Now(), rows...)
+}
+
+// writeAgents writes dir/AGENTS.md, with an empty Codex home so the
+// machine's own file is not read.
+func writeAgents(t *testing.T, dir, text string) {
+	t.Helper()
+	t.Setenv("CODEX_HOME", t.TempDir())
+	require.NoError(t, os.MkdirAll(dir, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte(text), 0o600))
+}
+
+func agentsText(dir, body string) string {
+	return "# AGENTS.md instructions for " + dir + "\n\n<INSTRUCTIONS>\n" + body + "\n</INSTRUCTIONS>"
 }
 
 func TestARunWithoutFindingsKeepsSessionFacts(t *testing.T) {
@@ -185,21 +199,23 @@ func TestASkippedOldFileNeitherAddsNorErases(t *testing.T) {
 		want     []collected.InstructionFile
 		skipped  int
 	}{
-		{"skipped", stamp("2026-01-01T00:00:00Z"), []collected.InstructionFile{{Path: "/shared/AGENTS.md", Load: true}}, 1},
+		{"skipped", stamp("2026-01-01T00:00:00Z"), []collected.InstructionFile{{Path: "shared/AGENTS.md", Load: true}}, 1},
 		{"loaded, the shared record is ambiguous", stamp("2026-09-15T00:00:00Z"), nil, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			base := tempDir(t)
 			work, root := filepath.Join(base, "work"), filepath.Join(base, "history")
 			require.NoError(t, os.MkdirAll(filepath.Join(root, "sessions"), 0o700))
+			writeAgents(t, filepath.Join(base, "shared"), "x")
+			writeAgents(t, filepath.Join(base, "old"), "x")
 			require.NoError(t, os.MkdirAll(work, 0o700))
-			shared := M{"type": "response_item", "timestamp": "2026-08-01T00:00:00Z", "payload": M{"type": "message", "role": "user", "content": []any{M{"text": "# AGENTS.md instructions for /shared\n\n<INSTRUCTIONS>x</INSTRUCTIONS>"}}}}
+			shared := M{"type": "response_item", "timestamp": "2026-08-01T00:00:00Z", "payload": M{"type": "message", "role": "user", "content": []any{M{"text": agentsText(filepath.Join(base, "shared"), "x")}}}}
 			prompt := M{"type": "response_item", "timestamp": "2026-09-10T00:00:00Z", "payload": M{"type": "message", "role": "user", "content": []any{M{"text": "Fix the parser."}}}}
 			writeRows(t, filepath.Join(root, "sessions", "recent.jsonl"), stamp("2026-09-15T00:00:00Z"),
 				M{"type": "session_meta", "timestamp": "2026-08-01T00:00:00Z", "payload": M{"id": "recent", "cwd": work}}, shared, prompt)
 			writeRows(t, filepath.Join(root, "sessions", "old.jsonl"), c.oldMtime,
 				M{"type": "session_meta", "timestamp": "2026-01-01T00:00:00Z", "payload": M{"id": "old", "cwd": work}}, shared,
-				M{"type": "response_item", "timestamp": "2026-01-01T00:00:00Z", "payload": M{"type": "message", "role": "user", "content": []any{M{"text": "# AGENTS.md instructions for /old\n\n<INSTRUCTIONS>x</INSTRUCTIONS>"}}}})
+				M{"type": "response_item", "timestamp": "2026-01-01T00:00:00Z", "payload": M{"type": "message", "role": "user", "content": []any{M{"text": agentsText(filepath.Join(base, "old"), "x")}}}})
 			cfg := testConfig(map[string][]string{"codex": {root}})
 			cfg.Workspace, cfg.Start, cfg.End = work, stamp("2026-09-01T00:00:00Z"), stamp("2026-09-30T00:00:00Z")
 
@@ -210,9 +226,33 @@ func TestASkippedOldFileNeitherAddsNorErases(t *testing.T) {
 			s := got.activity.Sessions[0]
 			require.Equal(t, "codex:recent", s.Meta.SessionID)
 			require.NotNil(t, s.SessionFacts)
+			for i := range c.want {
+				c.want[i].Path = filepath.Join(base, filepath.FromSlash(c.want[i].Path))
+			}
 			assert.Equal(t, c.want, s.SessionFacts.InstructionFiles)
 		})
 	}
+}
+
+// A Codex fork copies its parent's calls with new timestamps, so the read
+// still goes to the parent and not to the fork.
+func TestACodexForkCopyOfAReadGoesToTheParent(t *testing.T) {
+	agents := filepath.ToSlash(filepath.Join(tempDir(t), "AGENTS.md"))
+	read := func(at string) string {
+		return `{"type":"response_item","timestamp":"` + at + `","payload":{"type":"function_call","name":"exec_command","call_id":"c1","arguments":"{\"cmd\":\"cat ` + agents + `\"}"}}` + "\n" +
+			`{"type":"response_item","timestamp":"` + at + `","payload":{"type":"function_call_output","call_id":"c1","output":"Process exited with code 0"}}` + "\n"
+	}
+	parse := func(meta, body string) sessions.Record {
+		text := meta + "\n" + body
+		r, err := sessions.Parse(strings.NewReader(text), "/h/sessions/rollout.jsonl", "codex", int64(len(text)))
+		require.NoError(t, err)
+		return r
+	}
+	parent := parse(`{"type":"session_meta","timestamp":"2026-11-01T10:00:00Z","payload":{"id":"p"}}`, read("2026-11-01T10:00:01Z"))
+	child := parse(`{"type":"session_meta","timestamp":"2026-11-01T11:00:00Z","payload":{"id":"c","forked_from_id":"p"}}`, read("2026-11-01T11:00:00Z"))
+	facts := factsOf([]sessions.Record{parent, child}, factsEnd)
+	assert.Len(t, facts["codex:p"].InstructionFiles, 1)
+	assert.Empty(t, facts["codex:c"].InstructionFiles)
 }
 
 // Claude Code copies a record into a fork or resume under the new session's

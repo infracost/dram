@@ -2,6 +2,7 @@ package sessions
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -57,23 +58,66 @@ func (t *transcript) claudeAttachment(a *attachment, m *message) {
 			t.observe(at)
 		}
 	case "instructions":
-		var files []struct{ Path string }
+		var files []struct{ Path, Type string }
 		_ = decodeLenient(embedded(a.Files), &files)
 		for _, f := range files {
-			t.load(at, f.Path)
+			// Auto-memory is the harness's own notes, and its folder name
+			// holds the full cwd, account name included.
+			if f.Type != "AutoMem" {
+				t.load(at, f.Path)
+			}
 		}
 	case "nested_memory":
 		t.load(at, a.Path)
 	}
 }
 
-// codexLoad reads the AGENTS.md a Codex user record injects. The harness
-// wraps the file in <INSTRUCTIONS>, which a typed heading alone lacks.
-func (t *transcript) codexLoad(text string, m *message, id string) {
-	first, rest, _ := strings.Cut(text, "\n")
-	if dir, ok := strings.CutPrefix(first, codexAgentsLoad); ok && strings.Contains(rest, "<INSTRUCTIONS>") {
-		t.load(collected.Observation{ID: recordID(id, m), At: m.at}, filepath.Join(strings.TrimSpace(dir), "AGENTS.md"))
+// codexLoads reads the AGENTS.md files a Codex user record injects, in any
+// of its content items. The harness wraps them in <INSTRUCTIONS>, which a
+// typed heading alone lacks. The heading names the session's directory, not
+// the files, so a file counts when its text now is a whole part of the body.
+func (t *transcript) codexLoads(content json.RawMessage, m *message, id string) {
+	var parts []json.RawMessage
+	if json.Unmarshal(content, &parts) != nil {
+		parts = []json.RawMessage{content}
 	}
+	for _, part := range parts {
+		first, body, _ := strings.Cut(flatten(part), "\n")
+		dir, ok := strings.CutPrefix(first, codexAgentsLoad)
+		if !ok || !strings.Contains(body, "<INSTRUCTIONS>") {
+			continue
+		}
+		for _, path := range agentsFiles(strings.TrimSpace(dir)) {
+			text, err := os.ReadFile(path) // #nosec G304 -- only an AGENTS file, compared and not kept
+			if s := strings.TrimSpace(string(text)); err == nil && s != "" && strings.Contains("\n"+body+"\n", "\n"+s+"\n") {
+				t.load(collected.Observation{ID: recordID(id, m), At: m.at}, path)
+			}
+		}
+	}
+}
+
+// agentsFiles are the files Codex can load for dir: an AGENTS.override.md
+// or AGENTS.md in dir or above it, or in the Codex home.
+func agentsFiles(dir string) []string {
+	var dirs []string
+	for d := filepath.Clean(dir); filepath.IsAbs(d); d = filepath.Dir(d) {
+		dirs = append(dirs, d)
+		if filepath.Dir(d) == d {
+			break
+		}
+	}
+	home := os.Getenv("CODEX_HOME")
+	if h, err := os.UserHomeDir(); home == "" && err == nil {
+		home = filepath.Join(h, ".codex")
+	}
+	if home != "" {
+		dirs = append(dirs, home)
+	}
+	out := make([]string, 0, 2*len(dirs))
+	for _, d := range dirs {
+		out = append(out, filepath.Join(d, "AGENTS.override.md"), filepath.Join(d, "AGENTS.md"))
+	}
+	return out
 }
 
 func (t *transcript) load(o collected.Observation, path string) {

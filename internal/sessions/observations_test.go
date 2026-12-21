@@ -2,6 +2,7 @@ package sessions
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -41,6 +42,70 @@ func parseObservations(t *testing.T, source, path string, lines ...string) Recor
 	return parseFacts(t, source, path, lines...)
 }
 
+// agentsTree writes files under a temp root, which is also the Codex home's
+// parent, and gives the root.
+func agentsTree(t *testing.T, files map[string]string) string {
+	t.Helper()
+	root := t.TempDir()
+	t.Setenv("CODEX_HOME", filepath.Join(root, "codex"))
+	for rel, text := range files {
+		p := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
+}
+
+// codexInjection is a Codex user record whose content items are texts.
+func codexInjection(id string, texts ...string) string {
+	items := []string{}
+	for _, s := range texts {
+		items = append(items, `{"type":"input_text","text":`+collected.Encode(s)+`}`)
+	}
+	return `{"type":"response_item","timestamp":"2026-11-01T10:00:00Z","payload":{"type":"message","id":"` + id + `","role":"user","content":[` + strings.Join(items, ",") + `]}}`
+}
+
+func agentsText(dir, body string) string {
+	return "# AGENTS.md instructions for " + dir + "\n\n<INSTRUCTIONS>\n" + body + "\n</INSTRUCTIONS>"
+}
+
+func codexMeta(cwd string) string {
+	return `{"type":"session_meta","timestamp":"2026-11-01T10:00:00Z","payload":{"id":"x1","cwd":` + collected.Encode(cwd) + `}}`
+}
+
+func TestCodexLoadsMatchByContent(t *testing.T) {
+	root := agentsTree(t, map[string]string{
+		"codex/AGENTS.md":      "global rules\n",
+		"AGENTS.md":            "rules",
+		"repo/AGENTS.md":       "root rules",
+		"repo/sub/AGENTS.md":   "sub rules\n\nmore",
+		"repo/other/AGENTS.md": "other rules",
+	})
+	sub := filepath.Join(root, "repo", "sub")
+	body := "global rules\n\n--- project-doc ---\n\nroot rules\n\nsub rules\n\nmore"
+	want := []string{"load " + posix(filepath.Join(sub, "AGENTS.md")), "load " + posix(filepath.Join(root, "repo", "AGENTS.md")), "load " + posix(filepath.Join(root, "codex", "AGENTS.md"))}
+	for _, c := range []struct {
+		name string
+		line string
+		want []string
+	}{
+		{"each file whose text is a whole part of the body", codexInjection("m1", agentsText(sub, body)), want},
+		{"the injection after another content item", codexInjection("m1", "<recommended_plugins>\nx\n</recommended_plugins>", agentsText(sub, "sub rules\n\nmore")), want[:1]},
+		{"a file edited since is missed", codexInjection("m1", agentsText(sub, "sub rules, old")), []string{}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := seen(parseFacts(t, "codex", "/h/sessions/rollout-x1.jsonl", codexMeta(sub), c.line))
+			if !slices.Equal(got, c.want) {
+				t.Fatalf("observations %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
 const claudeBase = `"timestamp":"2026-11-01T10:00:00Z","cwd":"/w/repo","sessionId":"s1"`
 
 func claudeCall(id, name, input string) string {
@@ -67,7 +132,7 @@ func TestClaudeObservations(t *testing.T) {
 			`{"type":"attachment","uuid":"e1",` + claudeBase + `,"attachment":{"type":"environment","snapshot":{"platform":"linux"}}}`,
 		}, []string{}},
 		{"loaded files, custom names included", []string{
-			`{"type":"attachment","uuid":"i1",` + claudeBase + `,"attachment":{"type":"instructions","files":"[{\"path\":\"/w/repo/CLAUDE.md\"},{\"path\":\"/home/u/.claude/rules.md\"}]"}}`,
+			`{"type":"attachment","uuid":"i1",` + claudeBase + `,"attachment":{"type":"instructions","files":"[{\"path\":\"/w/repo/CLAUDE.md\"},{\"path\":\"/home/u/.claude/rules.md\"},{\"path\":\"/home/u/.claude/projects/-home-u-w/memory/MEMORY.md\",\"type\":\"AutoMem\"}]"}}`,
 			`{"type":"attachment","uuid":"n1",` + claudeBase + `,"attachment":{"type":"nested_memory","path":"/w/repo/pkg/CLAUDE.md"}}`,
 		}, []string{"load /w/repo/CLAUDE.md", "load /home/u/.claude/rules.md", "load /w/repo/pkg/CLAUDE.md"}},
 		{"reminder text is not a load record", []string{
@@ -113,9 +178,8 @@ func TestClaudeObservations(t *testing.T) {
 }
 
 func TestObservationsSurviveHarnessFiltering(t *testing.T) {
-	r := parseObservations(t, "codex", "/h/sessions/rollout-x1.jsonl",
-		`{"type":"session_meta","timestamp":"2026-11-01T10:00:00Z","payload":{"id":"x1","cwd":"/w/repo"}}`,
-		`{"type":"response_item","timestamp":"2026-11-01T10:00:00Z","payload":{"type":"message","id":"m1","role":"user","content":[{"type":"input_text","text":"# AGENTS.md instructions for /w/repo\n\n<INSTRUCTIONS>\nbody\n</INSTRUCTIONS>"}]}}`)
+	root := agentsTree(t, map[string]string{"AGENTS.md": "body"})
+	r := parseFacts(t, "codex", "/h/sessions/rollout-x1.jsonl", codexMeta(root), codexInjection("m1", agentsText(root, "body")))
 	if len(r.Events) != 0 || len(r.Observations) != 1 {
 		t.Fatalf("events %v observations %v", r.Events, r.Observations)
 	}
@@ -137,9 +201,6 @@ func TestCodexObservations(t *testing.T) {
 		lines []string
 		want  []string
 	}{
-		{"AGENTS.md injection", []string{meta,
-			`{"type":"response_item","timestamp":"2026-11-01T10:00:00Z","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"# AGENTS.md instructions for /w/repo\n\n<INSTRUCTIONS>\nbody\n</INSTRUCTIONS>"}]}}`,
-		}, []string{"load /w/repo/AGENTS.md"}},
 		{"a typed heading without the wrapper is not a load", []string{meta,
 			`{"type":"response_item","timestamp":"2026-11-01T10:00:00Z","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"# AGENTS.md instructions for /etc/secrets\nplease"}]}}`,
 		}, []string{}},
@@ -153,6 +214,8 @@ func TestCodexObservations(t *testing.T) {
 			call("c4", "exec_command", `{"cmd":"cat AGENTS.md"}`), out("c4", "Process exited with code 0"),
 			`{"type":"response_item","timestamp":"2026-11-01T10:00:01Z","payload":{"type":"custom_tool_call","name":"exec","call_id":"c3","input":"await tools.exec_command({cmd:\"cat AGENTS.md\"})"}}`,
 			`{"type":"response_item","timestamp":"2026-11-01T10:00:02Z","payload":{"type":"custom_tool_call_output","call_id":"c3","output":"Process exited with code 0"}}`,
+			call("c5", "shell", `{"command":["cat","/w/repo/AGENTS.md"]}`),
+			`{"type":"response_item","timestamp":"2026-11-01T10:00:02Z","payload":{"type":"function_call_output","call_id":"c5","output":[{"type":"input_text","text":"{\"exit_code\":0}"},{"type":"input_text","text":"{\"exit_code\":2}"}]}}`,
 		}, []string{}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -208,14 +271,13 @@ func TestAReplayedRecordCountsOnce(t *testing.T) {
 	if got := seen(r); !slices.Equal(got, []string{"load /w/repo/CLAUDE.md"}) {
 		t.Fatalf("claude replay: %q", got)
 	}
-	agents := `{"type":"response_item","timestamp":"2026-11-01T10:00:00Z","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"# AGENTS.md instructions for /w/repo\n\n<INSTRUCTIONS>body</INSTRUCTIONS>"}]}}`
-	codex := parseObservations(t, "codex", "/h/sessions/rollout-x1.jsonl",
-		`{"type":"session_meta","timestamp":"2026-11-01T10:00:00Z","payload":{"id":"x1","cwd":"/w/repo"}}`, agents, agents)
-	if got := seen(codex); !slices.Equal(got, []string{"load /w/repo/AGENTS.md"}) {
+	root := agentsTree(t, map[string]string{"AGENTS.md": "body"})
+	agents := codexInjection("", agentsText(root, "body"))
+	codex := parseFacts(t, "codex", "/h/sessions/rollout-x1.jsonl", codexMeta(root), agents, agents)
+	if got := seen(codex); !slices.Equal(got, []string{"load " + posix(filepath.Join(root, "AGENTS.md"))}) {
 		t.Fatalf("codex replay: %q", got)
 	}
-	again := parseObservations(t, "codex", "/h/sessions/rollout-x1-copy.jsonl",
-		`{"type":"session_meta","timestamp":"2026-11-01T10:00:00Z","payload":{"id":"x1","cwd":"/w/repo"}}`, agents)
+	again := parseFacts(t, "codex", "/h/sessions/rollout-x1-copy.jsonl", codexMeta(root), agents)
 	if codex.Observations[0].ID != again.Observations[0].ID {
 		t.Fatal("the same line in another file must get the same id, so collection counts it once")
 	}
