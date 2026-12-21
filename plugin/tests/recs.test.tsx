@@ -81,6 +81,49 @@ test('the Summary tab says when every account failed and not that nothing applie
   expect(pane).not.toContain('Nothing to change')
 })
 
+test('the Summary tab shows the $0 budget note, not that every account failed', async ($, on) => {
+  const note = 'The AI budget is $0, so recommendations reuse earlier reviews.'
+  const list = { ...RECS(), items: [], calls: { 'claude/a1': { ...CALL('skipped'), budget: 'off' } }, notes: [note] }
+  const { clock } = engine(on, { usage: () => usageAt(20000), infracost: WITH(list as never) })
+  await turn($, 't1')
+  await $.command.run({ command: 'dram', args: '' } as never)
+  await clock.settle()
+  const pane = await summaryPane($)
+  expect(pane).toContain(note)
+  expect(pane).not.toContain("Every account's last refresh failed or was skipped.")
+  const ui = await $.ui.mount(paneSite())
+  const noteText = (await ui.findAll({ type: 'Text' })).find(t => t.text === note)
+  await ui.unmount()
+  expect(noteText?.props.dimColor).toBe(true)
+  expect(noteText?.props.color).toBeUndefined()
+})
+
+test('the Summary tab names the budget that stopped every call', async ($, on) => {
+  const line = 'The last refresh skipped calls for Claude work: the AI budget has too little left for the last 30 days.'
+  const list = { ...RECS(), items: [], calls: { 'claude/a1': { ...CALL('skipped'), budget: 'total' } }, problems: [line] }
+  const { clock } = engine(on, { usage: () => usageAt(20000), infracost: WITH(list as never) })
+  await turn($, 't1')
+  await $.command.run({ command: 'dram', args: '' } as never)
+  await clock.settle()
+  const pane = await summaryPane($)
+  expect(pane).toContain("Every account's last refresh failed or was skipped.")
+  expect(pane).toContain(line)
+  const ui = await $.ui.mount(paneSite())
+  const lineText = (await ui.findAll({ type: 'Text' })).find(t => t.text === line)
+  await ui.unmount()
+  expect(lineText?.props.color).toBe('warning')
+})
+
+test('the Summary tab leaves out budget lines when some account was called', async ($, on) => {
+  const line = 'The last refresh skipped calls for Codex: the AI budget has too little left for the last 30 days.'
+  const list = { ...RECS(), items: [], calls: { 'claude/a1': CALL('done'), 'codex/a2': { ...CALL('skipped'), budget: 'total' } }, problems: [line] }
+  const { clock } = engine(on, { usage: () => usageAt(20000), infracost: WITH(list as never) })
+  await turn($, 't1')
+  await $.command.run({ command: 'dram', args: '' } as never)
+  await clock.settle()
+  expect(await summaryPane($)).not.toContain(line)
+})
+
 /** Selects a recommendation's row, as a click or the focus ring landing on it does. */
 const select = ($: Parameters<typeof openRecs>[0], clock: Parameters<typeof openRecs>[1], ref: string) => pressInPane($, clock, `row/${ref}`)
 
@@ -571,6 +614,38 @@ test('a failed call is a warning naming its account, a skipped one is quiet, and
   expect(pane).not.toContain('MCP servers')
   expect(pane).toContain("Claude: the last refresh didn't propose: the AI budget has $0.00 left. raise it.")
   expect(pane).not.toContain('Claude personal')
+})
+
+test('a budget state is one warning line, a failed pattern keeps its line, a note is dim, and no control is added', async ($, on) => {
+  const at = '2026-10-26T06:00:00+00:00'
+  const skip = (account_label: string) => ({ account_label, at, status: 'skipped', budget: 'pace', action: 'act', problem: `${account_label}: the last refresh didn't propose`, proposed: 0 })
+  const budgetLine = 'The last refresh skipped calls for Claude, Codex: the last 7 days\' share of the AI budget has too little left.'
+  const failedLine = "Codex: acme/x: the last refresh couldn't propose: boom"
+  const note = 'The AI budget is $0, so recommendations reuse earlier reviews.'
+  const plain = RECS()
+  const list = {
+    ...RECS(),
+    calls: { 'claude/a1': skip('Claude'), 'claude/a1/acme/x': skip('Claude'), 'codex/a2': skip('Codex'), 'codex/a2/acme/y': skip('Codex'), 'codex/a2/acme/x': { account_label: 'Codex', at, status: 'failed', problem: failedLine, proposed: 0 } },
+    problems: [budgetLine, failedLine],
+    notes: [note],
+  }
+  const { clock } = engine(on, { usage: () => usageAt(20000), infracost: WITH(plain) })
+  await openRecs($, clock)
+  const without = await paneButtons($)
+  Object.assign(plain, list)
+  await pressInPane($, clock, 'tab/recs')
+  const pane = await summaryPane($)
+  expect(pane.split(budgetLine)).toHaveLength(2)
+  expect(pane).toContain(failedLine)
+  expect(pane).not.toContain("didn't propose")
+  const ui = await $.ui.mount(paneSite())
+  const found = await ui.findAll({ type: 'Text' })
+  await ui.unmount()
+  const noteText = found.find(t => t.text === note)
+  expect(noteText?.props.dimColor).toBe(true)
+  expect(noteText?.props.color).toBeUndefined()
+  expect(found.find(t => t.text === budgetLine)?.props.color).toBe('warning')
+  expect(await paneButtons($)).toEqual(without)
 })
 
 test('a list never refreshed says so', async ($, on) => {

@@ -178,6 +178,16 @@ func TestAnAddedPatternKeepsItsOwnCall(t *testing.T) {
 	assert.True(t, budget.AddedSpent().IsPositive(), "the added pack's call is charged to its share")
 }
 
+func TestAFailedAddedPatternsLineNamesThePattern(t *testing.T) {
+	p, _ := proposer(t, 100, &fakeRunner{answer: "not json"})
+	p.AddedPercent = 100
+	c := emptyCandidates()
+	require.NoError(t, p.propose(context.Background(), c, status.Statuses{}, target(), refreshed, addedSecond()))
+	got := c.Calls[addedSecond().callKey(account.Key)]
+	assert.Equal(t, CallFailed, got.Status)
+	assert.True(t, strings.HasPrefix(got.Problem, account.Label+": "+addedSecond().PatternID+": the last refresh couldn't propose: "), got.Problem)
+}
+
 func TestTheSharedCallTakesOverThePatternsOwnRecords(t *testing.T) {
 	dir := t.TempDir()
 	key := accounts(prsHistory())[0].account.Key

@@ -96,6 +96,18 @@ export function recsSection(t: RecsUi, $: EngineInterface, settings: Settings, s
           </Box>
         ))}
       {list && isEveryCallUnsuccessful(list) && <Text color="warning">{ALL_CALLS_FAILED}</Text>}
+      {list &&
+        isEveryCallUnsuccessful(list) &&
+        callProblems(list).map(problem => (
+          <Text key={problem.key} color="warning">
+            {problem.text}
+          </Text>
+        ))}
+      {(list?.notes ?? []).map((note, i) => (
+        <Text key={`note/${i}`} dimColor>
+          {note}
+        </Text>
+      ))}
       {empty && <Text dimColor>{empty}</Text>}
       <Box flexDirection="row" marginTop={1}>
         <Button key="open-recs" plain label="all recommendations" onPress={() => background($, 'opening the Recommendations tab', () => openTab($, settings, 'recs'))} />
@@ -433,6 +445,11 @@ export function recsTab(t: RecsUi, $: EngineInterface, settings: Settings, state
       {callProblems(list).map(problem => (
         <Text key={problem.key} color="warning">
           {problem.text}
+        </Text>
+      ))}
+      {(list.notes ?? []).map((note, i) => (
+        <Text key={`note/${i}`} dimColor>
+          {note}
         </Text>
       ))}
       {empty && (

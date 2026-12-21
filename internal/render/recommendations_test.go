@@ -10,6 +10,7 @@ import (
 	"github.com/infracost/dram/internal/blocks/propose"
 	"github.com/infracost/dram/internal/status"
 	"github.com/infracost/dram/internal/store"
+	"github.com/infracost/dram/internal/ui"
 )
 
 func TestEvidenceLabelsTheCitedCountApartFromTheSignalsRate(t *testing.T) {
@@ -134,5 +135,36 @@ func TestASnoozedCardSaysWhenItIsBack(t *testing.T) {
 	b.Reset()
 	if err := renderView(&b, func(v *View) { v.recCard(item, changeLines, now) }); err != nil || strings.Contains(b.String(), "back in") {
 		t.Fatalf("an open card says nothing of a snooze:\n%s", b.String())
+	}
+}
+
+func TestABudgetStateIsOneWarningAndANoteIsMuted(t *testing.T) {
+	refreshed := time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC)
+	calls := map[string]propose.Call{}
+	for _, k := range []string{"a", "a/x", "a/y", "b", "b/x", "b/y"} {
+		calls[k] = propose.Call{AccountLabel: k[:1], At: refreshed, Status: propose.CallSkipped, Budget: "pace", Action: "act", Problem: k + ": the last refresh didn't propose"}
+	}
+	problems, notes := propose.Problems(calls)
+	var b bytes.Buffer
+	if err := Recommendations(&b, propose.List{RefreshedAt: &refreshed, Calls: calls, Problems: problems, Notes: notes}); err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(strings.Fields(b.String()), " ")
+	if strings.Count(got, ui.GlyphWarn) != 1 || strings.Count(got, "skipped calls for a, b") != 1 || strings.Contains(got, "didn't propose") {
+		t.Fatalf("pace:\n%s", b.String())
+	}
+
+	for k, c := range calls {
+		c.Budget = "off"
+		calls[k] = c
+	}
+	problems, notes = propose.Problems(calls)
+	b.Reset()
+	if err := Recommendations(&b, propose.List{RefreshedAt: &refreshed, Calls: calls, Problems: problems, Notes: notes}); err != nil {
+		t.Fatal(err)
+	}
+	got = strings.Join(strings.Fields(b.String()), " ")
+	if strings.Contains(got, ui.GlyphWarn) || strings.Count(got, "The AI budget was $0") != 1 {
+		t.Fatalf("off:\n%s", b.String())
 	}
 }

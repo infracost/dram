@@ -68,19 +68,23 @@ export function ago(iso: string, now: Date): string {
   return `${Math.floor(minutes / 1440)}d ago`
 }
 
-/** What the person is told about each proposal call that failed or was skipped until they act, keyed by its account; the CLI writes it. */
+/**
+ * The warning lines about the last refresh's proposal calls: one for each budget that stopped calls, then each
+ * failed call's own line; the CLI writes them. An older CLI sends no `problems`, so each call's problem is used,
+ * without exact repeats.
+ */
 export function callProblems(list: RecList): { key: string; text: string }[] {
-  return Object.keys(list.calls ?? {})
-    .sort()
-    .flatMap(key => {
-      const { problem } = list.calls![key]!
-      return problem ? [{ key, text: problem }] : []
-    })
+  const texts = Array.isArray(list.problems)
+    ? list.problems
+    : Object.keys(list.calls ?? {})
+        .sort()
+        .flatMap(key => list.calls![key]!.problem ?? [])
+  return [...new Set(texts)].filter(Boolean).map((text, i) => ({ key: `${i}:${text}`, text }))
 }
 
-/** True when every account's last call failed or was skipped. */
+/** True when every account's last call failed or was skipped, apart from calls a $0 budget stopped on purpose. */
 export function isEveryCallUnsuccessful(list: RecList): boolean {
-  const calls = Object.values(list.calls ?? {})
+  const calls = Object.values(list.calls ?? {}).filter(call => call.budget !== 'off')
   return calls.length > 0 && calls.every(call => call.status === CALL_STATUS.failed || call.status === CALL_STATUS.skipped)
 }
 

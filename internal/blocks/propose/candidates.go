@@ -13,9 +13,11 @@ import (
 
 	"github.com/infracost/dram/internal/blocks/history"
 	"github.com/infracost/dram/internal/collected"
+	"github.com/infracost/dram/internal/config"
 	"github.com/infracost/dram/internal/fsutil"
 	"github.com/infracost/dram/internal/status"
 	"github.com/infracost/dram/internal/store"
+	"github.com/infracost/dram/internal/text"
 	"github.com/shopspring/decimal"
 )
 
@@ -41,6 +43,9 @@ type Call struct {
 	// Action is what the person can do about a skipped call, when it
 	// waits on them rather than on time passing.
 	Action string `json:"action,omitempty"`
+	// Budget is which budget stopped a skipped call: pace, total, added
+	// or off.
+	Budget string `json:"budget,omitempty"`
 	// Problem is what the person is told about a call that failed, or was
 	// skipped until they act.
 	Problem  string `json:"problem,omitempty"`
@@ -92,6 +97,76 @@ func (c *Candidates) SampledLines(at time.Time) []string {
 		out = append(out, fmt.Sprintf("%s: read %d of %d sessions, sampled to fit $%s left of %s", x.AccountLabel, x.Read.SessionsShown, x.Read.Sessions, x.Read.AllotmentUSD.StringFixed(2), budgetName(x.Read.Paced)))
 	}
 	return out
+}
+
+// Problems are the lines to warn about and the notes to show for the calls:
+// one line for each budget that stopped calls in the latest refresh, then
+// each other call's problem, in key order. A budget skip from an earlier
+// refresh gives no line, and a $0 budget gives a note, not a problem.
+func Problems(calls map[string]Call) (problems, notes []string) {
+	var latest time.Time
+	for _, x := range calls {
+		if x.At.After(latest) {
+			latest = x.At
+		}
+	}
+	problems = []string{}
+	byBudget := map[string][]string{}
+	var others []string
+	for _, key := range slices.Sorted(maps.Keys(calls)) {
+		x := calls[key]
+		if x.Status == CallSkipped && x.Action != "" && !x.At.Equal(latest) {
+			continue
+		}
+		if x.Status == CallSkipped && x.Budget != "" {
+			if !slices.Contains(byBudget[x.Budget], x.AccountLabel) {
+				byBudget[x.Budget] = append(byBudget[x.Budget], x.AccountLabel)
+			}
+			continue
+		}
+		if x.Problem != "" && !slices.Contains(others, x.Problem) {
+			others = append(others, x.Problem)
+		}
+	}
+	if total, ok := byBudget[budgetTotal]; ok {
+		for _, a := range byBudget[budgetPace] {
+			if !slices.Contains(total, a) {
+				total = append(total, a)
+			}
+		}
+		byBudget[budgetTotal] = total
+		delete(byBudget, budgetPace)
+	}
+	for _, b := range []string{budgetTotal, budgetAdded, budgetPace} {
+		if accounts, ok := byBudget[b]; ok {
+			problems = append(problems, budgetProblem(b, accounts))
+		}
+	}
+	problems = append(problems, others...)
+	if accounts, ok := byBudget[budgetOff]; ok {
+		notes = append(notes, budgetProblem(budgetOff, accounts))
+	}
+	return problems, notes
+}
+
+// budgetProblem is the one line for the accounts a budget stopped. It names
+// the command that changes the budget and the one that refreshes now.
+func budgetProblem(budget string, accounts []string) string {
+	labels := make([]string, len(accounts))
+	for i, a := range accounts {
+		labels[i] = text.Printable(a)
+	}
+	who := "The last refresh skipped calls for " + strings.Join(labels, ", ")
+	name := config.CommandName
+	switch budget {
+	case budgetPace:
+		return fmt.Sprintf("%s: the last 7 days' share of the AI budget has too little left. %s recommendations refresh reads now, from the 30-day budget. %s config set budget.usd_30d <dollars> changes the budget.", who, name, name)
+	case budgetAdded:
+		return fmt.Sprintf("%s: packs that are not built in have spent their share of the AI budget. %s config set budget.added_percent <percent> changes their share, then %s recommendations refresh reads now.", who, name, name)
+	case budgetOff:
+		return fmt.Sprintf("The AI budget was $0 at the last refresh, so recommendations reuse earlier reviews. %s config set budget.usd_30d <dollars> turns on new ones.", name)
+	}
+	return fmt.Sprintf("%s: the AI budget has too little left for the last 30 days. %s config set budget.usd_30d <dollars> changes the budget, then %s recommendations refresh reads now.", who, name, name)
 }
 
 // Proposal call statuses. A skipped call was not made or was refused, and

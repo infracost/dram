@@ -168,6 +168,7 @@ func latestWith(state string, cfgs propose.Configs) (propose.List, *store.Run, e
 	now := time.Now()
 	l := propose.Listed(run.Opportunities(), s, c.RefreshedAt, now, cfgs)
 	l.Calls = c.Calls
+	l.Problems, l.Notes = propose.Problems(c.Calls)
 	l.Reviewing = reviewRunning(state, now)
 	// A list refreshed before reviews left a record has had its first too.
 	l.FirstReview = l.Reviewing && c.RefreshedAt == nil && !hasReviewFinished(state)

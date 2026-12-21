@@ -6,7 +6,7 @@ import type { Settings } from '../hooks/state'
 import { errorLine } from '../hooks/reader/recs'
 import { checked } from '../hooks/reader/report'
 import { isRefreshRunning } from '../hooks/state'
-import { ago, backIn, emptyRecsText, isEveryCallUnsuccessful, RECS_READING, RECS_UNAVAILABLE, RECS_UNREADABLE, savingsLine, savingsRows } from '../hooks/report/recs'
+import { ago, backIn, callProblems, emptyRecsText, isEveryCallUnsuccessful, RECS_READING, RECS_UNAVAILABLE, RECS_UNREADABLE, savingsLine, savingsRows } from '../hooks/report/recs'
 import { dollars, nextStep } from '../hooks/text'
 
 test('dollars are exact under ten and grouped above a thousand', async () => {
@@ -74,8 +74,22 @@ test('every call was unsuccessful only when some were tried and none worked', as
     { calls: { a: call('failed'), b: call('skipped') }, isFailed: true },
     { calls: { a: call('failed'), b: call('done') }, isFailed: false },
     { calls: { a: call('unchanged') }, isFailed: false },
+    { calls: { a: { ...call('skipped'), budget: 'off' }, b: { ...call('skipped'), budget: 'off' } }, isFailed: false },
   ]
   for (const { calls, isFailed } of cases) expect(isEveryCallUnsuccessful({ refreshed_at: null, stale: false, counts: {} as never, items: [], calls: calls as never })).toBe(isFailed)
+})
+
+test("the call problems are the CLI's list, or each call's own problem once from an older CLI", async () => {
+  const list = (extra: object) => ({ refreshed_at: null, stale: false, counts: {} as never, items: [], ...extra })
+  const calls = {
+    a: { ...call('skipped'), problem: 'a: no budget' },
+    b: { ...call('skipped'), problem: 'a: no budget' },
+    c: { ...call('failed'), problem: 'c: failed' },
+    d: call('done'),
+  } as never
+  expect(callProblems(list({ calls, problems: ['one line'] })).map(p => p.text)).toEqual(['one line'])
+  expect(callProblems(list({ calls, problems: [] }))).toEqual([])
+  expect(callProblems(list({ calls })).map(p => p.text)).toEqual(['a: no budget', 'c: failed'])
 })
 
 test("a CLI error is its last Error line, after any progress", async () => {
