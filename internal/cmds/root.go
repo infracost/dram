@@ -8,12 +8,9 @@ import (
 	"io"
 	"log/slog"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"time"
 
-	"github.com/infracost/dram/internal/auth"
 	"github.com/infracost/dram/internal/config"
 	"github.com/infracost/dram/internal/pipeline"
 	"github.com/infracost/dram/internal/render"
@@ -34,8 +31,7 @@ func (g *globals) stateDir() *pipeline.StateDir { return pipeline.New(g.state) }
 func (g *globals) track(events ...telemetry.Event) { g.events = append(g.events, events...) }
 
 // finishTelemetry sends the events a command recorded, with consent read from
-// the saved settings and the environment. Telemetry sends the login only to
-// Infracost's own endpoint.
+// the saved settings and the environment.
 func (g *globals) finishTelemetry(ctx context.Context) {
 	events := g.events
 	g.events = nil
@@ -54,26 +50,9 @@ func (g *globals) telemetryOptions(consent func() telemetry.Status) telemetry.Op
 	state := g.state
 	return telemetry.Options{
 		State: state, Version: version.Version, Client: telemetry.ClientOf(os.Getenv(telemetry.EnvClient)),
-		Endpoint: os.Getenv(telemetry.EnvEndpoint), Consent: consent, Identity: telemetryIdentity,
+		Endpoint: os.Getenv(telemetry.EnvEndpoint), Consent: consent,
 		Install: func() telemetry.InstallState { return installState(state, time.Now()) },
 	}
-}
-
-// telemetryIdentity is the saved Infracost Cloud login, read without a
-// refresh so telemetry's short deadline cannot spend the refresh token. An
-// expired login sends events without one until the next run refreshes it,
-// since the API would only log it as invalid. A login for another API is left out.
-func telemetryIdentity() telemetry.Identity {
-	c := auth.Files()
-	token, err := c.Saved()
-	if err != nil || !token.Valid() || !auth.ForProduction(token) {
-		return telemetry.Identity{}
-	}
-	id := telemetry.Identity{Token: token.AccessToken}
-	if who, err := c.Who(); err == nil && who.Org != nil {
-		id.OrgID = who.Org.ID
-	}
-	return id
 }
 
 // telemetryConsent is whether usage data is sent, from the saved settings
@@ -132,7 +111,7 @@ func Root() *cobra.Command {
 		return nil
 	}
 	cobra.EnableCommandSorting = false
-	root.AddCommand(setupCommand(g), runCommand(g), reportCommand(g), evidenceCommand(g), recommendationsCommand(g), statsCommand(g), scheduleCommand(g), doctorCommand(g), configCommand(g), packCommand(g), loginCommand(g), logoutCommand(), versionCommand())
+	root.AddCommand(setupCommand(g), runCommand(g), reportCommand(g), evidenceCommand(g), recommendationsCommand(g), statsCommand(g), scheduleCommand(g), doctorCommand(g), configCommand(g), packCommand(g), versionCommand())
 	instrument(root, g)
 	return root
 }
@@ -157,25 +136,4 @@ func runAIProgress(ctx context.Context, cmd *cobra.Command, title string, action
 		return ui.RunWithSpinnerErr(ctx, title, action)
 	}
 	return action(ctx)
-}
-
-// startBrowser opens url and returns without waiting for the opener to exit.
-func startBrowser(url string) error {
-	c := browserCommand(context.Background(), url)
-	if err := c.Start(); err != nil {
-		return err
-	}
-	go func() { _ = c.Wait() }()
-	return nil
-}
-
-// browserCommand is the platform's opener for a page path or URL.
-func browserCommand(ctx context.Context, path string) *exec.Cmd {
-	switch runtime.GOOS {
-	case "darwin":
-		return exec.CommandContext(ctx, "open", path) // #nosec G204 -- the platform opener, given a page path or URL
-	case "windows":
-		return exec.CommandContext(ctx, "rundll32", "url.dll,FileProtocolHandler", path) // #nosec G204 -- the platform opener, given a page path or URL
-	}
-	return exec.CommandContext(ctx, "xdg-open", path) // #nosec G204 -- the platform opener, given a page path or URL
 }

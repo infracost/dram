@@ -36,7 +36,6 @@ func fixtureEvents() []Event {
 		Of(a.TrackDramSetupCompleted, a.DramSetupCompletedProperties{ClaudeFound: true, CodexFound: false, CopilotFound: true, ScheduleOn: true}),
 		Of(a.TrackDramRunCompleted, run),
 		Of(a.TrackDramReportViewed, a.DramReportViewedProperties{Format: a.DramReportViewedFormat_Terminal}),
-		Of(a.TrackDramLogin, a.DramLoginProperties{Method: a.DramLoginMethod_Device}),
 		Of(a.TrackDramEvidenceViewed, a.DramEvidenceViewedProperties{Resolved: true}),
 		Of(a.TrackDramRecommendationActioned, a.DramRecommendationActionedProperties{Action: a.DramRecommendationActionedAction_Fix, View: a.DramRecommendationActionedView_Browser,
 			FromStatus: a.DramRecommendationActionedFromStatus_Open, Pack: a.DramRecommendationActionedPack_Builtin, PackId: Ptr("infracost/recommend"), PackVersion: Ptr("0.1.0"), PatternId: Ptr("infracost/recommend"),

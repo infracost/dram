@@ -3,7 +3,6 @@ package cmds
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -17,7 +16,6 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/infracost/dram/internal/agent"
-	"github.com/infracost/dram/internal/auth"
 	"github.com/infracost/dram/internal/catalog"
 	"github.com/infracost/dram/internal/collected"
 	"github.com/infracost/dram/internal/config"
@@ -45,10 +43,6 @@ type doctorInput struct {
 	// personal counts recent sessions the work rules leave out, -1 when no
 	// rules are set.
 	personal int
-	// login is who the shared Infracost token belongs to, read from the
-	// token file without a network call; loginErr says why there is none.
-	login    *auth.Identity
-	loginErr error
 	// prices is the cached price catalog, nil when none.
 	prices *catalog.Catalog
 }
@@ -95,7 +89,6 @@ func gatherDoctorInput(ctx context.Context, w *pipeline.StateDir, s *config.Sett
 	for name, a := range reviewOptions(s).Agents {
 		binaries[name] = a.Binary
 	}
-	in.login, in.loginErr = auth.Files().Who()
 	in.agents = agent.Detect(ctx, binaries)
 	in.locations = sessions.ScanLocations(s.RunConfig().Locations)
 	in.personal = personalSessions(ctx, tasks.WorkRules(s.RunConfig().Work), selectedLocations(in))
@@ -151,26 +144,9 @@ func doctorCategories(ctx context.Context, in doctorInput) []doctorCategory {
 		{Name: "Background run", Results: []doctorResult{background}},
 		{Name: "Last report", Results: []doctorResult{latestResult(in.latest)}},
 		{Name: "Prices", Results: []doctorResult{pricesResult(in.prices, time.Now(), catalog.NetworkOff())}},
-		{Name: "Infracost Cloud", Results: []doctorResult{loginCheck(in.login, in.loginErr)}},
 		{Name: "Telemetry", Results: []doctorResult{telemetryResult(in.telemetry)}},
 	}
 	return categories
-}
-
-// loginCheck shows who the shared token belongs to. Not being logged in is
-// not a problem: reports stay on this machine without it.
-func loginCheck(who *auth.Identity, err error) doctorResult {
-	switch {
-	case errors.Is(err, auth.ErrNotLoggedIn), err == nil && who == nil:
-		return doctorResult{Status: statusSkipped, Label: "Not logged in", Hint: "Run " + config.CommandName + " login to connect Infracost Cloud; local reports don't need it"}
-	case err != nil:
-		return doctorResult{Status: statusWarning, Label: "Token can't be read", Hint: firstLineOf(err.Error())}
-	}
-	label := "Logged in as " + who.Name()
-	if who.Org != nil && who.Org.Name != "" {
-		label += ", " + who.Org.Name
-	}
-	return doctorResult{Status: statusPass, Label: label}
 }
 
 // agentResult is one line per agent: whether it can run, its version, and

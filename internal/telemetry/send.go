@@ -23,15 +23,11 @@ import (
 )
 
 const (
-	// DefaultEndpoint is Infracost's API, the one endpoint a login is sent to.
+	// DefaultEndpoint is Infracost's API.
 	DefaultEndpoint = "https://dashboard.api.infracost.io"
 	sendTimeout     = 2 * time.Second
 	installIDFile   = "install-id"
 )
-
-// loginEndpoint is the one endpoint a login is sent to. Tests point it at a
-// local server.
-var loginEndpoint = DefaultEndpoint
 
 // sharedIDFile is the install id the infracost CLI and LSP share. Dram only
 // reads it, so an opt-out in dram does not reset their id.
@@ -46,24 +42,15 @@ func UseSharedIDFile(path string) (restore func()) {
 }
 
 // Options say where a command's events go and how consent is read. An empty
-// Endpoint is DefaultEndpoint. Identity, when set, is read once before sending,
-// and only for DefaultEndpoint: another endpoint never receives the login.
+// Endpoint is DefaultEndpoint.
 type Options struct {
 	State    string
 	Version  string
 	Client   Client
 	Endpoint string
 	Consent  func() Status
-	Identity func() Identity
 	// Install is read once, only when events are sent.
 	Install func() InstallState
-}
-
-// Identity is the Infracost Cloud login events are sent with, so the API can
-// attach the events to the user. A zero Identity sends them without one.
-type Identity struct {
-	Token string
-	OrgID string
 }
 
 // Send reads consent once and sends one command's events when telemetry is
@@ -95,24 +82,20 @@ func send(ctx context.Context, o Options, events []Event) {
 	endpoint := cmp.Or(o.Endpoint, DefaultEndpoint)
 	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
 	defer cancel()
-	// A redirect could carry the login to another scheme or host.
+	// Refusing redirects keeps the install id at the configured endpoint.
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	var who Identity
-	if o.Identity != nil && endpoint == loginEndpoint {
-		who = o.Identity()
-	}
 	base := baseEnv(o.Version, id, o.Client)
 	if o.Install != nil {
 		addInstall(base, o.Install())
 	}
 	first, many := byRecommendation(events)
 	for _, e := range first {
-		if err := post(ctx, client, endpoint, e, base, who); err != nil {
+		if err := post(ctx, client, endpoint, e, base); err != nil {
 			slog.Debug("telemetry not sent", "event", e.Name, "err", err)
 			return
 		}
 	}
-	postMany(ctx, many, func(ctx context.Context, e Event) error { return post(ctx, client, endpoint, e, base, who) })
+	postMany(ctx, many, func(ctx context.Context, e Event) error { return post(ctx, client, endpoint, e, base) })
 }
 
 var perRecommendation = map[analytics.EventName]bool{
@@ -161,7 +144,7 @@ func postMany(ctx context.Context, events []Event, post func(context.Context, Ev
 	wg.Wait()
 }
 
-func post(ctx context.Context, client *http.Client, endpoint string, e Event, base map[string]any, who Identity) error {
+func post(ctx context.Context, client *http.Client, endpoint string, e Event, base map[string]any) error {
 	b, err := json.Marshal(e.Props)
 	if err != nil {
 		return nil
@@ -180,12 +163,6 @@ func post(ctx context.Context, client *http.Client, endpoint string, e Event, ba
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	if who.Token != "" {
-		req.Header.Set("Authorization", "Bearer "+who.Token)
-		if who.OrgID != "" {
-			req.Header.Set("X-Infracost-Org-Id", who.OrgID)
-		}
-	}
 	resp, err := client.Do(req) // #nosec G704 -- the telemetry endpoint, overridable only by the environment
 	if err != nil {
 		return err

@@ -57,8 +57,12 @@ A recommendation's events share an id. The id is a one-way hash, salted with
 a secret that stays on your machine.
 
 Telemetry never includes prompts, code, paths, what you spend or the text of
-a recommendation. After you log in, telemetry is linked to your Infracost
-login.
+a recommendation.
+
+Dram events are grouped with the Infracost CLI and LSP on this machine by a
+shared install ID. If you’re logged in through the Infracost CLI, that ID may
+allow Infracost to associate Dram events with your account. If no usable
+shared ID exists, Dram uses its own install ID.
 
 ### Turn telemetry off
 

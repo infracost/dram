@@ -43,13 +43,13 @@ func TestDoctorCategoriesReportHistoryAgentsAndSchedule(t *testing.T) {
 	for _, c := range result.Categories {
 		names = append(names, c.Name)
 	}
-	if strings.Join(names, ",") != "Your AI coding agents,Git,Background run,Last report,Prices,Infracost Cloud,Telemetry" {
+	if strings.Join(names, ",") != "Your AI coding agents,Git,Background run,Last report,Prices,Telemetry" {
 		t.Fatal(names)
 	}
 	var b bytes.Buffer
 	renderDoctor(&b, result)
 	out := b.String()
-	for _, want := range []string{"Claude Code 2.1.4: 5 sessions in the last 30 days, last used just now", "only set via CLAUDE_CONFIG_DIR", "Codex: too old (missing --output-schema)", "Not set up", "None yet", "Not logged in", "None cached yet", "2 problems and 3 warnings found."} {
+	for _, want := range []string{"Claude Code 2.1.4: 5 sessions in the last 30 days, last used just now", "only set via CLAUDE_CONFIG_DIR", "Codex: too old (missing --output-schema)", "Not set up", "None yet", "None cached yet", "2 problems and 3 warnings found."} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q in\n%s", want, out)
 		}
