@@ -34,7 +34,7 @@ func Activate() {
 		panic(err)
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
-	if err := write(dir); err != nil {
+	if err := write(dir, fixture); err != nil {
 		panic(err)
 	}
 	if c := catalog.Init(context.Background(), dir, catalog.Offline); c.Origin() != catalog.OriginCache {
@@ -46,7 +46,7 @@ func Activate() {
 // prices with it.
 func Seed(t testing.TB, stateDir string) {
 	t.Helper()
-	if err := write(stateDir); err != nil {
+	if err := write(stateDir, fixture); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -60,18 +60,15 @@ func SeedAt(t testing.TB, stateDir string, takenAt time.Time) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(stateDir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(stateDir, catalog.CacheFile), b, 0o600); err != nil {
+	if err := write(stateDir, b); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// write caches the fixture catalog in dir.
-func write(dir string) error {
+// write caches the catalog bytes b in dir.
+func write(dir string, b []byte) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, catalog.CacheFile), fixture, 0o600)
+	return os.WriteFile(filepath.Join(dir, catalog.CacheFile), b, 0o600)
 }

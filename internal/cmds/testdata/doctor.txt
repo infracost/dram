@@ -18,7 +18,7 @@
   ✓  <TIME>: 12 sessions, 13 Aug to 12 Sep, 0 recommendations, 2 packs ran, none matched
 
   Prices
-  !  From 17 Oct: older than 3 days
+  !  From 17 Oct 2026: older than 3 days
      →  DRAM_CATALOG=off stops fetches; unset it, then run dram run with network access
 
   Infracost Cloud

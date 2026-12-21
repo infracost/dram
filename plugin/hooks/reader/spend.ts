@@ -41,8 +41,7 @@ export async function loadSpend($: EngineInterface, settings: Settings): Promise
       since: since.getTime(),
       sessionUsd,
       unverifiedPacks: out?.unverified_packs ?? [],
-      ...(out?.catalog?.taken_at ? { catalogTakenAt: out.catalog.taken_at } : {}),
-      catalogStale: out?.catalog?.stale === true,
+      ...(out?.catalog?.stale && out.catalog.taken_at ? { pricesFrom: out.catalog.taken_at } : {}),
       unpricedRecords: out?.unpriced_records ?? 0,
     }
   } catch (error) {

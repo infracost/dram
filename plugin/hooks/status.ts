@@ -52,7 +52,7 @@ function noteFor(figures: Figures, { budget, plan, sessionUsd: session }: Snapsh
     spend.push(`This month ${dollars(spentBefore + session)}`, turn)
     isCatalogPriced = true
   }
-  if (isCatalogPriced && figures.catalogStale && figures.catalogTakenAt) spend.push(`prices from ${dayOf(figures.catalogTakenAt)}`)
+  if (isCatalogPriced && figures.pricesFrom) spend.push(`prices from ${dayOf(figures.pricesFrom)}`)
   // The budget and this turn's movement are one part, joined by commas, and it alone warns: the context stays dim beside it.
   const parts: StatusPart[] = [{ text: spend.join(', '), isWarning: (budget?.percent ?? 0) >= settings.budgetWarnPercent }]
   parts.push({ text: `context ${thousands(contextTokensOf(usage))}` })
@@ -83,7 +83,7 @@ export async function refresh($: EngineInterface, note: TurnNote | null, before:
     isSpendFailed: isFailed,
     isSpendUnpriced: isFailed && (await readIsSpendUnpriced($)),
     // Only facts about a reading this month: an older one's prices aren't behind any figure shown.
-    ...(spentBefore !== null ? { catalogTakenAt: known?.catalogTakenAt, catalogStale: known?.catalogStale, unpricedRecords: known?.unpricedRecords } : {}),
+    ...(spentBefore !== null ? { pricesFrom: known?.pricesFrom, unpricedRecords: known?.unpricedRecords } : {}),
   }
   const latest = snapshotOf(figures, settings, now)
   await writeSnapshot($, latest)

@@ -454,6 +454,24 @@ func TestLoadIfStale(t *testing.T) {
 				t.Fatalf("origin %q", c.Origin())
 			}
 		}},
+		{"a corrupt stamp does not block a fetch", func(t *testing.T, dir string) {
+			if err := os.WriteFile(filepath.Join(dir, StampFile), []byte("junk"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			s, _ := fakeCostDev(t, nil)
+			if c := load(context.Background(), dir, options{BaseURL: s.URL, IfStale: true, Now: func() time.Time { return t0 }}); c.Origin() != originNetwork {
+				t.Fatalf("origin %q", c.Origin())
+			}
+		}},
+		{"Always writes no stamp after a failure", func(t *testing.T, dir string) {
+			var fail atomic.Bool
+			fail.Store(true)
+			s, _ := fakeCostDev(t, &fail)
+			load(context.Background(), dir, options{BaseURL: s.URL, Now: func() time.Time { return t0 }})
+			if stamped(dir) {
+				t.Fatal("stamp written")
+			}
+		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -482,6 +500,9 @@ func TestStaleAndCached(t *testing.T) {
 		if got := (&Catalog{TakenAt: now.Add(-tt.age)}).Stale(now); got != tt.want {
 			t.Errorf("age %s: stale %v", tt.age, got)
 		}
+	}
+	if (&Catalog{}).Stale(now) {
+		t.Error("a catalog with no TakenAt must not be stale")
 	}
 	dir := t.TempDir()
 	if Cached(dir) != nil {

@@ -16,9 +16,8 @@ export type Figures = {
   isSpendFailed: boolean
   /** Whether `dram stats` failed because it has no prices at all. */
   isSpendUnpriced?: boolean
-  /** From the spend read: when its prices were taken, whether they are old, and the records left unpriced. */
-  catalogTakenAt?: string
-  catalogStale?: boolean
+  /** From the spend read: when its prices were taken if they are old, and the records left unpriced. */
+  pricesFrom?: string
   unpricedRecords?: number
 }
 

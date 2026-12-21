@@ -306,7 +306,8 @@ func pricesResult(c *catalog.Catalog, now time.Time, networkOff bool) doctorResu
 	case c == nil:
 		return doctorResult{Status: statusWarning, Label: "None cached yet", Hint: refresh}
 	case c.Stale(now):
-		return doctorResult{Status: statusWarning, Label: "From " + text.Date(c.TakenAt), Detail: "older than " + text.Plural(int(catalog.StaleAfter/(24*time.Hour)), "day"), Hint: refresh}
+		// The year, because old prices can be from an earlier year.
+		return doctorResult{Status: statusWarning, Label: "From " + text.Date(c.TakenAt) + c.TakenAt.Local().Format(" 2006"), Detail: "older than " + text.Plural(int(catalog.StaleAfter/(24*time.Hour)), "day"), Hint: refresh}
 	case c.TiersUnknown():
 		return doctorResult{Status: statusWarning, Label: "From " + text.Date(c.TakenAt), Detail: "some tier prices are unknown, so that usage is not counted", Hint: refresh}
 	}

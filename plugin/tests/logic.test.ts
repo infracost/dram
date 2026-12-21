@@ -124,7 +124,7 @@ test('a Spend stored before the catalog fields existed still gives a snapshot', 
   const oct = new Date(2026, 9, 10)
   const stored: Spend = { usd: 100, since: new Date(2026, 9, 1).getTime(), sessionUsd: 5 }
   const usage = { startedAt: 0, context: { tokens: 0, window: 200000, percent: 0 }, rateLimits: [], cost: { usd: 5 } }
-  const figures = { usage, before: null, spentBefore: spentBeforeOf(stored, oct), unverifiedPacks: [], isSpendFailed: false, catalogTakenAt: stored.catalogTakenAt, catalogStale: stored.catalogStale, unpricedRecords: stored.unpricedRecords }
+  const figures = { usage, before: null, spentBefore: spentBeforeOf(stored, oct), unverifiedPacks: [], isSpendFailed: false, pricesFrom: stored.pricesFrom, unpricedRecords: stored.unpricedRecords }
   const settings = { monthlyBudgetUsd: null } as unknown as Settings
   expect(snapshotOf(figures, settings, oct)).toEqual({ sessionUsd: 5, monthUsd: 100 })
 })

@@ -26,8 +26,8 @@ export type Spend = {
   since: number
   sessionUsd: number
   unverifiedPacks?: string[]
-  catalogTakenAt?: string
-  catalogStale?: boolean
+  /** When the prices were taken, set only when they are stale. */
+  pricesFrom?: string
   unpricedRecords?: number
 }
 
