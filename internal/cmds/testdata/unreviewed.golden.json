@@ -8,6 +8,44 @@
     "end": "2026-09-12T16:00:02Z"
   },
   "sessions": 12,
+  "session_facts": {
+    "claude:11111111-aaaa-4aaa-8aaa-000000000001": {
+      "worktree": "unknown"
+    },
+    "claude:22222222-bbbb-4bbb-8bbb-000000000002": {
+      "worktree": "unknown"
+    },
+    "claude:33333333-cccc-4ccc-8ccc-000000000003": {
+      "worktree": "unknown"
+    },
+    "claude:44444444-dddd-4ddd-8ddd-000000000004": {
+      "worktree": "unknown"
+    },
+    "codex:aaaaaaaa-1111-4111-8111-000000000001": {
+      "worktree": "unknown"
+    },
+    "codex:bbbbbbbb-2222-4222-8222-000000000002": {
+      "worktree": "unknown"
+    },
+    "codex:cccccccc-3333-4333-8333-000000000003": {
+      "worktree": "unknown"
+    },
+    "codex:dddddddd-4444-4444-8444-000000000004": {
+      "worktree": "unknown"
+    },
+    "copilot:feedface-0001-4000-8000-000000000001": {
+      "worktree": "unknown"
+    },
+    "copilot:feedface-0002-4000-8000-000000000002": {
+      "worktree": "unknown"
+    },
+    "copilot:feedface-0003-4000-8000-000000000003": {
+      "worktree": "unknown"
+    },
+    "copilot:feedface-0004-4000-8000-000000000004": {
+      "worktree": "unknown"
+    }
+  },
   "setup_read_at": "2026-01-01T00:00:00Z",
   "packs": [
     {

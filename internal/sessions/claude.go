@@ -36,6 +36,9 @@ func (t *transcript) claudeLine(l logLine, m *message) {
 	}
 	t.addBranch(l.GitBranch)
 	m.id = l.UUID
+	if l.Type == "attachment" && l.Attachment != nil {
+		t.claudeAttachment(l.Attachment, m)
+	}
 	if msg := l.Message; msg != nil && (msg.Role == "assistant" || msg.Role == "user") {
 		m.role = msg.Role
 		t.model = cmp.Or(msg.Model, t.model)
@@ -44,7 +47,7 @@ func (t *transcript) claudeLine(l logLine, m *message) {
 		}
 		m.text = flatten(msg.Content)
 		if kindOf(msg.Content) == '[' {
-			t.claudeBlocks(msg.Content, m)
+			t.claudeBlocks(msg.Content, m, cmp.Or(l.Cwd, meta.Cwd))
 		}
 		t.addClaudeUsage(msg, *m)
 		t.marked = t.marked || l.TurnOrigin != "" || l.Origin.Kind != ""
@@ -75,7 +78,7 @@ func (t *transcript) claudeLine(l logLine, m *message) {
 
 // claudeBlocks reads text, tool call and tool result blocks. A message with
 // a tool result or call takes that role.
-func (t *transcript) claudeBlocks(raw json.RawMessage, m *message) {
+func (t *transcript) claudeBlocks(raw json.RawMessage, m *message, cwd string) {
 	var blocks []struct {
 		Type, Text, ID, Name string
 		Input, Content       json.RawMessage
@@ -94,11 +97,23 @@ func (t *transcript) claudeBlocks(raw json.RawMessage, m *message) {
 			if b.Input != nil {
 				args = collected.Encode(b.Input)
 			}
-			var input struct{ Skill string }
+			var input struct {
+				Skill    string
+				FilePath string `json:"file_path"`
+				Command  string
+			}
 			_ = decodeLenient(b.Input, &input)
 			if b.Name == "Skill" && input.Skill != "" {
 				t.skills = append(t.skills, input.Skill)
 				m.invocation = cmp.Or(m.invocation, input.Skill)
+			}
+			switch b.Name {
+			case "Read":
+				t.pendRead(b.ID, input.FilePath, cwd)
+			case "Bash":
+				if path, ok := catPath(input.Command); ok {
+					t.pendRead(b.ID, path, cwd)
+				}
 			}
 			t.calls[b.ID], t.tools[b.ID] = b.Name+" "+args, b.Name
 			chunks = append(chunks, t.calls[b.ID])
@@ -115,6 +130,7 @@ func (t *transcript) claudeBlocks(raw json.RawMessage, m *message) {
 				chunk += "\n" + ToolErrorMarker
 				m.toolError = true
 			}
+			t.readDone(b.ToolUseID, !b.IsError, m, m.id)
 			chunks = append(chunks, chunk)
 			m.role, m.callID = "tool_result", cmp.Or(m.callID, b.ToolUseID)
 		}

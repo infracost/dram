@@ -12,16 +12,13 @@ import (
 // factFields are the log fields session facts read. Only explicit host
 // fields count: text that looks like a harness marker in conversation does not.
 type factFields struct {
-	PermissionMode    string                `json:"permissionMode"`
-	AgentMode         string                `json:"agentMode"`
-	ApprovalPolicy    string                `json:"approval_policy"`
-	CollaborationMode struct{ Mode string } `json:"collaboration_mode"`
-	ThreadSettings    *logLine              `json:"thread_settings"`
-	Reason            string                `json:"reason"`
-	Attachment        *struct {
-		Type, HookName, HookEvent string
-		ToolUseID                 string `json:"toolUseID"`
-	} `json:"attachment"`
+	PermissionMode         string                             `json:"permissionMode"`
+	AgentMode              string                             `json:"agentMode"`
+	ApprovalPolicy         string                             `json:"approval_policy"`
+	CollaborationMode      struct{ Mode string }              `json:"collaboration_mode"`
+	ThreadSettings         *logLine                           `json:"thread_settings"`
+	Reason                 string                             `json:"reason"`
+	Attachment             *attachment                        `json:"attachment"`
 	PermissionDecision     *struct{ Decision, Source string } `json:"permissionDecision"`
 	HookCount              int                                `json:"hookCount"`
 	HookInfos              []json.RawMessage                  `json:"hookInfos"`
@@ -34,6 +31,14 @@ type factFields struct {
 	PermissionRequest      struct {
 		ToolCallID string `json:"toolCallId"`
 	} `json:"permissionRequest"`
+}
+
+// attachment is a Claude Code attachment record: a hook run, the
+// environment, or instruction files the harness loaded.
+type attachment struct {
+	Type, HookName, HookEvent, Path string
+	ToolUseID                       string `json:"toolUseID"`
+	Snapshot, Files                 json.RawMessage
 }
 
 // claudeInterruptions are the texts Claude Code writes, as a user record

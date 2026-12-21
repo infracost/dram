@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/infracost/dram/internal/collected"
 )
@@ -28,7 +29,20 @@ func (t *transcript) copilotLine(l logLine, m *message, raw []byte) {
 	case "tool.execution_start":
 		m.role, m.text = "tool_call", d.ToolName+" "+collected.Encode(d.Arguments)
 		t.calls[d.ToolCallID], t.tools[d.ToolCallID] = m.text, d.ToolName
+		var args struct{ Path, Command string }
+		_ = decodeLenient(d.Arguments, &args)
+		switch d.ToolName {
+		case "view":
+			t.pendRead(d.ToolCallID, args.Path, meta.Cwd)
+		case "bash":
+			if path, ok := catPath(args.Command); ok {
+				t.pendRead(d.ToolCallID, path, meta.Cwd)
+			}
+		}
 	case "tool.execution_complete":
+		// Copilot marks a bash call successful whatever its exit code.
+		ok := d.Success != nil && *d.Success && (!strings.HasPrefix(t.calls[d.ToolCallID], "bash ") || strings.HasSuffix(strings.TrimSpace(d.Result.Content), "<exited with exit code 0>"))
+		t.readDone(d.ToolCallID, ok, m, m.id)
 		m.role, m.text = "tool_result", ToolCallPrefix+t.calls[d.ToolCallID]+ToolResultPrefix+d.Result.Content
 		if m.toolError = d.Success != nil && !*d.Success; m.toolError {
 			var e struct{ Error json.RawMessage }

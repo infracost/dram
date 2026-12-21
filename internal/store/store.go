@@ -22,6 +22,9 @@ type Run struct {
 	Window        Window    `json:"window"`
 	// Sessions is how many sessions the run read.
 	Sessions int `json:"sessions"`
+	// SessionFacts are by session id, with paths shortened and redacted.
+	// Resumed files share one entry, so there can be fewer than Sessions.
+	SessionFacts map[string]collected.SessionFacts `json:"session_facts,omitempty"`
 	// SetupReadAt is when this run read the current setup. HeldBy comes from
 	// the setup history, not from this read.
 	SetupReadAt time.Time `json:"setup_read_at,omitzero"`

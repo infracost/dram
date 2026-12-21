@@ -8,6 +8,47 @@
     "end": "2026-09-14T00:00:00Z"
   },
   "sessions": 13,
+  "session_facts": {
+    "claude:a1000000-0000-4000-8000-000000000001": {
+      "worktree": "unknown"
+    },
+    "claude:a2000000-0000-4000-8000-000000000002": {
+      "worktree": "unknown"
+    },
+    "claude:a3000000-0000-4000-8000-000000000003": {
+      "worktree": "unknown"
+    },
+    "claude:b1000000-0000-4000-8000-000000000001": {
+      "worktree": "unknown"
+    },
+    "claude:b2080000-0000-4000-8000-000000000008": {
+      "worktree": "unknown"
+    },
+    "claude:b2090000-0000-4000-8000-000000000009": {
+      "worktree": "unknown"
+    },
+    "claude:b3000000-0000-4000-8000-000000000003": {
+      "worktree": "unknown"
+    },
+    "claude:b4000000-0000-4000-8000-000000000004": {
+      "worktree": "unknown"
+    },
+    "claude:b5000000-0000-4000-8000-000000000005": {
+      "worktree": "unknown"
+    },
+    "codex:c1000000-0000-4000-8000-000000000001": {
+      "worktree": "unknown"
+    },
+    "codex:c2000000-0000-4000-8000-000000000002": {
+      "worktree": "unknown"
+    },
+    "codex:c3000000-0000-4000-8000-000000000003": {
+      "worktree": "unknown"
+    },
+    "copilot:d1000000-0000-4000-8000-000000000001": {
+      "worktree": "unknown"
+    }
+  },
   "setup_read_at": "2026-01-01T00:00:00Z",
   "packs": [
     {
