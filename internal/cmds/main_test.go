@@ -13,9 +13,6 @@ import (
 	"github.com/infracost/dram/internal/testutil"
 )
 
-// realManaged reads the machine's managed settings, for a test that opts in.
-var realManaged = claudeplugin.Managed
-
 // TestMain fails the package if a test copied the test binary into the
 // user's real ~/.local/bin or built the real notifier app (InstallSelf and
 // InstallNotifier must only see temporary homes).

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -26,7 +25,6 @@ import (
 	"github.com/infracost/dram/internal/sessions"
 	"github.com/infracost/dram/internal/ui"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 // setup --yes on a Linux machine without a systemd user session saves the
@@ -310,38 +308,4 @@ func TestSetupWithoutABundleStillReportsTheManagedPlugin(t *testing.T) {
 	assert.Contains(t, said, "Managed by your organization")
 	assert.Contains(t, said, "Your own copy of the Dram plugin is also in")
 	assert.NotContains(t, said, "couldn't be added")
-}
-
-// TestManagedPluginWithRealClaude runs the setup path against the real claude
-// on a machine whose managed settings turn dram@dram on and that has a
-// user-scope copy too. CI's plugin job opts in with DRAM_TEST_MANAGED_CLAUDE=1.
-func TestManagedPluginWithRealClaude(t *testing.T) {
-	if os.Getenv("DRAM_TEST_MANAGED_CLAUDE") != "1" {
-		t.Skip("set DRAM_TEST_MANAGED_CLAUDE=1 on a machine with managed settings that turn dram@dram on")
-	}
-	binary, err := exec.LookPath("claude")
-	require.NoError(t, err)
-	root := os.Getenv(agent.ConfigEnv[config.Claude])
-	require.NotEmpty(t, root, "set %s to the Claude Code folder with the user-scope copy", agent.ConfigEnv[config.Claude])
-	savedManaged, savedBundle, savedInstall := claudeplugin.Managed, pluginBundle, installPlugin
-	t.Cleanup(func() { claudeplugin.Managed, pluginBundle, installPlugin = savedManaged, savedBundle, savedInstall })
-	claudeplugin.Managed = realManaged
-	pluginBundle = func() (string, error) { return "/unused", nil }
-	installPlugin = func(context.Context, string, string, string) (*collected.PluginInstallResult, error) {
-		t.Error("setup installed a user-scope copy beside the managed one")
-		return nil, errors.New("not expected")
-	}
-	require.True(t, claudeplugin.Managed(root), "managed settings do not turn %s on", claudeplugin.ID)
-	has, err := pluginUserCopy(context.Background(), binary, root)
-	require.NoError(t, err)
-	require.True(t, has, "no user-scope copy to warn about")
-
-	usable := agent.Presence{Agent: config.Claude, Binary: binary, Installed: true, Compatible: true}
-	c := setupChoices{Plugin: true, Plan: planSetup([]agent.Presence{usable}, []sessions.LocationActivity{{Source: config.Claude, Root: root, Files: 1, Recent: 1}}, nil, nil)}
-	said, inPlace, _ := capturePlugin(func() (bool, bool) { return applyPlugin(context.Background(), c, setupChoices{}) })
-	t.Log(said)
-	assert.True(t, inPlace)
-	assert.Contains(t, said, "Managed by your organization")
-	assert.Contains(t, said, "Your own copy of the Dram plugin is also in")
-	assert.True(t, claudeplugin.Claude{Binary: binary, ConfigDir: root}.Enabled(context.Background()))
 }

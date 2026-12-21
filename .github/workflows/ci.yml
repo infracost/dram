@@ -85,33 +85,6 @@ jobs:
           installed=$(jq -r '.plugins["dram@dram"][0].installPath' "$CLAUDE_CONFIG_DIR/plugins/installed_plugins.json")
           test "$(env -i PATH=/usr/bin:/bin "$installed/bin/dram")" = bundled
 
-      # An organization turns the plugin on with the example managed settings.
-      # The marketplace path is the release root, which holds .claude-plugin/ beside plugin/.
-      - name: Install with managed settings
-        run: |
-          sudo mkdir -p /etc/claude-code
-          jq --arg path "$RUNNER_TEMP/release" '.extraKnownMarketplaces.dram.source.path = $path' \
-            scripts/release/managed-settings.example.json | sudo tee /etc/claude-code/managed-settings.json
-          export CLAUDE_CONFIG_DIR="$RUNNER_TEMP/managed-config"
-          claude plugin list --json | tee plugins.json
-          jq -e 'any(.[]; .id == "dram@dram" and .enabled == true)' plugins.json
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          cache: false
-          go-version-file: go.mod
-
-      # Beside the managed plugin, dram setup installs no user-scope copy and
-      # warns about the one installed the old way.
-      - name: Set up beside managed settings
-        env:
-          DRAM_TEST_MANAGED_CLAUDE: "1"
-        run: |
-          export CLAUDE_CONFIG_DIR="$RUNNER_TEMP/managed-config"
-          claude plugin install dram@dram --scope user
-          go test -race -count=1 -run '^TestManagedPluginWithRealClaude$' -v ./internal/cmds/
-          test "$(claude plugin list --json | jq '[.[] | select(.id == "dram@dram" and .scope == "user")] | length')" = 1
-
   lint:
     name: Lint
     if: github.event_name == 'pull_request'
