@@ -330,18 +330,19 @@ func occurrences(found []checks.Occurrence, keep int) []store.Occurrence {
 	for _, o := range found {
 		out = append(out, store.Occurrence{
 			SessionID: o.SessionID, At: o.At, EvidenceID: o.EvidenceID, Detail: o.Detail, Index: o.Index,
-			Asked: o.Asked, Ended: o.Ended,
+			Asked: o.Asked, Ended: o.Ended, Unit: o.Unit,
 		})
 	}
 	return out
 }
 
 // distinct counts cases once, however many checks counted them. A record can
-// hold several calls, so the case is the call, not the record.
+// hold several calls, so the case is the call, not the record. A session or
+// project case is keyed by its unit too, so it never meets a call's key.
 func distinct(found []checks.Occurrence) int {
 	seen := map[string]bool{}
 	for _, o := range found {
-		seen[o.EvidenceID+"\x00"+strconv.Itoa(o.Index)] = true
+		seen[o.Unit+"\x00"+o.EvidenceID+"\x00"+strconv.Itoa(o.Index)] = true
 	}
 	return len(seen)
 }

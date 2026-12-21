@@ -18,7 +18,7 @@ import (
 func TestEmbeddedPacksLoad(t *testing.T) {
 	set, err := pack.LoadSet(packs.FS(), packs.Roots)
 	require.NoError(t, err)
-	require.Len(t, set.Packs(), 2)
+	require.Len(t, set.Packs(), 3)
 
 	var p *pack.Pack
 	for _, one := range set.Packs() {
@@ -47,7 +47,7 @@ func TestOnlyTheNamedPacksAreEmbedded(t *testing.T) {
 	for _, e := range entries {
 		names = append(names, e.Name())
 	}
-	assert.Equal(t, []string{"iac", "recommend"}, names)
+	assert.Equal(t, []string{"agent-practice", "iac", "recommend"}, names)
 }
 
 func TestRefusals(t *testing.T) {
@@ -642,7 +642,7 @@ func TestALocalPackReplacesAnInstalledOneWhateverItsPathSortsAs(t *testing.T) {
 				}
 			}
 			assert.Equal(t, map[string]pack.Kind{
-				"example/reuser": pack.KindLocal, "infracost/iac": pack.KindBuiltin, "infracost/recommend": pack.KindBuiltin,
+				"example/reuser": pack.KindLocal, "infracost/agent-practice": pack.KindBuiltin, "infracost/iac": pack.KindBuiltin, "infracost/recommend": pack.KindBuiltin,
 			}, kinds)
 		})
 	}

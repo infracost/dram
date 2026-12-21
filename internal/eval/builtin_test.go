@@ -20,7 +20,7 @@ import (
 func TestTheBuiltInPacksAreEvaluated(t *testing.T) {
 	r, err := eval.Run(packs.FS(), packs.Roots)
 	require.NoError(t, err)
-	assert.Len(t, r.Results, 33, "every declared case is reported")
+	assert.Len(t, r.Results, 80, "every declared case is reported")
 	assert.Empty(t, r.Failed(), "a built-in case gave the wrong answer")
 	assert.Empty(t, r.Errors(), "a built-in case could not be run")
 	for _, one := range r.Results {
@@ -36,7 +36,7 @@ func TestOnlyTheImplementedBlocksHoldAPatternToAnything(t *testing.T) {
 	r, err := eval.Run(packs.FS(), packs.Roots)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"infracost/right-size-it"}, r.Unheld(), "only the pattern that needs price_lookup")
-	assert.Equal(t, 27, r.Passed(), "every IaC case but right-size-it's, and recommend's two")
+	assert.Equal(t, 74, r.Passed(), "every agent-practice and IaC case but right-size-it's, and recommend's two")
 	assert.Equal(t, eval.Red, r.Verdict())
 
 	for _, one := range r.Unjudged() {
@@ -133,5 +133,5 @@ func TestEveryCheckedInFixtureParses(t *testing.T) {
 		}
 		return nil
 	}))
-	assert.Equal(t, 33, found, "every declared case has a fixture that reads")
+	assert.Equal(t, 80, found, "every declared case has a fixture that reads")
 }

@@ -175,3 +175,19 @@ func TestDiffRunsCountsAddedRemovedAndModelOnlyPatterns(t *testing.T) {
 	assert.Equal(t, replayChange{Pattern: "fixture/branch-before-edit", Was: "opportunity 25", Now: "none"}, removed.Changes[0])
 	assert.Equal(t, codeChecked-1, removed.Silent, "a removed pattern that matched nothing still counts")
 }
+
+// Findings list every case the working pack's checks fired on, with its unit,
+// and leave out other packs' patterns.
+func TestReplayListsTheWorkingPacksFindings(t *testing.T) {
+	at := time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)
+	run := &store.Run{Recommendations: []store.Recommendation{
+		{PackID: "fixture/checks", PatternID: "fixture/b", Checks: []store.Check{{ID: "rebuilds", Block: "cache_rebuilds", Occurrences: []store.Occurrence{{SessionID: "s2", EvidenceID: "s2", At: at, Unit: "session"}}}}},
+		{PackID: "fixture/checks", PatternID: "fixture/a", Checks: []store.Check{{Block: "tool_call_sequence", Occurrences: []store.Occurrence{{SessionID: "s1", EvidenceID: "e1", Index: 2, At: at, Detail: "rm -rf build"}}}}},
+		{PackID: "infracost/iac", PatternID: "infracost/plan-before-apply", Checks: []store.Check{{ID: "x", Occurrences: []store.Occurrence{{SessionID: "s3"}}}}},
+	}}
+	assert.Equal(t, []replayFinding{
+		{Pattern: "fixture/a", Check: "tool_call_sequence", Unit: "call", SessionID: "s1", EvidenceID: "e1", Index: 2, At: at, Detail: "rm -rf build"},
+		{Pattern: "fixture/b", Check: "rebuilds", Unit: "session", SessionID: "s2", EvidenceID: "s2", At: at},
+	}, findingsOf(run, "fixture/checks"))
+	assert.Empty(t, findingsOf(&store.Run{}, "fixture/checks"))
+}

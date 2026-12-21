@@ -452,24 +452,44 @@ func keptUsage(parsed []sessions.Record, inWindow func(time.Time) bool) [][]coll
 }
 
 // windowFacts keeps a session's facts in the window that no session before
-// it already gave, and a mode only when it differs from the session's last
-// one. It then links each hook's start and finish into one run.
+// it already gave, and a mode or worktree state only when it differs from
+// the session's last one. History records the worktree state once, at the
+// start, so the last one from before the window comes in with the first fact
+// in it. It then links each hook's start and finish into one run.
 func windowFacts(facts []collected.Fact, inWindow func(time.Time) bool, seen map[string]bool) []collected.Fact {
 	var kept []collected.Fact
-	modes := map[collected.FactKind]string{}
-	for _, f := range facts {
-		if !inWindow(f.Timestamp) || seen[f.ID] {
-			continue
-		}
+	var tree *collected.Fact
+	type state struct {
+		mode       string
+		plan, tree bool
+	}
+	modes := map[collected.FactKind]state{}
+	keep := func(f collected.Fact) {
 		seen[f.ID] = true
-		if f.Kind == collected.FactPermissionMode || f.Kind == collected.FactPlanMode {
-			mode := f.Mode + fmt.Sprint(f.Plan != nil && *f.Plan)
+		if f.Kind == collected.FactPermissionMode || f.Kind == collected.FactPlanMode || f.Kind == collected.FactWorktree {
+			mode := state{f.Mode, f.Plan != nil && *f.Plan, f.Worktree != nil && *f.Worktree}
 			if last, ok := modes[f.Kind]; ok && last == mode {
-				continue
+				return
 			}
 			modes[f.Kind] = mode
 		}
 		kept = append(kept, f)
+	}
+	for _, f := range facts {
+		if seen[f.ID] {
+			continue
+		}
+		if !inWindow(f.Timestamp) {
+			if f.Kind == collected.FactWorktree && len(kept) == 0 {
+				tree = &f
+			}
+			continue
+		}
+		if tree != nil {
+			keep(*tree)
+			tree = nil
+		}
+		keep(f)
 	}
 	if len(kept) == 0 {
 		return nil

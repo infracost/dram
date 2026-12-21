@@ -161,3 +161,12 @@ func TestShowStripsEscapesFromPackText(t *testing.T) {
 func TestShowKeepsTheFixPromptsEditWarning(t *testing.T) {
 	assert.Contains(t, shown(t, codeFinding(1)), "This edits CLAUDE.md. Read it first and keep everything else it says.")
 }
+
+// A project case names what was found there, not a call the session ran.
+func TestAProjectCaseIsFoundNotRan(t *testing.T) {
+	f := codeFinding(1)
+	f.Checks[0].Occurrences = []store.Occurrence{{SessionID: "s1", At: evidenceAt, EvidenceID: "~/code/app", Detail: "~/code/app has no instructions file", Unit: "project"}}
+	out := shown(t, f)
+	assert.Contains(t, out, "Found")
+	assert.NotContains(t, out, "Ran ")
+}

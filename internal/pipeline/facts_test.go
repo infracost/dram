@@ -90,12 +90,48 @@ func TestWindowFactsKeepModeChanges(t *testing.T) {
 	plan := func(id string, on bool) collected.Fact {
 		return collected.Fact{ID: id, Kind: collected.FactPlanMode, Plan: &on, Timestamp: at}
 	}
-	got := windowFacts([]collected.Fact{mode("m1", "auto"), plan("p1", false), mode("m2", "auto"), plan("p2", false), mode("m3", "plan"), plan("p3", true), mode("m4", "auto")}, in, map[string]bool{})
+	tree := func(id string, on bool) collected.Fact {
+		return collected.Fact{ID: id, Kind: collected.FactWorktree, Worktree: &on, Timestamp: at}
+	}
+	got := windowFacts([]collected.Fact{mode("m1", "auto"), plan("p1", false), tree("w1", false), mode("m2", "auto"), plan("p2", false), tree("w2", false), mode("m3", "plan"), plan("p3", true), tree("w3", true), mode("m4", "auto")}, in, map[string]bool{})
 	ids := []string{}
 	for _, f := range got {
 		ids = append(ids, f.ID)
 	}
-	assert.Equal(t, []string{"m1", "p1", "m3", "p3", "m4"}, ids)
+	assert.Equal(t, []string{"m1", "p1", "w1", "m3", "p3", "w3", "m4"}, ids)
+}
+
+// The worktree state from before the window still says where the session ran.
+func TestWindowFactsCarryTheWorktreeStateIn(t *testing.T) {
+	in := within(stamp("2026-09-02T00:00:00Z"), stamp("2026-09-08T00:00:00Z"))
+	no, yes := false, true
+	facts := []collected.Fact{
+		{ID: "w0", Kind: collected.FactWorktree, Worktree: &yes, Timestamp: stamp("2026-09-01T09:00:00Z")},
+		{ID: "w1", Kind: collected.FactWorktree, Worktree: &no, Timestamp: stamp("2026-09-01T10:00:00Z")},
+		{ID: "m1", Kind: collected.FactPermissionMode, Mode: "bypassPermissions", Timestamp: stamp("2026-09-03T00:00:00Z")},
+		{ID: "w2", Kind: collected.FactWorktree, Worktree: &yes, Timestamp: stamp("2026-09-09T00:00:00Z")},
+	}
+	got := windowFacts(facts, in, map[string]bool{})
+	require.Len(t, got, 2)
+	assert.Equal(t, "w1", got[0].ID)
+	assert.Equal(t, "m1", got[1].ID)
+	assert.Nil(t, windowFacts(facts[:2], in, map[string]bool{}), "with nothing in the window, nothing is carried")
+}
+
+func TestWindowFactsCarryTheWorktreeStateInOnce(t *testing.T) {
+	in := within(stamp("2026-09-02T00:00:00Z"), stamp("2026-09-08T00:00:00Z"))
+	no, yes := false, true
+	got := windowFacts([]collected.Fact{
+		{ID: "w0", Kind: collected.FactWorktree, Worktree: &yes, Timestamp: stamp("2026-09-01T09:00:00Z")},
+		{ID: "m1", Kind: collected.FactPermissionMode, Mode: "bypassPermissions", Timestamp: stamp("2026-09-03T00:00:00Z")},
+		{ID: "w1", Kind: collected.FactWorktree, Worktree: &no, Timestamp: stamp("2026-09-03T01:00:00Z")},
+		{ID: "m2", Kind: collected.FactPermissionMode, Mode: "default", Timestamp: stamp("2026-09-03T02:00:00Z")},
+	}, in, map[string]bool{})
+	ids := []string{}
+	for _, f := range got {
+		ids = append(ids, f.ID)
+	}
+	assert.Equal(t, []string{"w0", "m1", "w1", "m2"}, ids)
 }
 
 func claudeFactLine(uuid, at, base, rest string) string {

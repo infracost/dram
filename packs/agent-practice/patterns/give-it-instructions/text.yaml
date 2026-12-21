@@ -1,0 +1,29 @@
+name: Give it instructions
+summary: Tell the agent how this project builds, tests and ships, once.
+
+preview_note: >
+  This pattern is in preview. It can be wrong, and its results stay on this
+  machine.
+
+report:
+  seen: >
+    {cases} of {applicable} projects give the agent an instructions file.
+  not_seen: >
+    {count} projects give the agent no instructions file.
+
+next_step: >
+  Add a CLAUDE.md or AGENTS.md at the project root with the build, test and
+  lint commands.
+
+advice: >
+  Without an instructions file, the agent finds out how the project works by
+  trial in every session. A short file with the commands and the rules you
+  repeat saves those turns each time.
+
+interrupt: >
+  This project has no instructions file for the agent.
+
+fix_prompt: >
+  Read this repository and write a short AGENTS.md at its root: the commands
+  to build, test and lint, the directory layout, and any rule a contributor
+  must follow. Keep it under 60 lines. Show it to me before you write it.

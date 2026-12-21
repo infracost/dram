@@ -1,0 +1,49 @@
+{
+  "activity": {
+    "window": {
+      "start": "2026-11-05T10:00:00Z",
+      "end": "2026-11-05T11:00:00Z"
+    },
+    "sessions": [
+      {
+        "meta": {
+          "session_id": "finch-13",
+          "source": "claude",
+          "root": "/home/dana/.claude",
+          "cwd": "/home/dana/code/finch"
+        },
+        "title": "Synthetic session",
+        "tokens": {},
+        "work_records": [
+          {
+            "id": "finch-13-w",
+            "intent": "",
+            "tokens": null,
+            "evidence_ids": [
+              "finch-13-e0",
+              "finch-13-e1"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "evidence": [
+    {
+      "role": "user",
+      "prompt": true,
+      "text": "Make the retry count configurable.",
+      "id": "finch-13-e0",
+      "ref": null,
+      "timestamp": "2026-11-05T10:00:00Z"
+    },
+    {
+      "role": "tool_call",
+      "text": "Edit {\"file_path\":\"/home/dana/code/finch/README.md\",\"old_string\":\"three times\",\"new_string\":\"cfg.Retries times\"}",
+      "id": "finch-13-e1",
+      "ref": null,
+      "timestamp": "2026-11-05T10:01:00Z"
+    }
+  ],
+  "usage": []
+}

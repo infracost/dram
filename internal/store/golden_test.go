@@ -25,10 +25,14 @@ func TestGoldenRunsRoundTrip(t *testing.T) {
 		if err := json.Unmarshal(raw, &r); err != nil {
 			t.Fatal(path, err)
 		}
-		got, err := json.Marshal(r)
-		if err != nil {
+		// The goldens write a temp path as <TMP>, which Marshal would escape.
+		var buf bytes.Buffer
+		enc := json.NewEncoder(&buf)
+		enc.SetEscapeHTML(false)
+		if err := enc.Encode(r); err != nil {
 			t.Fatal(err)
 		}
+		got := bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
 		var want bytes.Buffer
 		if err := json.Compact(&want, raw); err != nil {
 			t.Fatal(err)

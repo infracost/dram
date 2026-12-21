@@ -1,0 +1,6 @@
+{"id":"pos-1","packet":"fixtures/test-then-commit.json","expect":"seen","why":"go test ran in the session before the commit"}
+{"id":"pos-2","packet":"fixtures/stop-hook.json","expect":"continuous","why":"the commit went out untested, but a Stop hook that runs the checks is configured now"}
+{"id":"neg-1","packet":"fixtures/commit-without-tests.json","expect":"opportunity","why":"the agent committed an edit with no test or lint run before it"}
+{"id":"neg-2","packet":"fixtures/no-commit.json","expect":"none","why":"nothing was committed, so the pattern does not apply"}
+{"id":"neg-3","packet":"fixtures/commit-refused.json","expect":"none","why":"a hook refused the commit, so it did not go out and is not a miss"}
+{"id":"neg-4","packet":"fixtures/commit-after-failed-test.json","expect":"opportunity","why":"the tests failed and the agent committed anyway, so nothing gated the commit"}

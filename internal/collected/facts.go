@@ -12,6 +12,7 @@ const (
 	FactApprovalRequest  FactKind = "approval_request"
 	FactApprovalDecision FactKind = "approval_decision"
 	FactInterruption     FactKind = "interruption"
+	FactWorktree         FactKind = "worktree"
 )
 
 // Actor is who made an approval decision or an interruption.
@@ -54,4 +55,7 @@ type Fact struct {
 	Tool      string    `json:"tool,omitempty"`
 	Trigger   string    `json:"trigger,omitempty"`
 	Turn      string    `json:"turn,omitempty"`
+	// Worktree says whether the session's directory was a git worktree, as
+	// the host recorded it.
+	Worktree *bool `json:"worktree,omitempty"`
 }

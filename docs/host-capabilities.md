@@ -157,8 +157,9 @@ of them take our content.
 ## Session facts in saved sessions
 
 Collection reads host facts from saved sessions for local checks: hook
-runs, permission modes or approval policies, plan state, approvals and
-interruptions. No check reads the facts yet. Each
+runs, permission modes or approval policies, plan state, worktree state,
+approvals and interruptions. The `isolated_run` check reads the permission
+mode and worktree facts; no other check reads facts yet. Each
 collected session keeps them in `facts`, apart from its transcript events.
 Facts never reach work records, review chunks or model prompts.
 
@@ -176,6 +177,7 @@ Codex and Copilot CLI on one machine, and against the Codex rollout policy
 | Hook run | `attachment` of type `hook_success`, `hook_additional_context`, `hook_non_blocking_error` or `hook_blocking_error`, with `hookEvent`, `hookName` and `toolUseID`; stop hooks from `system`/`stop_hook_summary` | not saved | `hook.start` and `hook.end`, linked by `hookInvocationId`, with `hookType` and `success` |
 | Permission mode or policy | `permissionMode` on a `user` record | `approval_policy` on `turn_context` and `thread_settings_applied` | `permissionMode` on `permission.requested` |
 | Plan state | `permissionMode` = `plan` (not seen in saved sessions) | `collaboration_mode.mode` = `plan` | `agentMode` = `plan` on `permission.requested` (only `interactive` seen) |
+| Worktree state | `attachment` of type `environment`, `snapshot.isWorktree` | not saved | not saved |
 | Approval request | not saved | not saved | `permission.requested`, with `requestId` and `toolCallId` |
 | Approval decision | `permissionDecision` (`decision`, `source`) and `toolDenialKind` on a tool result | not saved | `permission.completed`, `result.kind` |
 | Interruption | a `user` record with no origin whose first content block is `[Request interrupted by user]` or `[Request interrupted by user for tool use]` | `turn_aborted` with `reason` = `interrupted` | `abort`, `reason` |
@@ -206,8 +208,12 @@ once. A start with no finish is a confirmed run with an unknown outcome.
 and its session is included. A fact with no timestamp never counts, so Claude
 Code's `permission-mode` records, which have none, are not read. A mode set
 before the window stays unknown until a record inside the window states it.
-In each session, a mode or plan state is kept only when it differs from the
-last one kept. A record that a resumed or forked session replays counts once: Claude Code facts
+In each session, a mode, plan state or worktree state is kept only when it
+differs from the last one kept. A worktree fact keeps only yes or no, not the
+directory. The history records the worktree state once, at session start,
+so for a session that started before the window the last worktree fact from
+before it is kept with the first fact in the window. Claude Code's
+`worktree-state` record has no timestamp, so it is not read. A record that a resumed or forked session replays counts once: Claude Code facts
 are named by record `uuid`, Copilot facts by event `id`, and Codex facts by
 their content and timestamp.
 

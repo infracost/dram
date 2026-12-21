@@ -1,0 +1,23 @@
+# This pack does not redefine the core stages (seen, forming, established,
+# continuous). It adds milestones of its own, composed from the fixed building
+# blocks. No code evaluates them yet; pack validate is their only check.
+#
+# No totals, no streaks, no ranking. A pack cannot add a grade or a score.
+milestones:
+  - id: first-gated-done
+    name: First checked "done"
+    block: first_seen
+    pattern: gate-done
+
+  - id: guarded-again
+    name: Guarded on another day
+    block: seen_again
+    scope: different_day
+    pattern: guard-destructive-commands
+
+  - id: guard-runs-without-you
+    name: A guard that runs without you
+    block: step_up
+    from: guard-destructive-commands
+    to_stage: continuous
+    counting_from: since_enabled

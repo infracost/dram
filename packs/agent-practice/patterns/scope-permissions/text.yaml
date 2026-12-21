@@ -1,0 +1,30 @@
+name: Scope permissions
+summary: Allow the commands the agent needs, not every shell command.
+
+preview_note: >
+  This pattern is in preview. It can be wrong, and its results stay on this
+  machine.
+
+report:
+  seen: >
+    {cases} of {applicable} projects allow named commands only.
+  not_seen: >
+    {count} projects allow the agent to run any shell command unasked.
+
+next_step: >
+  Replace the Bash allow rule with rules for the commands you approve every
+  day, such as Bash(go test:*).
+
+advice: >
+  An allow rule on all of Bash lets every command run without a prompt,
+  including the ones you would have refused. Named rules keep the daily
+  commands fast and still ask about the rest.
+
+interrupt: >
+  Every shell command in this project runs without asking.
+
+fix_prompt: >
+  Find the Bash or Bash(*) allow rule in this project's and my account's
+  Claude settings. Propose named allow rules, such as Bash(go test:*), for
+  the commands this project runs every day. Show me the change before you
+  make it.

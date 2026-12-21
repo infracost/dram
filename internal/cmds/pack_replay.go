@@ -40,6 +40,22 @@ type replayView struct {
 	Changes   []replayChange `json:"changes"`
 	Unchanged int            `json:"unchanged"`
 	Silent    int            `json:"silent"`
+	// Findings are the newest cases, up to 20 per check, the working pack's
+	// code checks fired on, to label by hand. Only --json emits them.
+	Findings []replayFinding `json:"findings"`
+}
+
+// replayFinding is one case a pattern's check fired on: its unit and the
+// record it cites.
+type replayFinding struct {
+	Pattern    string    `json:"pattern"`
+	Check      string    `json:"check"`
+	Unit       string    `json:"unit"`
+	SessionID  string    `json:"session_id"`
+	EvidenceID string    `json:"evidence_id"`
+	Index      int       `json:"index"`
+	At         time.Time `json:"at,omitzero"`
+	Detail     string    `json:"detail,omitempty"`
 }
 
 // replayChange is one pattern the working pack makes say something else.
@@ -149,6 +165,7 @@ func diffRuns(installed, working *pack.Set, before, after *store.Run, dir string
 			out.Pack = p.Manifest.ID
 		}
 	}
+	out.Findings = findingsOf(after, out.Pack)
 	had, has := stateOf(before), stateOf(after)
 	// Only patterns with code checks: replay never runs a model, so a model-only
 	// pattern could never be tested. Both sets, so one the edit removed counts.
@@ -197,6 +214,30 @@ func stateOf(r *store.Run) map[string]patternState {
 			cases: string(cases), copy: string(copied),
 		}
 	}
+	return out
+}
+
+// findingsOf lists the cases the working pack's code checks fired on that
+// the run kept, the newest store.KeptOccurrences per check, by pattern,
+// check and time. A case with no unit is a call.
+func findingsOf(r *store.Run, packID string) []replayFinding {
+	out := []replayFinding{}
+	for _, f := range r.Recommendations {
+		if f.ItemID != "" || f.PackID != packID {
+			continue
+		}
+		for _, c := range f.Checks {
+			for _, o := range c.Occurrences {
+				out = append(out, replayFinding{
+					Pattern: f.PatternID, Check: cmp.Or(c.ID, c.Block), Unit: cmp.Or(o.Unit, "call"),
+					SessionID: o.SessionID, EvidenceID: o.EvidenceID, Index: o.Index, At: o.At, Detail: o.Detail,
+				})
+			}
+		}
+	}
+	slices.SortStableFunc(out, func(a, b replayFinding) int {
+		return cmp.Or(cmp.Compare(a.Pattern, b.Pattern), cmp.Compare(a.Check, b.Check), a.At.Compare(b.At))
+	})
 	return out
 }
 

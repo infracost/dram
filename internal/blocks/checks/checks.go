@@ -3,7 +3,6 @@
 package checks
 
 import (
-	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -27,6 +26,8 @@ type Call struct {
 	Ended string
 	// Edit is what the call wrote, when it edited a file.
 	Edit *Edit
+	// Path is the file a non-shell call names, such as a Read's file_path.
+	Path string
 	line string
 }
 
@@ -54,13 +55,32 @@ type Input struct {
 	// Sessions is how many sessions the turns came from.
 	Sessions int
 	projects map[string]project
+	// sessions are the top-level sessions in report order, for the checks
+	// whose case is a session or a project.
+	sessions []sessionFacts
 }
 
 // project is the repository one session worked in, and what setup read
-// there. Without a setup, dir is the session's working directory.
+// there. Without a setup, dir is the session's working directory. read says
+// setup read the project, and account is the session's account config.
 type project struct {
-	dir    string
-	config collected.Config
+	dir     string
+	config  collected.Config
+	read    bool
+	account collected.Config
+}
+
+// sessionFacts is what the session and project checks read of one session.
+type sessionFacts struct {
+	id string
+	at time.Time
+	// bypassJudged says bypassPermissions was on with a worktree state known,
+	// and bypassOutside that it was on while the directory was not one.
+	bypassJudged, bypassOutside bool
+	// rebuilds counts the avoidable cache rebuilds, and measured says the
+	// session's model calls were read for them.
+	rebuilds int
+	measured bool
 }
 
 // Result is what one check found: Counted is every case it was counted
@@ -90,7 +110,17 @@ type Occurrence struct {
 	Asked   string
 	AskedID string
 	Ended   string
+	// Unit is what the case is: empty for a call, UnitSession or
+	// UnitProject. A session case cites the session id, a project case the
+	// project directory, each as EvidenceID with Index 0.
+	Unit string
 }
+
+// Case units other than a call.
+const (
+	UnitSession = "session"
+	UnitProject = "project"
+)
 
 // Gate is which calls a pattern is counted against. A pattern with no gate
 // is counted against every call.
@@ -100,7 +130,8 @@ type Gate func(Turn, Call) bool
 // may name a declared block this build does not run yet.
 func Implemented(block string) bool {
 	switch block {
-	case blockToolCallSequence, blockToolCallMatches, blockRepoFileMatches, blockCIRuns:
+	case blockToolCallSequence, blockToolCallMatches, blockRepoFileMatches, blockCIRuns,
+		blockCacheRebuilds, blockIsolatedRun, blockInstructionsFile, blockUnscopedAllow:
 		return true
 	}
 	return false
@@ -138,6 +169,14 @@ func Run(block string, params map[string]any, in *Input, gate Gate) (Result, boo
 		return res, true, err
 	case blockCIRuns:
 		return ciRunsCheck(in, gate, params), true, nil
+	case blockCacheRebuilds:
+		return cacheRebuilds(in, gate, params), true, nil
+	case blockIsolatedRun:
+		return isolatedRun(in, gate), true, nil
+	case blockInstructionsFile:
+		return instructionsFile(in, gate), true, nil
+	case blockUnscopedAllow:
+		return unscopedAllow(in, gate), true, nil
 	}
 	return Result{}, false, nil
 }
@@ -192,12 +231,34 @@ func NewInput(r *collected.Report) *Input {
 	if r == nil || r.Activity == nil {
 		return in
 	}
+	rebuilds := map[string]int{}
+	// Only a session with model calls in a report that looked for rebuilds was
+	// measured; any other session says nothing about its cache.
+	measured := map[string]bool{}
+	if c := r.Activity.CacheRebuilds; c != nil {
+		for _, u := range r.Usage {
+			measured[u.SessionID] = true
+		}
+		for _, rb := range c.Rebuilds {
+			if rb.Cause == collected.RebuildIdle || rb.Cause == collected.RebuildModelSwitch {
+				rebuilds[rb.SessionID]++
+			}
+		}
+	}
 	for _, s := range r.Activity.Sessions {
 		p := project{dir: s.Meta.Cwd}
 		if dir := ProjectOf(r.Setup, s.Meta.Cwd); dir != "" {
-			p = project{dir: dir, config: r.Setup.Projects[dir]}
+			p = project{dir: dir, config: r.Setup.Projects[dir], read: true}
+		}
+		if r.Setup != nil {
+			p.account = r.Setup.Accounts[s.Meta.Root]
 		}
 		in.projects[s.Meta.SessionID] = p
+		if !s.Meta.Subagent {
+			one := sessionOf(s)
+			one.rebuilds, one.measured = rebuilds[s.Meta.SessionID], measured[s.Meta.SessionID]
+			in.sessions = append(in.sessions, one)
+		}
 	}
 	for _, s := range tasks.SessionEvents(r, false) {
 		id := s.Session.Meta.SessionID
@@ -250,7 +311,47 @@ func NewInput(r *collected.Report) *Input {
 			}
 		}
 	}
+	// A session case shows the day its first turn came in.
+	first := map[string]time.Time{}
+	for _, t := range in.Turns {
+		if _, ok := first[t.SessionID]; !ok {
+			first[t.SessionID] = t.At
+		}
+	}
+	for i := range in.sessions {
+		in.sessions[i].at = first[in.sessions[i].id]
+	}
 	return in
+}
+
+// sessionOf reads the facts a session check needs. It walks the mode and
+// worktree state in order; before the first worktree fact, that fact's state
+// holds.
+func sessionOf(s collected.Session) sessionFacts {
+	out := sessionFacts{id: s.Meta.SessionID}
+	var mode string
+	var tree *bool
+	for _, f := range s.Facts {
+		if f.Kind == collected.FactWorktree && f.Worktree != nil {
+			tree = f.Worktree
+			break
+		}
+	}
+	for _, f := range s.Facts {
+		switch {
+		case f.Kind == collected.FactPermissionMode && f.Mode != "":
+			mode = f.Mode
+		case f.Kind == collected.FactWorktree && f.Worktree != nil:
+			tree = f.Worktree
+		default:
+			continue
+		}
+		if mode == bypassMode && tree != nil {
+			out.bypassJudged = true
+			out.bypassOutside = out.bypassOutside || !*tree
+		}
+	}
+	return out
 }
 
 // callsOf reads the tool calls one record holds. An agent writes several
@@ -262,7 +363,7 @@ func callsOf(e *collected.Evidence) []Call {
 		if !found || name == "" || !strings.HasPrefix(args, "{") {
 			continue
 		}
-		out = append(out, Call{Tool: name, Command: tasks.ShellCommand(line), EvidenceID: e.ID, At: e.Timestamp, Edit: editOf(line), line: line})
+		out = append(out, Call{Tool: name, Command: tasks.ShellCommand(line), EvidenceID: e.ID, At: e.Timestamp, Edit: editOf(line), Path: pathOf(line), line: line})
 	}
 	return out
 }
@@ -294,27 +395,31 @@ func Asked(text string) string {
 }
 
 // matcher is a tool_call_matches block: a tool name, a pattern the command
-// line must match, or both.
+// line or the file path must match, or a mix. With ranOnly, a call that
+// failed or was refused does not match.
 type matcher struct {
 	tool    string
 	command *regexp.Regexp
+	path    *regexp.Regexp
+	ranOnly bool
 }
 
 func matcherOf(params map[string]any) (matcher, error) {
 	var m matcher
 	m.tool, _ = params["tool"].(string)
-	if s, ok := params["command_matches"].(string); ok && s != "" {
-		re, err := regexp.Compile(s)
-		if err != nil {
-			return m, fmt.Errorf("command_matches %q: %w", s, err)
-		}
-		m.command = re
+	m.ranOnly, _ = params["ran_only"].(bool)
+	var err error
+	if m.command, err = regexParam(params, "command_matches"); err != nil {
+		return m, err
+	}
+	if m.path, err = regexParam(params, "path_matches"); err != nil {
+		return m, err
 	}
 	return m, nil
 }
 
 // empty reports a matcher that names nothing, which matches no call.
-func (m matcher) empty() bool { return m.tool == "" && m.command == nil }
+func (m matcher) empty() bool { return m.tool == "" && m.command == nil && m.path == nil }
 
 // matches reports whether a call is one this matcher names. A named shell
 // tool matches any agent's shell tool, which each calls something different,
@@ -329,7 +434,10 @@ func (m matcher) matches(c Call) bool {
 	if m.command != nil && (c.Command == "" || !m.command.MatchString(c.Command)) {
 		return false
 	}
-	return true
+	if m.path != nil && (c.Path == "" || !m.path.MatchString(c.Path)) {
+		return false
+	}
+	return !m.ranOnly || c.ran()
 }
 
 func sameTool(want, got string) bool {
@@ -347,11 +455,15 @@ const detailRunes = 200
 // result is taken to have run.
 func (c Call) ran() bool { return c.Ended != EndedRefused && c.Ended != EndedFailed }
 
-// detail is what a renderer shows for a matched call. A command line is the
-// person's own text, so it is redacted and clipped before it is saved.
+// detail is what a renderer shows for a matched call: its command line, else
+// the tool and the file it names. Both are the person's own text, so they
+// are redacted and clipped before they are saved.
 func (c Call) detail() string {
-	if c.Command != "" {
+	switch {
+	case c.Command != "":
 		return sessions.ClipPersonal(oneLine(c.Command), detailRunes)
+	case c.Path != "":
+		return sessions.ClipPersonal(oneLine(c.Tool+" "+fsutil.Tilde(c.Path)), detailRunes)
 	}
 	return c.Tool
 }

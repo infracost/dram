@@ -84,6 +84,14 @@ func (t *transcript) claudeFacts(l logLine, m message) {
 		t.modeFacts(m, id, "", l.PermissionMode, l.PermissionMode)
 	}
 	if a := l.Attachment; l.Type == "attachment" && a != nil {
+		if a.Type == "environment" {
+			var env struct {
+				IsWorktree *bool `json:"isWorktree"`
+			}
+			if _ = decodeLenient(embedded(a.Snapshot), &env); env.IsWorktree != nil {
+				t.fact(m, collected.Fact{ID: id, Kind: collected.FactWorktree, Worktree: env.IsWorktree})
+			}
+		}
 		// A hook that returns context writes only the context attachment.
 		outcome := map[string]string{"hook_success": "success", "hook_additional_context": "success", "hook_non_blocking_error": "error", "hook_blocking_error": "blocked"}[a.Type]
 		// A stop hook's runs, and its hook_system_message, come from its summary.

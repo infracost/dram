@@ -64,7 +64,7 @@ func withManaged(s inventory.Setup, claude map[string]bool, policy func(root str
 }
 
 // needsOf reads what the enabled patterns' mechanisms, gates and checks
-// take from setup.
+// take from setup. A project check reads only what every read keeps.
 func needsOf(sets []*pack.Set) needs {
 	var n needs
 	for _, set := range sets {
@@ -105,6 +105,8 @@ func needsOf(sets []*pack.Set) needs {
 // add notes what one block entry reads from setup.
 func (n *needs) add(block string, one map[string]any) {
 	switch block {
+	case "instructions_file", "unscoped_allow":
+		n.any = true
 	case "ci_runs":
 		n.any = true
 		list, _ := one["tools"].([]any)

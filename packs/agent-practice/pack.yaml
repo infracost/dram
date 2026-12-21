@@ -1,0 +1,16 @@
+id: infracost/agent-practice
+name: Agent practice
+version: 0.1.0
+min_cli: 0.1.0
+channel: stable
+
+description: >
+  Patterns for anyone who works with a coding agent. Each one is a habit the
+  history can show: instructions the agent reads, a cache that stays warm,
+  checks before "done", and guards around secrets, permissions and
+  destructive commands. Every pattern is checked in code; none asks a model.
+
+maintainers:
+  - infracost/engineering
+
+section: Agent practice

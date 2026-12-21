@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/infracost/dram/internal/blocks/checks"
 	"github.com/infracost/dram/internal/collected"
 	"github.com/infracost/dram/internal/fsutil"
 )
@@ -239,9 +240,14 @@ func uncommented(text string) string {
 }
 
 // configOf keeps the deny rules and the command hooks: a prompt hook asks a
-// model, it does not run a guard.
+// model, it does not run a guard. Of the allow rules it keeps only whether
+// one names all of Bash.
 func configOf(inv Inventory, ci []collected.CIHit) collected.Config {
-	c := collected.Config{CI: ci, Deny: inv.Permissions.Deny}
+	c := collected.Config{CI: ci, Deny: inv.Permissions.Deny, Instructions: len(inv.Instructions) > 0}
+	c.UnscopedAllow = slices.ContainsFunc(inv.Permissions.Allow, func(rule string) bool {
+		_, whole := checks.ToolRule(rule, "Bash")
+		return whole
+	})
 	for _, h := range inv.Hooks {
 		if h.Type != "" && h.Type != "command" {
 			continue

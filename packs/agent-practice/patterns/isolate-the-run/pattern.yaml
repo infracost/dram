@@ -1,0 +1,24 @@
+id: infracost/isolate-the-run
+version: 1
+
+# Preview: it passes its evaluation cases but has not yet been held to the
+# done-when bar in README.md on real histories. Preview results stay on this
+# machine and never reach a team view.
+status: preview
+
+group: safety
+rung: 4
+
+# A session case, from history only. A worktree removed since still reads as
+# a worktree. Codex records an approval policy, not a permission mode, so
+# Codex sessions are not counted.
+detection:
+  code:
+    - block: isolated_run
+      id: bypass-outside-worktree
+
+seen:
+  when: a session that bypassed every permission ran in a git worktree
+
+opportunities: true
+enabled: true

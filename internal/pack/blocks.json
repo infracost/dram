@@ -8,10 +8,11 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "later": {"type": "object", "additionalProperties": false, "properties": {"tool": {"type": "string"}, "command_matches": {"type": "string"}}},
-          "earlier": {"type": "object", "additionalProperties": false, "properties": {"tool": {"type": "string"}, "command_matches": {"type": "string"}}},
+          "later": {"type": "object", "additionalProperties": false, "properties": {"tool": {"type": "string"}, "command_matches": {"type": "string"}, "path_matches": {"type": "string"}}},
+          "earlier": {"type": "object", "additionalProperties": false, "properties": {"tool": {"type": "string"}, "command_matches": {"type": "string"}, "path_matches": {"type": "string"}}},
           "within_turns": {"type": "integer", "minimum": 1},
-          "fires_when": {"enum": ["earlier_missing", "later_present", "never"]}
+          "fires_when": {"enum": ["earlier_missing", "later_present", "never", "later_missing"]},
+          "ran_only": {"type": "boolean", "description": "Count only later calls that ran: a call that failed, or that a rule, a hook or the person refused, is not a case. With earlier_missing, an earlier call that failed does not clear one. A call with no recorded result is taken to have run."}
         }
       }
     },
@@ -22,7 +23,9 @@
         "additionalProperties": false,
         "properties": {
           "tool": {"type": "string"},
-          "command_matches": {"type": "string"}
+          "command_matches": {"type": "string"},
+          "path_matches": {"type": "string", "description": "A regex over the file path a non-shell call names, such as a Read's file_path."},
+          "ran_only": {"type": "boolean", "description": "Count only calls that ran: not failed, not refused. A call with no recorded result is taken to have run."}
         }
       }
     },
@@ -56,6 +59,19 @@
         }
       }
     },
+    "cache_rebuilds": {
+      "kind": "check",
+      "params": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "min_count": {"type": "integer", "minimum": 1, "description": "How many idle or model-switch cache rebuilds a session needs before the check fires. 3 when not set."}
+        }
+      }
+    },
+    "isolated_run": {"kind": "check", "params": {"type": "object", "additionalProperties": false}},
+    "instructions_file": {"kind": "check", "params": {"type": "object", "additionalProperties": false}},
+    "unscoped_allow": {"kind": "check", "params": {"type": "object", "additionalProperties": false}},
     "price_lookup": {
       "kind": "check",
       "params": {
@@ -81,7 +97,8 @@
         "additionalProperties": false,
         "properties": {
           "kind": {"enum": ["deny"]},
-          "matches": {"type": "string"}
+          "matches": {"type": "string"},
+          "tool": {"type": "string", "description": "The tool the rule is on, or several joined by |. Bash when not set. A rule on all of a tool holds only for that tool."}
         }
       }
     },
@@ -93,6 +110,7 @@
         "properties": {
           "event": {"type": "string"},
           "kind": {"enum": ["command_guard"]},
+          "tool": {"type": "string", "description": "The tool the hook must cover, or several joined by |, any of which will do. Bash when not set."},
           "command_matches": {"type": "string", "description": "A regex over the hook's command, which is clipped to 240 characters and redacted. Without it a command_guard never holds."}
         }
       }

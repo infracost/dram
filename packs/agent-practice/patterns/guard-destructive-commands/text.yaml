@@ -1,0 +1,31 @@
+name: Guard destructive commands
+summary: Make the agent ask before it deletes files or rewrites history.
+
+preview_note: >
+  This pattern is in preview. It can be wrong, and its results stay on this
+  machine.
+
+report:
+  seen: >
+    No destructive command ran unguarded.
+  not_seen: >
+    {count} destructive commands ran with nothing to stop them.
+  continuous: >
+    A deny rule or a hook refuses destructive commands.
+  slipped: >
+    A destructive command ran unguarded again, in {session}.
+
+next_step: >
+  Add deny rules for rm -rf, git push --force and git reset --hard.
+
+advice: >
+  rm -rf, a force push and a hard reset cannot be undone from the agent's
+  side. A guard turns each one into a question you answer.
+
+interrupt: >
+  This command cannot be undone.
+
+fix_prompt: >
+  Add permission deny rules to my Claude settings for Bash(rm -rf:*),
+  Bash(git push --force:*), Bash(git push -f:*) and Bash(git reset --hard:*).
+  Show me the rules before you write them.

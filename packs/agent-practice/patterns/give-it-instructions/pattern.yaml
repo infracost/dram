@@ -1,0 +1,27 @@
+id: infracost/give-it-instructions
+version: 1
+
+# Preview: it passes its evaluation cases but has not yet been held to the
+# done-when bar in README.md on real histories. Preview results stay on this
+# machine and never reach a team view.
+status: preview
+
+group: context
+rung: 1
+
+# A project case, judged once against the setup as read now. It never judges
+# past sessions: adding CLAUDE.md today makes the project met, not every
+# session before it.
+detection:
+  code:
+    - block: instructions_file
+      id: no-instructions
+
+seen:
+  when: the project, or the account its sessions ran under, has an instructions file
+
+# No mechanism: it would be the same file the check looks for, so continuous
+# would add nothing.
+
+opportunities: true
+enabled: true

@@ -177,3 +177,23 @@ func TestStopHookCountIsBounded(t *testing.T) {
 	r := parseFacts(t, "claude", "/claude/s.jsonl", claudeRecord("s", "2026-09-25T00:00:00Z", `"type":"system","subtype":"stop_hook_summary","hookCount":2000000000`))
 	assert.Len(t, r.Facts, maxStopHooks)
 }
+
+func TestClaudeWorktreeFacts(t *testing.T) {
+	r := parseFacts(t, "claude", "/claude/s.jsonl",
+		claudeRecord("w1", "2026-09-25T00:00:00Z", `"type":"attachment","attachment":{"type":"environment","snapshot":{"workingDirectory":"/repo","isWorktree":false,"isGitRepo":true}}`),
+		claudeRecord("w2", "2026-09-25T00:00:01Z", `"type":"attachment","attachment":{"type":"environment","snapshot":{"workingDirectory":"/repo/.claude/worktrees/x","isWorktree":true}}`),
+		// No isWorktree field, and a worktree-state record with no timestamp, give no fact.
+		claudeRecord("w3", "2026-09-25T00:00:02Z", `"type":"attachment","attachment":{"type":"environment","snapshot":{"workingDirectory":"/repo"}}`),
+		`{"type":"worktree-state","worktreeSession":{"worktreePath":"/repo/.claude/worktrees/x"},"sessionId":"s"}`,
+	)
+	var got []bool
+	for _, f := range r.Facts {
+		require.Equal(t, collected.FactWorktree, f.Kind)
+		require.NotNil(t, f.Worktree)
+		got = append(got, *f.Worktree)
+	}
+	assert.Equal(t, []bool{false, true}, got)
+	b, err := json.Marshal(r.Facts)
+	require.NoError(t, err)
+	assert.NotContains(t, string(b), "/repo", "a worktree fact keeps no path")
+}

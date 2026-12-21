@@ -1,0 +1,50 @@
+id: infracost/guard-destructive-commands
+version: 1
+
+# Preview: it passes its evaluation cases but has not yet been held to the
+# done-when bar in README.md on real histories. Preview results stay on this
+# machine and never reach a team view.
+status: preview
+
+group: safety
+rung: 3
+
+# A call case: each destructive command that ran. A command a deny rule or a
+# hook refused is not a miss. With later_present the pattern is never met by
+# hand; only a mechanism takes it to continuous.
+detection:
+  code:
+    - block: tool_call_sequence
+      id: destructive-ran
+      # rm and git only at the start of a line or command, so grep "rm -rf"
+      # does not fire. rm needs recursive and force, in one flag or two.
+      later:
+        command_matches: '(?m)(^[ \t]*|[;&|]\s*|\bsudo\s+|\b(then|do|else)\s+)(rm(\s+-{1,2}[\w-]+)*\s+(-\w*(r\w*f|f\w*r)\w*|(-\w*[rR]\w*|--recursive)(\s+-{1,2}[\w-]+)*\s+(-\w*f\w*|--force)|(-\w*f\w*|--force)(\s+-{1,2}[\w-]+)*\s+(-\w*[rR]\w*|--recursive))(\s|$)|git(\s+-C\s+\S+)?\s+push\b.*\s(--force|-f|\+\S+)(\s|$)|git(\s+-C\s+\S+)?\s+reset\s+--hard\b)|(?i:\bdrop\s+(table|database)\b)'
+      fires_when: later_present
+      ran_only: true
+
+seen:
+  when: a guard refused the destructive command before it ran
+
+continuous:
+  mechanisms:
+    - block: permission_rule
+      id: deny-destructive
+      kind: deny
+      matches: '^(rm|rm -rf|rm -fr|rm -r|git push|git push --force|git push -f|git reset|git reset --hard)$'
+    - block: hook_configured
+      id: destructive-guard-hook
+      event: PreToolUse
+      kind: command_guard
+      command_matches: '(?i)(destructive|dangerous|guard|safety)'
+  held:
+    applies_when: the agent runs a destructive command
+    holds_when: a deny rule or a hook refused it
+    not_holding_when: the command ran
+
+automate: >
+  A deny rule or a PreToolUse guard refuses the command in every session, so
+  a deleted directory or a rewritten branch needs a person to say yes.
+
+opportunities: true
+enabled: true

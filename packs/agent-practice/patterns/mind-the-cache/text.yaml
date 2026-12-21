@@ -1,0 +1,30 @@
+name: Mind the cache
+summary: Long breaks and mid-session model switches send the whole context again.
+
+preview_note: >
+  This pattern is in preview. It can be wrong, and its results stay on this
+  machine.
+
+report:
+  seen: >
+    {cases} of {applicable} sessions kept their cache warm.
+  not_seen: >
+    {count} sessions rebuilt their cache 3 or more times after a break or a
+    model switch.
+
+next_step: >
+  After a long break, start a fresh session with a short handoff instead of
+  resuming a long one.
+
+advice: >
+  The provider keeps a session's context in a cache for a few minutes. After
+  a longer break, or a switch to another model, the next call sends the whole
+  context again at the full input price.
+
+interrupt: >
+  This session has rebuilt its cache several times.
+
+fix_prompt: >
+  Write a short handoff for this session: the goal, what is done, what is
+  next and the files that matter. Keep it under 30 lines so a fresh session
+  can start from it.

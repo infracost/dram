@@ -1,0 +1,47 @@
+id: infracost/gate-done
+version: 1
+
+# Preview: it passes its evaluation cases but has not yet been held to the
+# done-when bar in README.md on real histories. Preview results stay on this
+# machine and never reach a team view.
+status: preview
+
+group: verification
+rung: 1
+
+# A call case: each commit or pull request the agent made. A commit a hook or
+# rule refused is not a miss, and with ran_only a test that failed does not
+# gate one.
+detection:
+  code:
+    - block: tool_call_sequence
+      id: done-without-checks
+      later:
+        command_matches: '\bgit(\s+-C\s+\S+)?\s+commit\b|\bgh\s+pr\s+create\b'
+      earlier:
+        command_matches: '\b(go\s+(test|vet)|golangci-lint|pytest|ruff|mypy|cargo\s+(test|clippy)|(npm|pnpm|yarn|bun)(\s+run)?\s+(test|lint|check|typecheck)|npx\s+(tsc|eslint|vitest|jest)|tsc|eslint|make\s+(test|lint|check)|rspec|mvn\s+(test|verify)|(\./)?gradlew?\s+(test|check))\b'
+      within_turns: 10
+      fires_when: earlier_missing
+      ran_only: true
+
+seen:
+  when: a test or lint command passed in the session before the commit or pull request
+
+continuous:
+  mechanisms:
+    - block: hook_configured
+      id: stop-hook-checks
+      event: Stop
+      kind: command_guard
+      command_matches: '(?i)(test|lint|check|verify)'
+  held:
+    applies_when: the agent ends its turn
+    holds_when: a Stop hook ran the project's checks first
+    not_holding_when: the agent stopped with no check run
+
+automate: >
+  A Stop hook runs the checks every time the agent says it is done, in every
+  session, so nobody has to remember to ask.
+
+opportunities: true
+enabled: true

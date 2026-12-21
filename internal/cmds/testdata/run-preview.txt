@@ -9,6 +9,15 @@
 ╰──────────────────────────────────────────────────────────────────────────────────────────────╯
   Sessions to read  12
   Turns to check  16
+  infracost/agent-practice 0.1.0  8 patterns would run
+    · infracost/gate-done
+    · infracost/gate-each-step
+    · infracost/give-it-instructions
+    · infracost/guard-destructive-commands
+    · infracost/isolate-the-run
+    · infracost/keep-secrets-out
+    · infracost/mind-the-cache
+    · infracost/scope-permissions
   infracost/iac 0.3.0  5 patterns would run
     · infracost/dont-drift
     · infracost/dont-widen-access

@@ -1,0 +1,16 @@
+{
+  "activity": {
+    "window": {"start": "2026-11-04T09:00:00Z", "end": "2026-11-04T18:00:00Z"},
+    "sessions": [{
+      "meta": {"session_id": "wren-2", "source": "codex", "cwd": "/home/dana/code/wren"},
+      "title": "Port the importer",
+      "tokens": {},
+      "work_records": [{"id": "wren-2-w", "intent": "", "tokens": null, "evidence_ids": ["w2-p1", "w2-c1"]}]
+    }]
+  },
+  "evidence": [
+    {"id": "w2-p1", "role": "user", "prompt": true, "ref": null, "text": "Port the CSV importer to the new schema.", "timestamp": "2026-11-04T09:00:00Z"},
+    {"id": "w2-c1", "role": "tool_call", "ref": null, "text": "shell {\"command\":[\"bash\",\"-lc\",\"ls\"]}", "timestamp": "2026-11-04T09:01:00Z"}
+  ],
+  "usage": []
+}

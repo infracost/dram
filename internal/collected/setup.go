@@ -16,13 +16,17 @@ type Setup struct {
 
 // Config is what one account or project sets up that a mechanism can be.
 // Managed names the managed policy source a Claude account's deny rules and
-// hooks include.
+// hooks include. Instructions says an instructions file is there, and
+// UnscopedAllow that an allow rule names all of Bash; the rules themselves
+// are not kept, because they can hold hosts, paths and tokens.
 type Config struct {
-	CI      []CIHit   `json:"ci,omitzero"`
-	Deny    []string  `json:"deny,omitzero"`
-	Hooks   []Hook    `json:"hooks,omitzero"`
-	Managed string    `json:"managed,omitempty"`
-	Files   []FileHit `json:"files,omitzero"`
+	CI            []CIHit   `json:"ci,omitzero"`
+	Deny          []string  `json:"deny,omitzero"`
+	Hooks         []Hook    `json:"hooks,omitzero"`
+	Managed       string    `json:"managed,omitempty"`
+	Files         []FileHit `json:"files,omitzero"`
+	Instructions  bool      `json:"instructions,omitempty"`
+	UnscopedAllow bool      `json:"unscoped_allow,omitempty"`
 }
 
 // FileHit is a glob, and optionally a line regex, that at least one of the
