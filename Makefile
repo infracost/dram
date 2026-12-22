@@ -33,6 +33,13 @@ stage: build ## Lay out dist/dram as an organization installs it: the plugin wit
 	rm -rf dist/dram
 	sh scripts/stage_release.sh bin/dram dist/dram
 
+.PHONY: demo
+demo: ## Rebuild the demo workspace and record docs/recording/dram.gif (needs vhs; asks you to log in the first time; see docs/recording/README.md)
+	docs/recording/build.sh
+	docs/recording/login.sh
+	python3 -I docs/recording/tools/tape.py docs/recording/dram.tape dist/demo/dram.tape
+	vhs dist/demo/dram.tape
+
 .PHONY: lint-install
 lint-install: ## Install golangci-lint
 	go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest

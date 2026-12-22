@@ -1,14 +1,23 @@
 # Dram
 
-Your coding agent already keeps a record of every session on disk. Dram reads
-that record and tells you what to change so the agent gets things right sooner
-and costs less.
+**A linter for _how you use_ AI**. Inspect your coding sessions for recurring
+mistakes, inefficient workflows and missing agent instructions. Get actionable
+fixes.
 
 Most of what slows an agent down shows up again and again in your history: the
 same correction typed every week, a repo with no instructions, a workflow you
 run by hand, a large model on small jobs, a run with every permission
 bypassed. Dram finds these patterns and turns each one into a change you can
 make in a minute.
+
+What Dram looks for comes in [packs](#packs): sets of practices you can read.
+Dram has its own built in, and you can add more from anyone who publishes one,
+or write your own. For example, to add the `glenngillen/core` pack:
+
+```sh
+dram pack registry add glenngillen/dram-packs
+dram pack install glenngillen/core --trust
+```
 
 ![dram recommendations lists 4 changes and shows each one in full](docs/recording/recommendations.gif)
 
@@ -226,12 +235,15 @@ budget and how refreshes are paced.
 A pack is a set of practices: the prompt text and rules that Dram runs over
 your sessions. You can read everything a practice checks. Dram has built-in
 packs from Infracost. You can also add packs from other repositories or from a
-local directory.
+local directory. For example, to add the `glenngillen/core` pack from
+[glenngillen/dram-packs](https://github.com/glenngillen/dram-packs):
 
 ```sh
-dram pack registry add <owner>/<repo>
-dram pack install <pack-id>
+dram pack registry add glenngillen/dram-packs
+dram pack install glenngillen/core --trust
 ```
+
+`--trust` is needed because the pack isn't from Infracost; see [Trust](#trust).
 
 ### Trust
 
