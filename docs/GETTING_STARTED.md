@@ -1,7 +1,7 @@
 # Getting started
 
 This guide builds `dram` from source. To install a release instead, see
-[Install](../README.md#install) in the README.
+[Get started](../README.md#get-started) in the README.
 
 You need:
 
