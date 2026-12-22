@@ -38,7 +38,7 @@ dram pack install glenngillen/core --trust
   budget.
 
 Your sessions stay on your machine. When a check needs a model, Dram calls it
-through your own agent CLI and login. Infracost never receives your sessions.
+through your own agent CLI and login. We never receive your sessions.
 
 ## Get started
 
@@ -181,25 +181,25 @@ Dram reviews your sessions every 6 hours while your machine is awake. Run
 
 ## Supported agents
 
-| Agent | Sessions reviewed | In-session plugin |
-| --- | --- | --- |
-| Claude Code | Yes | Yes |
-| Codex | Yes | Not yet |
-| Copilot | Yes | Not yet |
+| Agent       | Sessions reviewed | In-session plugin |
+| ----------- | ----------------- | ----------------- |
+| Claude Code | Yes               | Yes               |
+| Codex       | Yes               | Not yet           |
+| Copilot     | Yes               | Not yet           |
 
 ## Commands
 
-| Command | What it does |
-| --- | --- |
-| `dram setup` | Choose which agents and profiles to review, and turn background reviews and telemetry on or off. Run it again to change what you chose. |
-| `dram run` | Review your sessions now. At most once a day, a run also refreshes recommendations, which can call your agent's model. `--preview` shows what would run without running it. `--no-save` calls no model. |
-| `dram recommendations` | List recommendations. `show N` shows one in full, `fix ID` prints its prompt, and `dismiss ID` hides it. `refresh` looks for new ones now. `recs` is a short form of this command. |
-| `dram report` | Show the report the last run saved. This command makes no model calls. |
-| `dram schedule on\|off` | Install or remove the background review. With no argument, it shows the current schedule. |
-| `dram config list\|get\|set` | Read and change settings. See [Configuration](#configuration). |
-| `dram pack ...` | Add, install and trust packs. See [Packs](#packs). |
-| `dram doctor` | Check agents, logs, git, the schedule and the last run. |
-| `dram login\|logout` | Log in to Infracost Cloud. You share this login with the `infracost` CLI. You don't need it to use Dram. |
+| Command                      | What it does                                                                                                                                                                                            |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dram setup`                 | Choose which agents and profiles to review, and turn background reviews and telemetry on or off. Run it again to change what you chose.                                                                 |
+| `dram run`                   | Review your sessions now. At most once a day, a run also refreshes recommendations, which can call your agent's model. `--preview` shows what would run without running it. `--no-save` calls no model. |
+| `dram recommendations`       | List recommendations. `show N` shows one in full, `fix ID` prints its prompt, and `dismiss ID` hides it. `refresh` looks for new ones now. `recs` is a short form of this command.                      |
+| `dram report`                | Show the report the last run saved. This command makes no model calls.                                                                                                                                  |
+| `dram schedule on\|off`      | Install or remove the background review. With no argument, it shows the current schedule.                                                                                                               |
+| `dram config list\|get\|set` | Read and change settings. See [Configuration](#configuration).                                                                                                                                          |
+| `dram pack ...`              | Add, install and trust packs. See [Packs](#packs).                                                                                                                                                      |
+| `dram doctor`                | Check agents, logs, git, the schedule and the last run.                                                                                                                                                 |
+| `dram login\|logout`         | Log in to Cloud.                                                                                                                                                                                        |
 
 Only `setup`, `run`, `recommendations refresh` and `schedule` spend quota or
 change your system. To see the flags for a command, run
@@ -212,11 +212,11 @@ Dram works without any configuration. All runs share one budget for model
 calls. By default, the budget is $100 over a rolling 30 days, priced at API
 rates. When the budget runs out, runs reuse earlier reviews.
 
-| Key | Meaning |
-| --- | --- |
-| `budget.usd_30d` | What Dram's model calls may cost over 30 days, at API rates. Default `100`. `0` turns off new model reviews. |
-| `budget.agent_headroom_percent` | Dram skips an agent whose plan usage is at or above this percent. Default `80`. |
-| `budget.added_percent` | The share of the budget that packs you added may spend. Built-in packs don't count toward it. Default `25`. `100` removes the cap. |
+| Key                             | Meaning                                                                                                                            |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `budget.usd_30d`                | What Dram's model calls may cost over 30 days, at API rates. Default `100`. `0` turns off new model reviews.                       |
+| `budget.agent_headroom_percent` | Dram skips an agent whose plan usage is at or above this percent. Default `80`.                                                    |
+| `budget.added_percent`          | The share of the budget that packs you added may spend. Built-in packs don't count toward it. Default `25`. `100` removes the cap. |
 
 ```sh
 dram config set budget.usd_30d 50
@@ -234,7 +234,7 @@ budget and how refreshes are paced.
 
 A pack is a set of practices: the prompt text and rules that Dram runs over
 your sessions. You can read everything a practice checks. Dram has built-in
-packs from Infracost. You can also add packs from other repositories or from a
+packs. You can also add packs from other repositories or from a
 local directory. For example, to add the `glenngillen/core` pack from
 [glenngillen/dram-packs](https://github.com/glenngillen/dram-packs):
 
@@ -243,7 +243,7 @@ dram pack registry add glenngillen/dram-packs
 dram pack install glenngillen/core --trust
 ```
 
-`--trust` is needed because the pack isn't from Infracost; see [Trust](#trust).
+`--trust` is needed because the pack isn't from the core Dram team/repo; see [Trust](#trust).
 
 ### Trust
 
@@ -273,10 +273,10 @@ packs in [`packs/`](packs/).
   on this machine for that profile, including sessions from earlier logins.
 - **What leaves your machine:** model-backed practices send parts of your
   sessions and agent setup to your agent's model through your own agent CLI and
-  login. Infracost doesn't receive them. Rule-only checks, `dram report` and
+  login. We don't receive them. Rule-only checks, `dram report` and
   `dram run --no-save` make no model calls.
-- **Telemetry:** Dram sends usage events to Infracost. It never sends prompts,
-  code, paths or what you spend. Telemetry is on by default. You can turn it off
+- **Telemetry:** Dram sends usage events to us. It never sends prompts or code.
+- Telemetry is on by default. You can turn it off
   in setup, with `dram config set telemetry off`, or by setting
   `DRAM_TELEMETRY=off` or `DO_NOT_TRACK=1`.
 
