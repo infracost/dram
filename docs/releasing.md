@@ -46,6 +46,14 @@ installer resolves the complete release from the manifest instead.
 release for the tag. A preview is a prerelease and is never marked latest.
 `infracost/dram-packs` CI downloads the CLI from the latest GitHub release.
 
+`trigger-chocolatey` starts the `Release dram` workflow in
+`infracost/chocolatey-packages` with the version. That workflow reads the
+windows/amd64 URL and SHA-256 from `dram/<version>/downloads.json`, test-installs
+the package and pushes it to Chocolatey. The job runs only for a promoted
+release, never for a preview. It gets its token from the octo-sts
+`dram-release-dispatch` trust policy in `infracost/.github`. To republish a
+version, run `Release dram` by hand from `master` with that version.
+
 Older versions cannot replace the public manifest, installer or legacy paths.
 Release versions take precedence over previews of the same version.
 When the versioned manifest exists, build jobs refuse to overwrite that
