@@ -24,15 +24,14 @@ or write your own.
 - **Evidence.** Each recommendation links to the sessions or commits behind it,
   so you can check the reasoning before you act.
 - **An estimate of the savings.** Dram estimates what each change might save per
-  month from your own history. If there is no basis for a figure, or the figure
-  is too small to matter, it shows `-`.
+  month from your own history.
 - **Confirmation.** Later reviews check whether the problem shows up less. If it
   does, the change is confirmed. If not, the recommendation reopens.
 - **Spend and budget in Claude Code.** The plugin shows this month's spend and
   your context size after each answer, and it warns you before you pass a
   budget.
 
-Your sessions stay on your machine. When a check needs a model, Dram calls it
+Your sessions stay on your machine. When a check needs a model Dram calls it
 through your own agent CLI and login. We never receive your sessions.
 
 ## Get started
@@ -112,9 +111,6 @@ dram pack install glenngillen/core --trust
 The pack isn't on Dram's allow-list, so the install needs `--trust`. Dram labels
 its recommendations as coming from an unverified pack.
 
-Wait for the first review to finish. Claude Code shows "recommendations ready"
-under its next answer. Then ask the pack for its recommendations:
-
 ```sh
 dram recommendations refresh
 ```
@@ -167,7 +163,7 @@ notarized for macOS.
    during setup, along with local git history.
 2. It runs packs of checks, called practices, over your recent sessions. Rule
    checks run locally and cost nothing. Model-backed checks go through your own
-   agent CLI and count against Dram's budget.
+   agent CLI.
 3. It records a recommendation for each case it finds. The recommendation names
    the practice and cites the sessions behind it.
 
