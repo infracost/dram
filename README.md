@@ -19,7 +19,7 @@ dram pack registry add glenngillen/dram-packs
 dram pack install glenngillen/core --trust
 ```
 
-![dram recommendations lists 4 changes and shows each one in full](docs/recording/recommendations.gif)
+![dram setup, then in Claude Code: open a recommendation, press fix, and Claude makes the change](docs/recording/dram.gif)
 
 ## What you get
 
