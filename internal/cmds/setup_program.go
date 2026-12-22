@@ -397,9 +397,11 @@ func (m *setupProgram) View() string {
 }
 
 // runProgram runs setup's program on the terminal; tests replace it to feed
-// keys without one.
+// keys without one. Bubble Tea opens the terminal itself when stdin isn't one,
+// as from the install script. tea.WithInputTTY would open it every time, and on
+// Windows closing that second handle blocks until the next key press.
 var runProgram = func(m *setupProgram) error {
-	_, err := tea.NewProgram(m, tea.WithContext(m.ctx), tea.WithInputTTY(), tea.WithOutput(os.Stderr)).Run()
+	_, err := tea.NewProgram(m, tea.WithContext(m.ctx), tea.WithOutput(os.Stderr)).Run()
 	if err != nil && m.ctx.Err() != nil {
 		return errSetupCancelled
 	}
