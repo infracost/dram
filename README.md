@@ -199,7 +199,6 @@ Dram reviews your sessions every 6 hours while your machine is awake. Run
 | `dram config list\|get\|set` | Read and change settings. See [Configuration](#configuration).                                                                                                                                          |
 | `dram pack ...`              | Add, install and trust packs. See [Packs](#packs).                                                                                                                                                      |
 | `dram doctor`                | Check agents, logs, git, the schedule and the last run.                                                                                                                                                 |
-| `dram login\|logout`         | Log in to Cloud.                                                                                                                                                                                        |
 
 Only `setup`, `run`, `recommendations refresh` and `schedule` spend quota or
 change your system. To see the flags for a command, run
