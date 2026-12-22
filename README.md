@@ -49,12 +49,6 @@ awake. Run `dram schedule off` to stop the reviews.
 
 ## Install
 
-**Homebrew** (macOS and Linux):
-
-```sh
-brew install infracost/tap/dram
-```
-
 **Install script** (macOS and Linux). This downloads and runs
 [`scripts/install.sh`](scripts/install.sh) from the latest release. In a
 terminal, it starts `dram setup` for you:
@@ -69,11 +63,14 @@ curl -fsSL https://releases.infracost.io/dram/install.sh | sh
 go install github.com/infracost/dram/cmd/dram@latest
 ```
 
-You don't need an account to use Dram. Platform downloads, checksums and
-Windows steps are in the
-[installation guide](https://www.infracost.io/docs/dram/). To build from source,
-see [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md). Dram is not yet signed
-or notarized for macOS.
+**Release archive** (macOS, Linux and Windows). Download the archive for your
+platform from the URLs and checksums listed in
+[downloads.json](https://releases.infracost.io/dram/downloads.json). Unpack it
+somewhere permanent, then run `plugin/bin/dram setup` from that folder.
+
+You don't need an account to use Dram. To build from source, see
+[docs/GETTING_STARTED.md](docs/GETTING_STARTED.md). Dram is not yet signed or
+notarized for macOS.
 
 ## Quick start
 

@@ -16,7 +16,7 @@ Mods run in Claude Code's terminal, the VS Code extension and the Desktop app's 
 
 ## Install it for yourself
 
-Each release archive is a folder holding this plugin, with `dram` in its `bin` folder, and a marketplace that lists it. Unpack it somewhere permanent, or install it with Homebrew or the installer, then:
+Each release archive is a folder holding this plugin, with `dram` in its `bin` folder, and a marketplace that lists it. Unpack it somewhere permanent, or install it with the install script, then:
 
 ```sh
 dram setup

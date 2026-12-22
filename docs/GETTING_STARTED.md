@@ -1,7 +1,7 @@
 # Getting started
 
-This guide builds `dram` from source. To install a release instead, follow
-the [installation guide](https://www.infracost.io/docs/dram/).
+This guide builds `dram` from source. To install a release instead, see
+[Install](../README.md#install) in the README.
 
 You need:
 
