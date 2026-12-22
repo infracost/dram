@@ -4,6 +4,8 @@
 mistakes, inefficient workflows and missing agent instructions. Get actionable
 fixes.
 
+![dram setup, then in Claude Code: open a recommendation, press fix, and Claude makes the change](docs/recording/dram.gif)
+
 Most of what slows an agent down shows up again and again in your history: the
 same correction typed every week, a repo with no instructions, a workflow you
 run by hand, a large model on small jobs, a run with every permission
@@ -12,14 +14,7 @@ make in a minute.
 
 What Dram looks for comes in [packs](#packs): sets of practices you can read.
 Dram has its own built in, and you can add more from anyone who publishes one,
-or write your own. For example, to add the `glenngillen/core` pack:
-
-```sh
-dram pack registry add glenngillen/dram-packs
-dram pack install glenngillen/core --trust
-```
-
-![dram setup, then in Claude Code: open a recommendation, press fix, and Claude makes the change](docs/recording/dram.gif)
+or write your own.
 
 ## What you get
 
