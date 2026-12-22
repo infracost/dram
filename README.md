@@ -1,14 +1,53 @@
 # Dram
 
-`dram` reviews your local AI coding agent history and recommends changes that
-make your AI use faster or cheaper. It is a standalone executable, and it does
-not depend on or change an installed `infracost`.
+Your coding agent already keeps a record of every session on disk. Dram reads
+that record and tells you what to change so the agent gets things right sooner
+and costs less.
+
+Most of what slows an agent down shows up again and again in your history: the
+same correction typed every week, a repo with no instructions, a workflow you
+run by hand, a large model on small jobs, a run with every permission
+bypassed. Dram finds these patterns and turns each one into a change you can
+make in a minute.
 
 ![dram recommendations lists 4 changes and shows each one in full](docs/recording/recommendations.gif)
 
-## Install
+## What you get
 
-Choose 1 of these options, then run `dram setup`.
+- **Specific changes.** Each recommendation is a concrete edit: a line
+  for your repo's instructions, a skill, a script, a hook, a setting or a
+  different model. It comes with a prompt your agent can run to make the change.
+- **Evidence.** Each recommendation links to the sessions or commits behind it,
+  so you can check the reasoning before you act.
+- **An estimate of the savings.** Dram estimates what each change might save per
+  month from your own history. If there is no basis for a figure, or the figure
+  is too small to matter, it shows `-`.
+- **Confirmation.** Later reviews check whether the problem shows up less. If it
+  does, the fix is confirmed. If not, the recommendation reopens.
+- **Spend and budget in Claude Code.** The plugin shows this month's spend and
+  your context size after each answer, and it warns you before you pass a
+  budget.
+
+Your sessions stay on your machine. When a check needs a model, Dram calls it
+through your own agent CLI and login. Infracost never receives your sessions.
+
+## How it works
+
+1. Dram reads the session files on disk for the agents and profiles you select
+   during setup, along with local git history.
+2. It runs packs of checks, called practices, over your recent sessions. Rule
+   checks run locally and cost nothing. Model-backed checks go through your own
+   agent CLI and count against Dram's budget.
+3. It records a recommendation for each case it finds. The recommendation names
+   the practice and cites the sessions behind it.
+4. In Claude Code, run `/dram` to go through your recommendations. You can fix
+   each one with your agent's help, copy its prompt, snooze it or dismiss it. In
+   a terminal, run `dram recommendations`.
+
+After setup, Dram reviews your sessions every 6 hours while your machine is
+awake. Run `dram schedule off` to stop the reviews.
+
+## Install
 
 **Homebrew** (macOS and Linux):
 
@@ -17,20 +56,12 @@ brew install infracost/tap/dram
 ```
 
 **Install script** (macOS and Linux). This downloads and runs
-[`scripts/install.sh`](scripts/install.sh) from the latest release:
+[`scripts/install.sh`](scripts/install.sh) from the latest release. In a
+terminal, it starts `dram setup` for you:
 
 ```sh
 curl -fsSL https://releases.infracost.io/dram/install.sh | sh
 ```
-
-To run the script from a clone of this repository:
-
-```sh
-sh scripts/install.sh
-```
-
-Both commands install the latest release bundle, not a build of your clone.
-In a terminal, the script starts `dram setup` for you.
 
 **Go** (the executable only, without the Claude Code plugin):
 
@@ -38,92 +69,133 @@ In a terminal, the script starts `dram setup` for you.
 go install github.com/infracost/dram/cmd/dram@latest
 ```
 
-- Platform downloads, checksums and plugin setup: the
-  [installation guide](https://www.infracost.io/docs/dram/).
-- Build from source: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md).
-- The release bundle has the executable at `plugin/bin/dram`.
-- Dram does not yet have macOS Developer ID signing or notarization. Runtime
-  support on other platforms is not verified.
+You don't need an account to use Dram. Platform downloads, checksums and
+Windows steps are in the
+[installation guide](https://www.infracost.io/docs/dram/). To build from source,
+see [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md). Dram is not yet signed
+or notarized for macOS.
 
-## Use
+## Quick start
 
 ```sh
-dram setup                  # set up Dram, or see and change what you chose
-dram run                    # build a new report now (reads logs, calls a model)
-dram recommendations        # changes worth making; show N has the sessions behind one
-dram schedule on|off        # install or remove the background run; no argument shows it
-dram config list|get|set    # read and change settings
-dram doctor                 # check agents, logs, git, schedule and last run
+dram setup
 ```
+
+Setup lists the agents it found with a session count for each, and selects all
+of them by default. If an agent has more than one profile, such as a work login
+and a personal login, you choose which ones to include. Setup then installs the
+Claude Code plugin, turns on background reviews and starts your first review.
+
+Open Claude Code. While the first review runs, the status under each answer says
+so. When the review finishes, run:
+
+```text
+/dram
+```
+
+Recommendations from your Codex and Copilot sessions also appear there.
+
+## Supported agents
+
+| Agent | Sessions reviewed | In-session plugin |
+| --- | --- | --- |
+| Claude Code | Yes | Yes |
+| Codex | Yes | Not yet |
+| Copilot | Yes | Not yet |
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `dram setup` | Choose which agents and profiles to review, and turn background reviews and telemetry on or off. Run it again to change what you chose. |
+| `dram run` | Review your sessions now. At most once a day, a run also refreshes recommendations, which can call your agent's model. `--preview` shows what would run without running it. `--no-save` calls no model. |
+| `dram recommendations` | List recommendations. `show N` shows one in full, `fix ID` prints its prompt, and `dismiss ID` hides it. `refresh` looks for new ones now. `recs` is a short form of this command. |
+| `dram report` | Show the report the last run saved. This command makes no model calls. |
+| `dram schedule on\|off` | Install or remove the background review. With no argument, it shows the current schedule. |
+| `dram config list\|get\|set` | Read and change settings. See [Configuration](#configuration). |
+| `dram pack ...` | Add, install and trust packs. See [Packs](#packs). |
+| `dram doctor` | Check agents, logs, git, the schedule and the last run. |
+| `dram login\|logout` | Log in to Infracost Cloud. You share this login with the `infracost` CLI. You don't need it to use Dram. |
 
 Only `setup`, `run`, `recommendations refresh` and `schedule` spend quota or
-change the system.
+change your system. To see the flags for a command, run
+`dram <command> --help`. More detail is in
+[docs/recommendations.md](docs/recommendations.md).
 
-- `run --preview` shows what would run first.
-- `run` checks your logs against the installed packs. Then, at most once a
-  day, it refreshes recommendations, which can call your agent's model.
-- `run --no-save` calls no model.
+## Configuration
 
-Use your own agents, and only on a machine whose history you may review.
+Dram works without any configuration. All runs share one budget for model
+calls. By default, the budget is $100 over a rolling 30 days, priced at API
+rates. When the budget runs out, runs reuse earlier reviews.
 
-## Privacy
-
-Dram reads your agent history and local git on this machine. Session chunks go
-to your agent's model through your own agent CLI, not to Infracost. Telemetry
-goes to Infracost and is on by default. It never includes prompts, code, paths
-or what you spend. Turn it off with `dram config set telemetry off` or
-`DO_NOT_TRACK=1`.
-
-[PRIVACY.md](PRIVACY.md) lists what each event holds, and how to keep personal
-sessions out of reviews.
-
-## How a review works
-
-A model reviews chunks of your sessions for direction, oversight, steering and
-leverage, and records a recommendation per case. Local evidence supports the
-review: token usage, recurring workflows, and whether your commits were merged
-and kept. Every recommendation cites the sessions or commits behind it.
-
-## Recommendations
-
-`dram recommendations refresh` reads your last 2 weeks and what your agents
-have set up. It asks each account's agent once for changes that make your AI
-use faster or cheaper: an instruction, a skill, a script, a hook, a setting or
-a model.
-
-- Code checks each change against your history and calculates what it might
-  save. A figure with no basis, or too small to matter, shows as `-`.
-- An account whose history and setup have not changed is not asked again.
-- Background runs refresh at most once a day, in the time they have left.
-- Later refreshes confirm a fix when its problem shows up less.
+| Key | Meaning |
+| --- | --- |
+| `budget.usd_30d` | What Dram's model calls may cost over 30 days, at API rates. Default `100`. `0` turns off new model reviews. |
+| `budget.agent_headroom_percent` | Dram skips an agent whose plan usage is at or above this percent. Default `80`. |
+| `budget.added_percent` | The share of the budget that packs you added may spend. Built-in packs don't count toward it. Default `25`. `100` removes the cap. |
 
 ```sh
-dram recommendations                 # the list; --all adds fixed and dismissed
-dram recommendations show NUMBER|ID  # one in full: the sessions behind it and the prompt that fixes it
-dram recommendations fix ID          # print that prompt and mark it in progress
-dram recommendations dismiss ID      # or done, or restore
-dram recommendations refresh         # find new ones
+dram config set budget.usd_30d 50
 ```
 
-Details: [docs/recommendations.md](docs/recommendations.md).
-
-## Background runs and budget
-
-`setup` turns on a background run every 6 hours. All runs share one budget,
-`budget.usd_30d`: $100 over a rolling 30 days by default, priced at API rates.
-When the budget is used up, runs reuse earlier reviews.
-
+Spend figures are notional. Dram prices each model call at public API rates so
+you can see what reviews use. Your actual bill comes from your agent provider
+under your own plan. To set the Claude Code plugin's monthly budget, warnings
+and hints, use `/config` in Claude Code. The options are listed in the
+[plugin README](plugin/README.md).
 [docs/background-runs.md](docs/background-runs.md) covers the schedule, the
 budget and how refreshes are paced.
 
-## Claude Code plugin
+## Packs
 
-[`plugin/`](plugin/README.md) shows your budget, context and a summary of your
-spend and practices while you work. It reads them through the `dram`
-executable. Every release archive holds both, with a marketplace that lists
-the plugin, so 1 folder installs them for 1 developer or for a whole
-organization through managed settings. `dram setup` adds the plugin to Claude
-Code, and updates it when you run setup again after an upgrade.
+A pack is a set of practices: the prompt text and rules that Dram runs over
+your sessions. You can read everything a practice checks. Dram has built-in
+packs from Infracost. You can also add packs from other repositories or from a
+local directory.
+
+```sh
+dram pack registry add <owner>/<repo>
+dram pack install <pack-id>
+```
+
+### Trust
+
+Packs contain prompt text that Dram sends to a model, so Dram checks where a
+pack came from before it loads the pack:
+
+- Built-in packs, local directories and repositories that an admin allows load
+  normally.
+- Packs from any other repository are **unverified**. They don't run until you
+  opt in with `dram pack trust <id>`, or install them with `--trust`.
+- Unverified packs can't use the `infracost/` ID scope, so they can't replace a
+  built-in pack.
+- Dram treats a pack pinned to a commit hash as unverified, even if it comes from
+  an allowed repository. Pin a branch or tag instead.
+
+A project can pin packs in `.dram/packs.yaml`. That file only requests packs. A
+cloned repository can't vouch for its own prompts, so Dram stores trust on your
+machine and never in the project.
+
+To write a pack, see [docs/pack-schema.md](docs/pack-schema.md) and the built-in
+packs in [`packs/`](packs/).
+
+## Privacy and data
+
+- **What Dram reads:** session files for the agents and profiles you select, and
+  local git history. If you select a profile, Dram can read every session stored
+  on this machine for that profile, including sessions from earlier logins.
+- **What leaves your machine:** model-backed practices send parts of your
+  sessions and agent setup to your agent's model through your own agent CLI and
+  login. Infracost doesn't receive them. Rule-only checks, `dram report` and
+  `dram run --no-save` make no model calls.
+- **Telemetry:** Dram sends usage events to Infracost. It never sends prompts,
+  code, paths or what you spend. Telemetry is on by default. You can turn it off
+  in setup, with `dram config set telemetry off`, or by setting
+  `DRAM_TELEMETRY=off` or `DO_NOT_TRACK=1`.
+
+[PRIVACY.md](PRIVACY.md) lists what each event contains, and explains how to
+keep personal sessions out of reviews. Use Dram only on a machine whose history
+you're allowed to review.
 
 ## Develop
 
@@ -144,4 +216,4 @@ To report a vulnerability, follow [SECURITY.md](SECURITY.md).
 
 ## License
 
-[Apache 2.0](LICENSE)
+[Apache 2.0](LICENSE). Dram is made by Infracost.
