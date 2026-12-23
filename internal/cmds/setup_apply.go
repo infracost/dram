@@ -35,7 +35,6 @@ func applySteps(g *globals, c, before setupChoices, agents []agent.Presence) ([]
 	// A first run saves every choice on the summary. After that setup saves
 	// only what the person changed, so a setting they never saw stays as it is.
 	saveSelection := !before.Saved || !sameSelection(c.Plan, before.Plan)
-	saveTelemetry := c.TelemetryEnv == "" && (!before.Saved || c.Telemetry != before.Telemetry)
 	pluginLabel, pluginUndone := "Adding the Dram plugin to Claude Code", "Dram plugin not added to Claude Code"
 	if !c.Plugin {
 		pluginLabel, pluginUndone = "Removing the Dram plugin from Claude Code", "Dram plugin not removed from Claude Code"
@@ -58,21 +57,10 @@ func applySteps(g *globals, c, before setupChoices, agents []agent.Presence) ([]
 	steps := []setupStep{
 		{
 			label: "Saving your settings", undone: "Settings not saved", done: "Saved your settings", atomic: true,
-			skip: func() bool { return !saveSelection && !saveTelemetry },
+			skip: func() bool { return !saveSelection },
 			run: func(context.Context) error {
 				if saveSelection {
 					if _, err := saveSetup(w, c.Plan); err != nil {
-						return err
-					}
-				}
-				if saveTelemetry {
-					if err := config.UpdateSettings(w.Path, func(s *config.Settings) error {
-						s.Telemetry = "off"
-						if c.Telemetry {
-							s.Telemetry = "on"
-						}
-						return nil
-					}); err != nil {
 						return err
 					}
 				}

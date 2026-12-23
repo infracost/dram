@@ -39,7 +39,8 @@ func (g *globals) finishTelemetry(ctx context.Context) {
 	consent := func() telemetry.Status {
 		s, err := config.LoadSettings(state)
 		if err != nil {
-			return telemetry.Status{Mode: telemetry.Unanswered}
+			// Settings that can't be read may hold an opt-out, so send nothing.
+			return telemetry.Status{Mode: telemetry.Off}
 		}
 		return telemetryConsent(s)
 	}

@@ -28,8 +28,8 @@ Infracost does not see them, and runs use your agent's quota.
 
 ## What goes to Infracost
 
-Telemetry is on by default. `setup` says so before it changes anything, and
-you can turn it off there.
+Telemetry is on by default, from the first `dram` command, unless you turn it
+off. See [Turn telemetry off](#turn-telemetry-off).
 
 Events say what happened:
 
@@ -68,7 +68,6 @@ shared ID exists, Dram uses its own install ID.
 
 Use one of these:
 
-- Run `dram setup` again.
 - Run `dram config set telemetry off`.
 - Set `DO_NOT_TRACK=1`.
 

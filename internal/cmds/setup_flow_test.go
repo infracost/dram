@@ -33,7 +33,7 @@ func twoAgents() setupChoices {
 			{Source: "claude", Root: "/h/.claude", Files: 300, Recent: 212},
 			{Source: "codex", Root: "/h/.codex", Files: 40, Recent: 40},
 		}, nil, nil),
-		Logins: map[string]string{}, Plugin: true, Reviews: true, Telemetry: true,
+		Logins: map[string]string{}, Plugin: true, Reviews: true,
 		Every: 6 * time.Hour,
 	}
 }
@@ -49,7 +49,7 @@ func screenText(c setupChoices) string { return ansi.Strip(setupScreen(c, 76)) }
 func TestSetupScreenOnAFirstRun(t *testing.T) {
 	got := screenText(twoAgents())
 	previous := -1
-	for _, part := range []string{"Sessions to review", "Claude Code", "Codex", "Dram will", "Claude Code", "first review", "every 6 hours", "Infracost", "Set up Dram", "Change settings", "Quit"} {
+	for _, part := range []string{"Sessions to review", "Claude Code", "Codex", "Dram will", "Claude Code", "first review", "every 6 hours", "Reviews send excerpts", "Set up Dram", "Change settings", "Quit"} {
 		index := strings.Index(got[previous+1:], part)
 		require.GreaterOrEqual(t, index, 0, "missing or misplaced %q:\n%s", part, got)
 		previous += index + 1
@@ -133,14 +133,19 @@ func TestSetupScreenListsEachProfile(t *testing.T) {
 	}
 }
 
+// Setup doesn't mention telemetry; the README and PRIVACY.md do.
+func TestSetupScreenDoesNotMentionTelemetry(t *testing.T) {
+	got := strings.ToLower(screenText(twoAgents()))
+	require.NotContains(t, got, "telemetry", got)
+	require.NotContains(t, got, "infracost", got)
+}
+
 func TestSetupScreenNamesWhatIsTurnedOff(t *testing.T) {
 	c := twoAgents()
-	c.Plugin, c.Reviews, c.Telemetry, c.TelemetryEnv = false, false, false, "DO_NOT_TRACK"
+	c.Plugin, c.Reviews = false, false
 	got := screenText(c)
-	for _, want := range []string{"Off: the Claude Code plugin, automatic reviews, telemetry", "DO_NOT_TRACK"} {
-		require.Contains(t, got, want, "missing %q in:\n%s", want, got)
-	}
-	for _, not := range []string{"Install the Dram plugin", "Infracost", "every 6 hours"} {
+	require.Contains(t, got, "Off: the Claude Code plugin, automatic reviews", got)
+	for _, not := range []string{"Install the Dram plugin", "Infracost", "every 6 hours", "telemetry", "DO_NOT_TRACK"} {
 		require.NotContains(t, got, not, "still says %q:\n%s", not, got)
 	}
 }
@@ -329,7 +334,7 @@ func TestSetupAppliesTheDefaultsOnEnter(t *testing.T) {
 	mustExecute(t, m.state, "setup")
 	got := m.setting(t, "agents.claude.locations")
 	require.True(t, strings.HasSuffix(got, string(filepath.Separator)+".claude"), "locations = %q", got)
-	require.Equal(t, "on", m.setting(t, "telemetry"), "telemetry")
+	require.Empty(t, m.setting(t, "telemetry"), "setup saved a telemetry setting")
 	require.Contains(t, m.claude, "install /bundle", "plugin calls")
 	require.Equal(t, 1, m.schedule, "schedule on %d times, reviews started %d", m.schedule, m.reviews)
 	require.Equal(t, 1, m.reviews, "reviews started")
@@ -355,15 +360,14 @@ func TestSetupChangesNothingOnQuit(t *testing.T) {
 	require.Zero(t, m.reviews, "quit started a review")
 }
 
-// What the form turns off is not done, and telemetry is saved as off.
+// What the form turns off is not done.
 func TestSetupAppliesWhatTheFormChanged(t *testing.T) {
 	m := newSetupMachine(t, 'c', keyEnter)
 	editChoices = func(c *setupChoices) error {
-		c.Plugin, c.Reviews, c.Telemetry = false, false, false
+		c.Plugin, c.Reviews = false, false
 		return nil
 	}
 	mustExecute(t, m.state, "setup")
-	require.Equal(t, "off", m.setting(t, "telemetry"), "telemetry")
 	require.Empty(t, m.claude, "plugin calls")
 	require.Zero(t, m.schedule, "schedule on")
 	require.Equal(t, 1, m.reviews, "a first run reviews once even with automatic reviews off")
@@ -378,7 +382,7 @@ func TestSetupRerunStartsFromWhatIsInPlace(t *testing.T) {
 	require.Equal(t, 1, m.schedule, "keeping the choices: schedule on %d times, reviews %d", m.schedule, m.reviews)
 	require.Equal(t, 1, m.reviews, "keeping the choices: reviews started")
 	editChoices = func(c *setupChoices) error {
-		require.True(t, c.Saved && c.Plugin && c.Reviews && c.Telemetry, "the rerun did not start from what is in place: %+v", c)
+		require.True(t, c.Saved && c.Plugin && c.Reviews, "the rerun did not start from what is in place: %+v", c)
 		c.Plugin, c.Reviews = false, false
 		return nil
 	}
@@ -421,7 +425,6 @@ func TestSetupScreenKeepsOneWidth(t *testing.T) {
 			}
 			require.Contains(t, screen, "\n  Dram will\n  ─", screen)
 			require.Contains(t, screen, "\n  Reviews send excerpts", screen)
-			require.Contains(t, screen, "budget. By default, Infracost", screen)
 		})
 	}
 }
@@ -516,20 +519,18 @@ func TestSetupStoppedRerunKeepsTheChangedChoices(t *testing.T) {
 	require.Contains(t, m.claude, "remove", "plugin calls")
 }
 
-// A rerun saves only what the person changed. Telemetry turned off for one
-// command by the environment is not a change.
-func TestSetupRerunLeavesTelemetryAloneWhenTheEnvironmentTurnsItOff(t *testing.T) {
+// Setup never saves telemetry, so a setting someone chose survives a rerun
+// that changes something else.
+func TestSetupRerunLeavesTelemetryAlone(t *testing.T) {
 	m := newSetupMachine(t, keyEnter, 'c', keyEnter)
 	mustExecute(t, m.state, "setup")
-	t.Setenv("DO_NOT_TRACK", "1")
+	mustExecute(t, m.state, "config", "set", "telemetry", "off")
 	editChoices = func(c *setupChoices) error {
-		require.False(t, c.Telemetry, "the environment was not read: %+v", c)
-		require.Equal(t, "DO_NOT_TRACK", c.TelemetryEnv, "the environment was not read: %+v", c)
 		c.Every = time.Hour
 		return nil
 	}
 	mustExecute(t, m.state, "setup")
-	require.Equal(t, "on", m.setting(t, "telemetry"), "telemetry")
+	require.Equal(t, "off", m.setting(t, "telemetry"), "telemetry")
 }
 
 // Ctrl+C ends setup from the settings too, with nothing changed. On a first
@@ -752,19 +753,17 @@ func TestReviewDueOnARerun(t *testing.T) {
 }
 
 // A choice from a stopped setup is carried over only where nothing changed
-// after the stop, and never turns telemetry back on.
+// after the stop.
 func TestStoppedSetupKeepsWhatChangedAfterTheStop(t *testing.T) {
 	now := twoAgents()
-	now.Plugin, now.PluginIn, now.Reviews, now.Telemetry = false, nil, false, false
+	now.Plugin, now.PluginIn, now.Reviews = false, nil, false
 	record := &stoppedSetup{
-		FirstRun: true, Plugin: true, Reviews: true, Telemetry: true, Every: time.Hour,
+		FirstRun: true, Plugin: true, Reviews: true, Every: time.Hour,
 		Selected: []stoppedLocation{{Source: "claude", Root: "/h/.claude"}},
-		Was:      stoppedWas{Telemetry: true},
 	}
 	c := record.resume(now)
 	assert.True(t, c.Plugin, "the plugin was not in place then or now, so the choice stands")
 	assert.True(t, c.Reviews, "automatic reviews were off then and now, so the choice stands")
-	assert.False(t, c.Telemetry, "telemetry was turned off after the stop")
 	assert.Equal(t, time.Hour, c.Every)
 
 	record.Was.Reviews = true
@@ -794,20 +793,6 @@ func TestSetupEndingSaysToRestartClaudeCode(t *testing.T) {
 	}
 }
 
-// With no telemetry answer saved, nothing is sent, so a rerun shows telemetry
-// as off and saves nothing until the person turns it on.
-func TestSetupRerunShowsUnansweredTelemetryAsOff(t *testing.T) {
-	m := newSetupMachine(t, 'c', 'q')
-	mustExecute(t, m.state, "setup", "--yes")
-	editChoices = func(c *setupChoices) error {
-		require.True(t, c.Saved, "not a rerun: %+v", c)
-		require.False(t, c.Telemetry, "unanswered telemetry shown as on: %+v", c)
-		require.Contains(t, turnedOff(*c), "telemetry")
-		return nil
-	}
-	mustExecute(t, m.state, "setup")
-}
-
 // The terminal draws only the last lines of a screen taller than the window,
 // so a summary that doesn't fit gives each agent one row and keeps its top.
 func TestSetupSummaryFoldsProfilesInAShortWindow(t *testing.T) {
@@ -826,9 +811,9 @@ func TestSetupSummaryFoldsProfilesInAShortWindow(t *testing.T) {
 	require.Contains(t, tall, "pat@client.example", "a window with room lost the profiles:\n%s", tall)
 	require.NotContains(t, tall, "profiles)                ")
 
-	p.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	p.Update(tea.WindowSizeMsg{Width: 80, Height: 22})
 	short := ansi.Strip(p.View())
-	require.Less(t, strings.Count(short, "\n")+1, 24, "still taller than the window:\n%s", short)
+	require.Less(t, strings.Count(short, "\n")+1, 22, "still taller than the window:\n%s", short)
 	require.Contains(t, short, "Sessions to review")
 	require.Contains(t, short, "Claude Code (2 of 3 profiles)")
 	require.Contains(t, short, "221 sessions")

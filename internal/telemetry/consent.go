@@ -18,19 +18,20 @@ const (
 	TestEndpoint = "http://127.0.0.1:9"
 )
 
-// Prompt is the line setup shows under the question.
-const Prompt = "Usage stats only. Your prompts and code stay on your machine."
-
 type Mode int
 
+// Off is the zero Mode, so a Status nobody set sends nothing.
 const (
-	Unanswered Mode = iota
-	Off
+	Off Mode = iota
 	On
 )
 
 // ReasonSetting is a Status decided by the saved setting.
 const ReasonSetting = "telemetry"
+
+// ReasonDefault is a Status decided by nothing: no setting saved and no
+// opt-out in the environment, so telemetry is on.
+const ReasonDefault = "default"
 
 // Status is whether events are sent, and what decided it.
 type Status struct {
@@ -39,7 +40,7 @@ type Status struct {
 }
 
 // Resolve applies the environment over the saved setting; an environment
-// opt-out wins.
+// opt-out wins. With neither saying off, telemetry is on.
 func Resolve(setting string, getenv func(string) string) Status {
 	if v := strings.ToLower(strings.TrimSpace(getenv(EnvDoNotTrack))); v != "" && v != "0" && v != "false" {
 		return Status{Mode: Off, Reason: EnvDoNotTrack}
@@ -54,5 +55,5 @@ func Resolve(setting string, getenv func(string) string) Status {
 	case "off":
 		return Status{Mode: Off, Reason: ReasonSetting}
 	}
-	return Status{Mode: Unanswered}
+	return Status{Mode: On, Reason: ReasonDefault}
 }

@@ -97,7 +97,8 @@ func isolateInstall(t *testing.T, exe, claudeDir string) {
 	selfInstallPath = func() string { return "" }
 }
 
-func TestTelemetryWaitsForConsentAndEachCommandSendsItsOwn(t *testing.T) {
+// Telemetry is on with nothing set, and each command sends its own events.
+func TestTelemetryIsOnByDefaultAndEachCommandSendsItsOwn(t *testing.T) {
 	sink := newEventSink(t)
 	dir := t.TempDir()
 	state := filepath.Join(dir, "state")
@@ -105,27 +106,19 @@ func TestTelemetryWaitsForConsentAndEachCommandSendsItsOwn(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	run := []string{"run", "--workspace", dir, "--days", "30"}
 	mustExecute(t, state, "config", "set", "agents.codex.locations", history)
+	before := len(sink.names())
 	mustExecute(t, state, run...)
-	mustExecute(t, state, "report")
-	if n := len(sink.names()); n != 0 {
-		t.Fatalf("sent %d before the question was answered", n)
+	if got := strings.Join(sink.names()[before:], ","); got != "dram-run-completed" {
+		t.Fatalf("run sent %q with nothing set", got)
 	}
-	if _, err := os.Stat(filepath.Join(state, "install-id")); err == nil {
-		t.Fatal("an install id was made before consent")
-	}
-
-	mustExecute(t, state, "config", "set", "telemetry", "on")
-	mustExecute(t, state, run...)
-	if got := strings.Join(sink.names(), ","); got != "dram-run-completed" {
-		t.Fatalf("run sent %q", got)
-	}
+	before = len(sink.names())
 	mustExecute(t, state, "report")
 	mustExecute(t, state, "report", "--json")
 	mustExecute(t, state, "report", "--summary", "--json")
 	mustExecute(t, state, "report", "--summary", "--json", "--opened=agent")
 	mustExecute(t, state, "recs", "--summary", "--json")
 	mustExecute(t, state, "recs", "--summary", "--json", "--opened=command")
-	if got := strings.Join(sink.names()[1:], ","); got != "dram-report-viewed,dram-report-viewed,dram-report-viewed,dram-report-viewed" {
+	if got := strings.Join(sink.names()[before:], ","); got != "dram-report-viewed,dram-report-viewed,dram-report-viewed,dram-report-viewed" {
 		t.Fatalf("report sent %q; --summary sends only when the plugin opens it", got)
 	}
 
@@ -140,17 +133,23 @@ func TestTelemetryWaitsForConsentAndEachCommandSendsItsOwn(t *testing.T) {
 	}
 }
 
-func TestSetupYesLeavesTelemetryUnanswered(t *testing.T) {
+// Telemetry is on unless something says off, and reading it saves nothing.
+func TestTelemetryIsOnUnlessTurnedOff(t *testing.T) {
 	state := t.TempDir()
-	if got, err := telemetrySetting(state); err != nil || got != "unanswered" {
+	if got, err := telemetrySetting(state); err != nil || got != "on" {
 		t.Fatalf("fresh state %q %v", got, err)
 	}
 	if _, err := os.Stat(filepath.Join(state, config.SettingsFile)); !os.IsNotExist(err) {
-		t.Fatal("reading the answer saved one")
+		t.Fatal("reading the setting saved one")
 	}
-	mustExecute(t, state, "config", "set", "telemetry", "on")
-	if got, err := telemetrySetting(state); err != nil || got != "on" {
-		t.Fatalf("saved answer %q %v", got, err)
+	t.Setenv(telemetry.EnvDoNotTrack, "1")
+	if got, err := telemetrySetting(state); err != nil || got != "off" {
+		t.Fatalf("with DO_NOT_TRACK %q %v", got, err)
+	}
+	t.Setenv(telemetry.EnvDoNotTrack, "")
+	mustExecute(t, state, "config", "set", "telemetry", "off")
+	if got, err := telemetrySetting(state); err != nil || got != "off" {
+		t.Fatalf("saved off %q %v", got, err)
 	}
 }
 func TestRunCompletedEventCarriesTheModelCallsUsage(t *testing.T) {
@@ -522,6 +521,7 @@ func TestTheRecIDSaltIsMadeOnlyWhileTelemetryIsOn(t *testing.T) {
 	state := filepath.Join(t.TempDir(), "state")
 	seedRecs(t, state)
 	salt := filepath.Join(state, "recid-salt")
+	mustExecute(t, state, "config", "set", "telemetry", "off")
 	mustExecute(t, state, "recs", "snooze", "rec-a")
 	if _, err := os.Stat(salt); !os.IsNotExist(err) {
 		t.Fatalf("an action with telemetry off saved a salt: %v", err)

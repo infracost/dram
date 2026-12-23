@@ -57,7 +57,7 @@ type Settings struct {
 	Schedule struct {
 		Every time.Duration `key:"every" help:"Time between background runs" main:"true"`
 	} `key:"schedule"`
-	// Telemetry is "on", "off" or "" before the question is answered.
+	// Telemetry is "on", "off", or "" when nobody has set it, which is on.
 	Telemetry string `key:"telemetry" kind:"on|off" help:"Send telemetry to Infracost" main:"true"`
 
 	// Offered are the history locations setup has already shown.

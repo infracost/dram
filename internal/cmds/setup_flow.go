@@ -36,12 +36,8 @@ type setupChoices struct {
 	// from go install, so setup has no plugin to add.
 	NoBundle bool
 	// Reviews turns on automatic reviews, Every apart.
-	Reviews   bool
-	Every     time.Duration
-	Telemetry bool
-	// TelemetryEnv names the environment variable that turns telemetry off
-	// whatever is chosen here.
-	TelemetryEnv string
+	Reviews bool
+	Every   time.Duration
 	// Saved is true when setup has run before, so the screen shows current
 	// choices instead of a plan.
 	Saved bool
@@ -67,7 +63,7 @@ func (c setupChoices) claude() *setupAgent {
 
 // same reports whether two sets of choices would apply identically.
 func (c setupChoices) same(o setupChoices) bool {
-	return c.Plugin == o.Plugin && c.Reviews == o.Reviews && c.Every == o.Every && c.Telemetry == o.Telemetry && sameSelection(c.Plan, o.Plan)
+	return c.Plugin == o.Plugin && c.Reviews == o.Reviews && c.Every == o.Every && sameSelection(c.Plan, o.Plan)
 }
 
 // sameSelection reports whether two plans review the same history folders.
@@ -212,13 +208,6 @@ func findChoices(ctx context.Context, g *globals, saved bool) (before, proposed 
 	if err != nil {
 		return c, c, nil, err
 	}
-	status := telemetry.Resolve(settings.Telemetry, os.Getenv)
-	// With no answer saved, nothing is sent. A first run proposes on, which
-	// Enter then saves; a rerun shows what is true, which is off.
-	c.Telemetry = status.Mode == telemetry.On || (!saved && status.Mode == telemetry.Unanswered)
-	if status.Mode == telemetry.Off && status.Reason != "telemetry" {
-		c.TelemetryEnv = status.Reason
-	}
 	before = c
 	if saved {
 		before.Plan = savedOnly(c.Plan, savedSelection(settings, saved))
@@ -331,7 +320,7 @@ func summaryLayout(c setupChoices, width int) setupLayout {
 		title:   "Dram will",
 		actions: willDo(c),
 		off:     turnedOff(c),
-		notes:   standingNotes(c),
+		notes:   standingNotes(),
 		fixes:   agentFixes(c),
 		confirm: action,
 	}
@@ -457,23 +446,15 @@ func turnedOff(c setupChoices) []string {
 	if !c.Reviews {
 		off = append(off, "automatic reviews")
 	}
-	switch {
-	case c.TelemetryEnv != "":
-		off = append(off, "telemetry ("+c.TelemetryEnv+" is set)")
-	case !c.Telemetry:
-		off = append(off, "telemetry")
-	}
 	return off
 }
 
 // standingNotes are the facts a person weighs before pressing Enter: where
-// their sessions go, what a review costs them and what Infracost learns.
-func standingNotes(c setupChoices) []string {
-	notes := []string{"Reviews send excerpts to your agents’ models and count against your budget."}
-	if c.Telemetry {
-		notes = append(notes, "By default, Infracost (makers of Dram) receives anonymous telemetry, but never your prompts or code.")
-	}
-	return notes
+// their sessions go and what a review costs them. Setup doesn't mention
+// telemetry; the README and PRIVACY.md say what it sends and how to turn it
+// off.
+func standingNotes() []string {
+	return []string{"Reviews send excerpts to your agents’ models and count against your budget."}
 }
 
 // agentFixes say how to include each agent Dram found sessions for and

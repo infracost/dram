@@ -89,13 +89,13 @@ func TestResolve(t *testing.T) {
 		env     map[string]string
 		want    Mode
 	}{
-		{"", nil, Unanswered},
+		{"", nil, On},
 		{"on", nil, On},
 		{"off", nil, Off},
 		{"on", map[string]string{EnvDoNotTrack: "1"}, Off},
 		{"on", map[string]string{EnvDoNotTrack: "0"}, On},
 		{"on", map[string]string{EnvTelemetry: "off"}, Off},
-		{"", map[string]string{EnvTelemetry: "on"}, Unanswered},
+		{"", map[string]string{EnvTelemetry: "on"}, On},
 		{"", map[string]string{EnvTelemetry: "off"}, Off},
 		{"", map[string]string{EnvDoNotTrack: "true"}, Off},
 	}

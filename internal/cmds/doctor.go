@@ -317,16 +317,13 @@ func firstLineOf(s string) string {
 // telemetryResult says whether usage data is sent and how to change it.
 func telemetryResult(s telemetry.Status) doctorResult {
 	on, off := "Turn it on with "+config.CommandName+" config set telemetry on", "Turn it off with "+config.CommandName+" config set telemetry off or DO_NOT_TRACK=1"
-	switch s.Mode {
-	case telemetry.On:
+	switch {
+	case s.Mode == telemetry.On:
 		return doctorResult{Status: statusPass, Detail: "on", Hint: off}
-	case telemetry.Off:
-		if s.Reason != "telemetry" {
-			return doctorResult{Status: statusSkipped, Detail: "off (" + s.Reason + " is set)", Hint: "Unset " + s.Reason + " to use the telemetry setting"}
-		}
-		return doctorResult{Status: statusSkipped, Detail: "off", Hint: on}
+	case s.Reason == telemetry.EnvDoNotTrack || s.Reason == telemetry.EnvTelemetry:
+		return doctorResult{Status: statusSkipped, Detail: "off (" + s.Reason + " is set)", Hint: "Unset " + s.Reason + " to use the telemetry setting"}
 	}
-	return doctorResult{Status: statusSkipped, Detail: "not asked yet", Hint: "Answer with " + config.CommandName + " config set telemetry on (or off)"}
+	return doctorResult{Status: statusSkipped, Detail: "off", Hint: on}
 }
 
 // personalSessions counts recent sessions in locations that the rules leave
