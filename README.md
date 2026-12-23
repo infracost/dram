@@ -4,7 +4,7 @@
 mistakes, inefficient workflows and missing agent instructions. Get actionable
 fixes.
 
-![dram setup, then in Claude Code: open a recommendation, press fix, and Claude makes the change](docs/recording/dram.gif)
+<img src="docs/recording/dram.gif" width="840" alt="dram setup, then in Claude Code: open a recommendation, press fix, and Claude makes the change">
 
 Most of what slows an agent down shows up again and again in your history: the
 same correction typed every week, a repo with no instructions, a workflow you
@@ -36,90 +36,68 @@ through your own agent CLI and login. We never receive your sessions.
 
 ## Get started
 
-You can let Claude Code set Dram up for you, or follow the steps yourself. Both
-work on macOS and Linux. For Windows and other ways to install, see
-[Other ways to install](#other-ways-to-install).
+### 1. Install Dram
 
-### Let Claude Code set it up
+**macOS**
 
-Paste this prompt into Claude Code:
-
-```text
-Install Dram (https://github.com/infracost/dram) and set it up for me. Run each
-step yourself, and tell me what happened before you go on.
-
-1. Install it: curl -fsSL https://releases.infracost.io/dram/install.sh | sh
-   It installs dram in ~/.local/bin. If that folder isn't on my PATH, use
-   ~/.local/bin/dram for every dram command below.
-2. Run `dram doctor` and show me which agents and how many sessions Dram found.
-   Setup lets Dram read all of that history, so ask me to confirm before you
-   go on.
-3. Add the glenngillen/core pack:
-   dram pack registry add glenngillen/dram-packs
-   dram pack install glenngillen/core --trust
-   Tell me that the pack isn't on Dram's allow-list, so Dram marks it as
-   unverified.
-4. Run `dram setup --yes`. It turns on a review every 6 hours.
-5. Add the Dram plugin to Claude Code:
-   claude plugin marketplace add ~/.local/share/dram
-   claude plugin install dram@dram --scope user
-   Then ask me to type /reload-plugins.
-6. Run `dram recommendations refresh`. It can take several minutes. If it says
-   another run is running, wait a minute and try again.
-7. Run `dram recs --plain`. Walk me through the top recommendation: the
-   problem, the change, and the sessions behind it. If I want to make the
-   change, get its prompt with `dram recs fix ID` and carry it out. Show me
-   each edit before you save it.
+```sh
+brew install infracost/tap/dram
 ```
 
-Claude can't load the plugin into a session that is already open, so it asks
-you to type `/reload-plugins`. After that, `/dram` shows your recommendations.
-
-### Set it up yourself
-
-#### 1. Install Dram
+**Linux**
 
 ```sh
 curl -fsSL https://releases.infracost.io/dram/install.sh | sh
 ```
 
-The script installs `dram` in `~/.local/bin`. If that folder isn't on your
-`PATH`, the script says so. Add the folder to your `PATH`, or run
-`~/.local/bin/dram` in the steps below.
+The script installs `dram` in `~/.local/bin`, then starts `dram setup`. If
+that folder isn't on your `PATH`, the script says so. Add the folder to your
+`PATH`, or run `~/.local/bin/dram` in the steps below. The script works on
+macOS too.
 
-#### 2. Set up
+**Windows**
 
-The install script starts `dram setup` for you. If it didn't, run it yourself:
+```powershell
+choco install dram
+```
+
+Without Chocolatey, download
+[dram-windows-amd64.zip](https://releases.infracost.io/dram/windows/amd64/latest/dram-windows-amd64.zip)
+(or
+[dram-windows-arm64.zip](https://releases.infracost.io/dram/windows/arm64/latest/dram-windows-arm64.zip)),
+unzip it somewhere permanent, and add its `plugin\bin` folder to your `PATH`.
+
+### 2. Run setup
+
+The install script has already started setup. Otherwise, run it:
 
 ```sh
 dram setup
 ```
 
 Setup lists the agents it found and the number of sessions for each, and
-selects them all. If an agent has more than one profile, such as a work login and
-a personal login, you choose which ones to include. Press Enter, and setup
-installs the Claude Code plugin, turns on a review every 6 hours and starts
-your first review in the background. The first review takes a few minutes.
+selects them all. If an agent has more than one profile, such as a work login
+and a personal login, you choose which ones to include. Press Enter, and setup
+installs the Claude Code plugin, turns on automatic reviews every 6 hours and
+starts your first review in the background.
 
-#### 3. Add the glenngillen/core pack
+### 3. Add the glenngillen/core pack
 
 ```sh
 dram pack registry add glenngillen/dram-packs
 dram pack install glenngillen/core --trust
+dram recommendations refresh
 ```
 
 The pack isn't on Dram's allow-list, so the install needs `--trust`. Dram labels
 its recommendations as coming from an unverified pack.
 
-```sh
-dram recommendations refresh
-```
+The refresh reviews your sessions again with the pack. It makes one call to
+your agent's model for each pattern in the pack and each profile, so it can
+take several minutes. If it says another run is running, the first review
+hasn't finished yet. Try again in a minute.
 
-The refresh makes one call to your agent's model for each pattern in the pack
-and each profile, so it can take several minutes. If it says another run
-is running, the first review hasn't finished yet. Try again in a minute.
-
-#### 4. Act on a recommendation
+### 4. Act on a recommendation
 
 In Claude Code, run:
 
@@ -137,6 +115,8 @@ recommendation's prompt with `dram recs fix ID`. The ID is shown at the bottom
 of each card. In the browser, `f` sends the prompt to your agent, but only for
 recommendations from built-in packs.
 
+<img src="docs/recording/recs.gif" width="840" alt="Browsing recommendations with dram recs, then pressing f to send a fix prompt to the agent">
+
 Later reviews check whether the problem shows up less. If it does, Dram
 confirms the change worked.
 
@@ -148,8 +128,8 @@ confirms the change worked.
 go install github.com/infracost/dram/cmd/dram@latest
 ```
 
-**Release archive** (macOS, Linux and Windows). Download the archive for your
-platform from the URLs and checksums listed in
+**Release archive.** Download the archive for your platform from the URLs and
+checksums listed in
 [downloads.json](https://releases.infracost.io/dram/downloads.json). Unpack it
 somewhere permanent, then run `plugin/bin/dram setup` from that folder.
 
@@ -234,6 +214,8 @@ dram pack install glenngillen/core --trust
 ```
 
 `--trust` is needed because the pack isn't from the core Dram team/repo; see [Trust](#trust).
+
+<img src="docs/recording/packs.gif" width="840" alt="Adding the glenngillen/core pack, reviewing again, and browsing its recommendations, each marked as coming from an unverified pack">
 
 ### Trust
 

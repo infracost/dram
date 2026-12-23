@@ -40,6 +40,16 @@ demo: ## Rebuild the demo workspace and record docs/recording/dram.gif (needs vh
 	python3 -I docs/recording/tools/tape.py docs/recording/dram.tape dist/demo/dram.tape
 	vhs dist/demo/dram.tape
 
+.PHONY: demo-packs
+demo-packs: ## Record docs/recording/packs.gif: add a pack and see what it recommends (needs vhs)
+	docs/recording/build.sh dist/demo-packs
+	vhs docs/recording/packs.tape
+
+.PHONY: demo-recs
+demo-recs: ## Record docs/recording/recs.gif: browse recommendations in the terminal (needs vhs)
+	docs/recording/build.sh dist/demo-recs
+	vhs docs/recording/recs.tape
+
 .PHONY: lint-install
 lint-install: ## Install golangci-lint
 	go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest

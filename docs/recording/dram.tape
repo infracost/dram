@@ -5,16 +5,19 @@
 # Click and Scroll lines below (tools/tape.py), then runs VHS on the result.
 # See docs/recording/README.md.
 
+# Recorded at twice the size the README shows it (width="840"), so it stays
+# sharp on high-density screens. These sizes give a 122 x 42 terminal: keep
+# that if you change them, or the Click and Scroll cells below move.
 Output docs/recording/dram.gif
 
 Require dram
 Set Shell "bash"
 Set FontFamily "Cascadia Mono"
-Set FontSize 16
+Set FontSize 22
 Set LineHeight 1.0
-Set Width 1300
-Set Height 860
-Set Padding 24
+Set Width 1680
+Set Height 1130
+Set Padding 32
 Set Theme "Builtin Light"
 Set TypingSpeed 40ms
 Set WaitTimeout 120s

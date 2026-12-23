@@ -18,6 +18,17 @@ It needs:
 
   After logging in, `login.sh` opens the demo's Claude Code once. Answer anything it asks on a first start, such as approving your organization's managed settings, then type `/exit`. What Claude Code keeps of your answers is saved in `dist/demo-auth/first-run/`: its config, and the managed settings you approved. Every rebuild restores them. Delete that folder to answer again. If your organization's managed settings send telemetry, the demo's Claude Code sends it too once you approve them.
 
+## Record the other gifs
+
+```sh
+make demo-packs   # docs/recording/packs.gif: add a pack, review with it, see its recommendations
+make demo-recs    # docs/recording/recs.gif: browse recommendations in the terminal, and start a fix
+```
+
+Each builds its own workspace (`dist/demo-packs`, `dist/demo-recs`), so it doesn't disturb `dist/demo`. Neither runs a Claude Code turn, so neither needs the login above.
+
+All three tapes record at twice the size the README shows them (`width="840"`), so they stay sharp on high-density screens.
+
 ## What the demo is made of
 
 `build.sh` makes a workspace in `dist/demo` (git-ignored) and deletes the old one first:
@@ -38,7 +49,7 @@ Nothing in it touches your own Claude Code settings or Dram data. `build.sh` use
 | Which recommendations appear | `DEMO_PATTERNS="gate-done keep-secrets-out" make demo`. Use pattern IDs from the pack. |
 | The pack | `DEMO_PACK_REPO`, `DEMO_PACK_ID`, `DEMO_PACK_PATH`, and the pack commands in `dram.tape` |
 | The fixture each pattern replays | `DEMO_CASE` (default `pos-1`) |
-| The steps, timing, size or theme | Edit `dram.tape`. See the [VHS docs](https://github.com/charmbracelet/vhs#vhs-command-reference). |
+| The steps, timing, size or theme | Edit `dram.tape`, `packs.tape` or `recs.tape`. See the [VHS docs](https://github.com/charmbracelet/vhs#vhs-command-reference). |
 
 `dram.tape` can also say `Click COL ROW` and `Scroll up|down COL ROW [N]`. `tools/tape.py` turns these into mouse reports, which is how the tape drives the Dram pane. Cells count from 1 at the top left, inside the padding. A change to the size, font or what's listed moves them. To find the cells again, add `Screenshot dist/probe/NAME.png` lines and look.
 
