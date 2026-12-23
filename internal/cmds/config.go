@@ -184,10 +184,15 @@ func listCell(v any) string {
 }
 
 // sendIfTurningOff sends the turned-off event before the change is saved:
-// once it is saved, sending stops and the install id is deleted.
+// once it is saved, sending stops and the install id is deleted. It sends only
+// when telemetry was turned on explicitly, so turning off the default sends
+// nothing and makes no install id.
 func (g *globals) sendIfTurningOff(ctx context.Context, change func(*config.Settings) error) {
 	before, err := config.LoadSettings(g.state)
-	if err != nil || telemetryConsent(before).Mode != telemetry.On {
+	if err != nil {
+		return
+	}
+	if s := telemetryConsent(before); s.Mode != telemetry.On || s.Reason == telemetry.ReasonDefault {
 		return
 	}
 	after, err := config.LoadSettings(g.state)
