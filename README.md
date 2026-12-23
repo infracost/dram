@@ -116,7 +116,7 @@ dram recommendations refresh
 ```
 
 The refresh makes one call to your agent's model for each pattern in the pack
-and each agent account, so it can take several minutes. If it says another run
+and each profile, so it can take several minutes. If it says another run
 is running, the first review hasn't finished yet. Try again in a minute.
 
 #### 4. Act on a recommendation
@@ -182,14 +182,14 @@ Dram reviews your sessions every 6 hours while your machine is awake. Run
 
 | Command                      | What it does                                                                                                                                                                                            |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `dram setup`                 | Choose which agents and profiles to review, and turn background reviews and telemetry on or off. Run it again to change what you chose.                                                                 |
+| `dram setup`                 | Choose which agents and profiles to review, and turn automatic reviews and telemetry on or off. Run it again to change what you chose.                                                                  |
 | `dram run`                   | Review your sessions now. At most once a day, a run also refreshes recommendations, which can call your agent's model. `--preview` shows what would run without running it. `--no-save` calls no model. |
 | `dram recommendations`       | List recommendations. `show N` shows one in full, `fix ID` prints its prompt, and `dismiss ID` hides it. `refresh` looks for new ones now. `recs` is a short form of this command.                      |
 | `dram report`                | Show the report the last run saved. This command makes no model calls.                                                                                                                                  |
-| `dram schedule on\|off`      | Install or remove the background review. With no argument, it shows the current schedule.                                                                                                               |
+| `dram schedule on\|off`      | Turn automatic reviews on or off. With no argument, it shows the current schedule.                                                                                                                      |
 | `dram config list\|get\|set` | Read and change settings. See [Configuration](#configuration).                                                                                                                                          |
 | `dram pack ...`              | Add, install and trust packs. See [Packs](#packs).                                                                                                                                                      |
-| `dram doctor`                | Check agents, logs, git, the schedule and the last run.                                                                                                                                                 |
+| `dram doctor`                | Check agents, sessions, git, the schedule and the last run.                                                                                                                                             |
 
 Only `setup`, `run`, `recommendations refresh` and `schedule` spend quota or
 change your system. To see the flags for a command, run
