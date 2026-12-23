@@ -162,7 +162,7 @@ Dram reviews your sessions every 6 hours while your machine is awake. Run
 
 | Command                      | What it does                                                                                                                                                                                            |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `dram setup`                 | Choose which agents and profiles to review, and turn automatic reviews and telemetry on or off. Run it again to change what you chose.                                                                  |
+| `dram setup`                 | Choose which agents and profiles to review, and turn automatic reviews on or off. Run it again to change what you chose.                                                                                |
 | `dram run`                   | Review your sessions now. At most once a day, a run also refreshes recommendations, which can call your agent's model. `--preview` shows what would run without running it. `--no-save` calls no model. |
 | `dram recommendations`       | List recommendations. `show N` shows one in full, `fix ID` prints its prompt, and `dismiss ID` hides it. `refresh` looks for new ones now. `recs` is a short form of this command.                      |
 | `dram report`                | Show the report the last run saved. This command makes no model calls.                                                                                                                                  |
@@ -248,9 +248,9 @@ packs in [`packs/`](packs/).
   login. We don't receive them. Rule-only checks, `dram report` and
   `dram run --no-save` make no model calls.
 - **Telemetry:** Dram sends usage events to us. It never sends prompts or code.
-- Telemetry is on by default. You can turn it off
-  in setup, with `dram config set telemetry off`, or by setting
-  `DRAM_TELEMETRY=off` or `DO_NOT_TRACK=1`.
+- Telemetry is on by default. You can turn it off with
+  `dram config set telemetry off`, or by setting `DRAM_TELEMETRY=off` or
+  `DO_NOT_TRACK=1`.
 
 [PRIVACY.md](PRIVACY.md) lists what each event contains, and explains how to
 keep personal sessions out of reviews. Use Dram only on a machine whose history
