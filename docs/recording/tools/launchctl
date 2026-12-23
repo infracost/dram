@@ -1,0 +1,17 @@
+#!/bin/sh
+# A stand-in for launchctl that keeps the demo's background run in a file, so
+# setup can turn it on without loading anything into the real launchd.
+state=${DEMO_LAUNCHD:?}
+mkdir -p "$state"
+case "$1" in
+  bootstrap) : >"$state/loaded"; exit 0 ;;
+  bootout) rm -f "$state/loaded"; exit 0 ;;
+  print)
+    if [ -f "$state/loaded" ]; then
+      printf '%s = {\n\tstate = waiting\n}\n' "$2"
+      exit 0
+    fi
+    echo "Could not find service \"$2\" in domain for port"
+    exit 113 ;;
+  *) exit 0 ;;
+esac
