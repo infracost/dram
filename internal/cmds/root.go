@@ -80,8 +80,8 @@ func Root() *cobra.Command {
 	g := &globals{}
 	root := &cobra.Command{
 		Use:   config.CommandName,
-		Short: "Dram reviews how you work with AI coding agents, on this machine",
-		Long: "Dram reads your local Claude Code, Codex and Copilot logs and reviews how you work with them.\n" +
+		Short: "A linter for how you use AI",
+		Long: "A linter for how you use AI. Dram inspects your Claude Code, Codex and Copilot sessions for recurring mistakes, inefficient workflows and missing agent instructions, and recommends changes.\n" +
 			"Only setup, run and schedule spend agent quota or change your system.",
 		SilenceUsage:  true,
 		SilenceErrors: true,

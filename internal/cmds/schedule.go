@@ -18,15 +18,15 @@ import (
 func scheduleCommand(g *globals) *cobra.Command {
 	c := &cobra.Command{
 		Use:   "schedule [on|off]",
-		Short: "Turn the background run on or off; with no argument, show it",
-		Long: "Install or remove the background run (launchd, systemd or Task Scheduler).\n" +
+		Short: "Turn automatic reviews on or off; with no argument, show them",
+		Long: "Turn automatic reviews on or off. They run through launchd, systemd or Task Scheduler.\n" +
 			"With no argument, show whether it is installed, the next and last run, and paused agents.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return emitResult(cmd, scheduleStatus(cmd.Context(), g.state), render.ScheduleStatus)
 		},
 	}
-	on := &cobra.Command{Use: "on", Short: "Install the background run", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+	on := &cobra.Command{Use: "on", Short: "Turn on automatic reviews", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 		every, err := scheduleEvery(cmd, g.state)
 		if err != nil {
 			return err
@@ -45,7 +45,7 @@ func scheduleCommand(g *globals) *cobra.Command {
 		return emitResult(cmd, r, render.ScheduleOn)
 	}}
 	on.Flags().Duration("every", 0, "Time between runs (default: schedule.every, 6h)")
-	off := &cobra.Command{Use: "off", Short: "Remove the background run; keeps settings and reports", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+	off := &cobra.Command{Use: "off", Short: "Turn off automatic reviews; keeps settings and reports", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 		was := scheduleFileExists(g.state)
 		r, err := schedule.Off(cmd.Context(), g.state)
 		if err != nil {

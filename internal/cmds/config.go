@@ -122,7 +122,7 @@ func changeSetting(cmd *cobra.Command, g *globals, name string, change func(*con
 		return err
 	}
 	if name == "schedule.every" {
-		_, err = fmt.Fprintf(cmd.OutOrStdout(), "Run %s schedule on to apply it to the background run.\n", config.CommandName)
+		_, err = fmt.Fprintf(cmd.OutOrStdout(), "Run %s schedule on to apply it to automatic reviews.\n", config.CommandName)
 	}
 	return err
 }
