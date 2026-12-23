@@ -148,6 +148,20 @@ func TestTurningTelemetryOffSendsOneEventBeforeTheSettingIsSaved(t *testing.T) {
 	}
 }
 
+// Turning off the default sends nothing, so a first command of
+// config set telemetry off makes no install id.
+func TestTurningTheDefaultOffSendsNothing(t *testing.T) {
+	sink := newEventSink(t)
+	state := t.TempDir()
+	mustExecute(t, state, "config", "set", "telemetry", "off")
+	if len(sink.names()) != 0 {
+		t.Fatalf("turning the default off sent %v", sink.names())
+	}
+	if _, err := os.Stat(filepath.Join(state, "install-id")); !os.IsNotExist(err) {
+		t.Fatalf("turning the default off made an install id: %v", err)
+	}
+}
+
 func TestScheduleChangesAreSentOnlyWhenItFlips(t *testing.T) {
 	sink := newEventSink(t)
 	state := t.TempDir()

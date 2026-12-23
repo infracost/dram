@@ -141,17 +141,18 @@ func setupSettings(state string) (*config.Settings, bool, error) {
 	return s, true, nil
 }
 
-// telemetrySetting is the saved answer to the usage data question, or
-// "unanswered". setup --yes reports it and never answers it.
+// telemetrySetting is whether telemetry is on, "on" or "off", from the saved
+// setting and the environment. setup --yes reports it in --json and never
+// changes it.
 func telemetrySetting(state string) (string, error) {
 	s, err := config.LoadSettings(state)
 	if err != nil {
 		return "", err
 	}
-	if answer := s.Telemetry; answer != "" {
-		return answer, nil
+	if telemetryConsent(s).Mode == telemetry.On {
+		return "on", nil
 	}
-	return "unanswered", nil
+	return "off", nil
 }
 
 // setupCompleted describes a finished setup: which agents can review and

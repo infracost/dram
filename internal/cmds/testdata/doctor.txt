@@ -22,7 +22,7 @@
      →  DRAM_CATALOG=off stops fetches; unset it, then run dram run with network access
 
   Telemetry
-  ○  not asked yet
-     →  Answer with dram config set telemetry on (or off)
+  ✓  on
+     →  Turn it off with dram config set telemetry off or DO_NOT_TRACK=1
 
   3 problems and 2 warnings found.

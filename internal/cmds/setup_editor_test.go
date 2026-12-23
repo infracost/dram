@@ -25,13 +25,13 @@ func TestSetupEditorNavigation(t *testing.T) {
 	require.Equal(t, 2, m.cursor, view)
 	require.False(t, m.rows[2].on, view)
 	require.Contains(t, ansi.Strip(view), "▌ [ ]  Install the Dram plugin", view)
+	require.NotContains(t, strings.ToLower(ansi.Strip(view)), "telemetry", "setup offers telemetry:\n%s", view)
 	pressEditor(m, tea.KeyUp, tea.KeyUp, tea.KeyUp)
 	require.Equal(t, len(m.rows)-1, m.cursor, m.View())
 	pressEditor(m, tea.KeySpace, tea.KeyEsc)
 	const kept = "cancel kept edits or left the editor visible"
 	require.False(t, m.accepted, kept)
 	require.True(t, c.Plugin, kept)
-	require.True(t, c.Telemetry, kept)
 	require.Empty(t, m.View(), kept)
 }
 
@@ -57,8 +57,6 @@ func TestSetupEditorAgentRequired(t *testing.T) {
 
 func TestSetupEditorProfilesAndShortWindow(t *testing.T) {
 	c := twoAgents()
-	c.TelemetryEnv = "DO_NOT_TRACK"
-	c.Telemetry = false
 	a := &c.Plan.Agents[0]
 	for i := range 18 {
 		a.Locations = append(a.Locations, sessions.LocationActivity{Source: "claude", Root: "/home/.claude-" + string(rune('a'+i)), Recent: 2})

@@ -154,13 +154,6 @@ func Setup(w io.Writer, r *collected.SetupResult) error {
 		}
 		v.Pair("Name", r.Name)
 		v.Pair("State", r.StateDir)
-		switch r.Telemetry {
-		case "":
-		case "on":
-			v.Pair("Telemetry", "on; turn off with "+config.CommandName+" config set telemetry off")
-		default:
-			v.Paragraph("Telemetry is off. Turn it on with " + config.CommandName + " config set telemetry on.")
-		}
 		switch {
 		case r.ScheduleSkipped != "":
 			v.Hint("Run " + config.CommandName + " run to build a collected.")

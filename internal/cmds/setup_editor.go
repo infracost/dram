@@ -87,10 +87,6 @@ func newSetupEditor(c *setupChoices) *setupEditor {
 			}
 		},
 	})
-	if c.TelemetryEnv == "" {
-		add("Send telemetry to Infracost",
-			"Includes agent names, review times and token counts. Excludes prompts, code, paths, repo names and spending.", &c.Telemetry)
-	}
 	return m
 }
 

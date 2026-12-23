@@ -37,15 +37,15 @@ func TestSetupSaysWhetherUsageDataIsSent(t *testing.T) {
 	if err := Setup(&b, &collected.SetupResult{Telemetry: "on"}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(b.String(), "Telemetry") || !strings.Contains(b.String(), "config set telemetry off") {
-		t.Fatal(b.String())
+	if strings.Contains(strings.ToLower(b.String()), "telemetry") {
+		t.Fatal("setup mentions telemetry:\n" + b.String())
 	}
 	b.Reset()
-	if err := Setup(&b, &collected.SetupResult{Telemetry: "unanswered"}); err != nil {
+	if err := Setup(&b, &collected.SetupResult{Telemetry: "off"}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(b.String(), "Telemetry is off. Turn it on with dram config set telemetry on.") {
-		t.Fatal(b.String())
+	if strings.Contains(strings.ToLower(b.String()), "telemetry") {
+		t.Fatal("setup mentions telemetry:\n" + b.String())
 	}
 }
 
