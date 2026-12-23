@@ -9,7 +9,7 @@ export const NOT_MEASURED = "Your monthly budget isn't measured: dram stats fail
 export const LAST_READING = "dram stats failed, so your monthly budget goes by this month's last reading of your spend."
 export const UNAVAILABLE = "dram couldn't be run, so there's no report or month's spend. Install it, or set the \"dram command\" option to its absolute path."
 export const UNREADABLE = "This dram is older than the plugin, or its saved report can't be read. Update dram."
-export const NO_REPORT = 'No saved report yet. Run dram run, or turn on the background run with dram schedule on.'
+export const NO_REPORT = 'No saved report yet. Run dram run, or turn on automatic reviews with dram schedule on.'
 
 /** How old a run is before the summary names its date, so a stale one doesn't pass for today's. */
 const STALE_MS = 24 * 60 * 60 * 1000

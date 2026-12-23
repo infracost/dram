@@ -4,7 +4,7 @@
   work.orgs              -               Git hosts and orgs counted as work, such as github.com/infracost (empty: all work)
   budget.usd_30d         100             USD at API prices the reviews of the last 30 days may cost (0: reuse earlier reviews only)
   limits.parallel_calls  5               Model calls run at once (default 4)
-  schedule.every         6h              Time between background runs
+  schedule.every         6h              Time between automatic reviews
   telemetry              -               Send telemetry to Infracost
 
   Showing 8 of 34 settings. dram config list --all shows every one.

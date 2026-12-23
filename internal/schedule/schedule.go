@@ -97,7 +97,7 @@ func On(ctx context.Context, state string, o Options) (*collected.ScheduleOnResu
 		return nil, fmt.Errorf("schedule install needs an absolute path to the dram executable")
 	}
 	if o.Interval < 15*time.Minute || o.Interval > 7*24*time.Hour {
-		return nil, fmt.Errorf("background run interval must be between 15 minutes and 7 days")
+		return nil, fmt.Errorf("the time between automatic reviews must be between 15 minutes and 7 days")
 	}
 	if _, e := os.Stat(filepath.Join(state, config.SettingsFile)); e != nil {
 		return nil, fmt.Errorf("no saved settings in %s; run %s setup first", state, config.CommandName)
@@ -314,7 +314,7 @@ func launchdBootout(ctx context.Context, label string) bool {
 }
 
 func errStillLoaded() error {
-	return fmt.Errorf("launchd still has the background run loaded after %s and may unload it later; check it with `%s schedule` and try again", launchdUnloadTimeout, config.CommandName)
+	return fmt.Errorf("launchd still has automatic reviews loaded after %s and may unload it later; check it with `%s schedule` and try again", launchdUnloadTimeout, config.CommandName)
 }
 
 func sleep(ctx context.Context, d time.Duration) error {
@@ -392,7 +392,7 @@ func installLaunchd(ctx context.Context, state string, o Options, result *collec
 	if err := os.WriteFile(path, plist, 0644); err != nil { // #nosec G306 -- launchd job definitions are world-readable by convention
 		_ = os.Remove(path)
 		_ = os.Remove(installedPath(state))
-		return fmt.Errorf("%w; the background run is off", err)
+		return fmt.Errorf("%w; automatic reviews are off", err)
 	}
 	failures := []string{}
 	for _, domain := range launchdDomains() {
@@ -414,7 +414,7 @@ func installLaunchd(ctx context.Context, state string, o Options, result *collec
 	}
 	_ = os.Remove(path)
 	_ = os.Remove(installedPath(state))
-	return fmt.Errorf("launchctl bootstrap failed (%s); the background run is off", strings.Join(failures, "; "))
+	return fmt.Errorf("launchctl bootstrap failed (%s); automatic reviews are off", strings.Join(failures, "; "))
 }
 
 // systemdUserDir is where systemd reads user units: under XDG_CONFIG_HOME,

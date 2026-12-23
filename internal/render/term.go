@@ -148,7 +148,7 @@ func Setup(w io.Writer, r *collected.SetupResult) error {
 		case r.ScheduleSkipped != "":
 			v.Card("Settings saved", "Background run skipped", Text(r.ScheduleSkipped))
 		case r.Schedule == nil:
-			v.Card("Settings saved", "The background run is off.")
+			v.Card("Settings saved", "Automatic reviews are off.")
 		default:
 			v.Card("Settings saved", "Background run on ("+Text(r.Schedule.Mechanism)+")")
 		}

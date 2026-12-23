@@ -228,7 +228,7 @@ func TestLaunchdFailedReinstallLeavesNothingInstalled(t *testing.T) {
 	}
 	f.fail["launchctl bootstrap"] = "Bootstrap failed: 5: Input/output error"
 	o.Interval = time.Hour
-	if _, err := On(context.Background(), state, o); err == nil || !strings.Contains(err.Error(), "is off") {
+	if _, err := On(context.Background(), state, o); err == nil || !strings.Contains(err.Error(), "automatic reviews are off") {
 		t.Fatal(err)
 	}
 	if Status(context.Background(), state).Installed {
@@ -329,7 +329,7 @@ func TestLaunchdReinstallThatCantWriteThePlistLeavesNothingInstalled(t *testing.
 		t.Fatal(err)
 	}
 	o.Interval = time.Hour
-	if _, err := On(context.Background(), state, o); err == nil || !strings.Contains(err.Error(), "is off") {
+	if _, err := On(context.Background(), state, o); err == nil || !strings.Contains(err.Error(), "automatic reviews are off") {
 		t.Fatal(err)
 	}
 	if Status(context.Background(), state).Installed {

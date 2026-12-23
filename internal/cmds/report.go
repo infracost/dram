@@ -23,7 +23,7 @@ func reportCommand(g *globals) *cobra.Command {
 	c := &cobra.Command{
 		Use:    "report",
 		Short:  "Show the report the last run saved; run prints it too",
-		Long:   "Show the run the last run saved. Reads no logs, runs no checks and needs no pack installed.",
+		Long:   "Show the run the last run saved. Reads no sessions, runs no checks and needs no pack installed.",
 		Args:   cobra.NoArgs,
 		Hidden: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {

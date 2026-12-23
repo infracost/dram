@@ -46,7 +46,7 @@ func recsMatchCommand(g *globals) *cobra.Command {
 			dir := claudeConfigDir()
 			account := claudeAccount(config.HistoryRoots(s.RunConfig().Locations), dir)
 			if account == "" {
-				return fmt.Errorf("%s is not one of the history locations, so no recommendation can match", dir)
+				return fmt.Errorf("%s is not the folder of a profile Dram reviews, so no recommendation can match", dir)
 			}
 			m := propose.MatchPrompt(l, c.Keywords(), account, propose.Prompt{Text: string(text), Skill: skill, Project: history.Project(cwd)})
 			return emitResult(cmd, m, renderMatch)

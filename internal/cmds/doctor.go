@@ -50,8 +50,8 @@ type doctorInput struct {
 func doctorCommand(g *globals) *cobra.Command {
 	c := &cobra.Command{
 		Use:   "doctor",
-		Short: "Check agents, logs, git, the schedule and the last run",
-		Long:  "Check what Dram needs: agent CLIs, history locations, git, the background run, the last report and the cached prices.\nDoctor only reports; run setup to fix what it finds.",
+		Short: "Check agents, sessions, git, automatic reviews and the last run",
+		Long:  "Check what Dram needs: agent CLIs, profiles, git, automatic reviews, the last report and the cached prices.\nDoctor only reports; run setup to fix what it finds.",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			w := g.stateDir()
@@ -194,7 +194,7 @@ func agentResult(p agent.Presence, locations []sessions.LocationActivity) doctor
 	}
 	detail := recentSessions(recent) + ", last used " + text.Ago(latest, time.Now())
 	if envOnly != nil {
-		return doctorResult{Status: statusWarning, Label: label, Detail: detail, Hint: fsutil.Tilde(envOnly.Root) + " is only set via " + agent.ConfigEnv[p.Agent] + ", so background runs won't see it. Run " + config.CommandName + " setup to save it"}
+		return doctorResult{Status: statusWarning, Label: label, Detail: detail, Hint: fsutil.Tilde(envOnly.Root) + " is only set via " + agent.ConfigEnv[p.Agent] + ", so automatic reviews won't see it. Run " + config.CommandName + " setup to save it"}
 	}
 	return doctorResult{Status: statusPass, Label: label, Detail: ui.Dim(detail)}
 }

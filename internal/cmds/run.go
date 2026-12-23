@@ -27,7 +27,7 @@ func runCommand(g *globals) *cobra.Command {
 	c := &cobra.Command{
 		Use:   "run",
 		Short: "Run the installed packs over your sessions",
-		Long: "Read your local agent logs and run the checks the installed packs name, then save what they found.\n" +
+		Long: "Read your sessions and run the checks the installed packs name, then save what they found.\n" +
 			"At most once a day it then refreshes recommendations, which can send a summary of your recent sessions and your agent setup to your agent's model.\n" +
 			"--no-save and --local-pack skip that and call no model.",
 		Args: cobra.NoArgs,

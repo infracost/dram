@@ -48,7 +48,7 @@ test("without dram, the status shows the session's cost and the summary says how
 test('with no saved report, the summary says how to build one', async ($, on) => {
   engine(on, { usage: () => usageAt(20000), infracost: { spend: SPEND, report: 'none' } })
   await turn($, 't1')
-  const fix = 'No saved report yet. Run dram run, or turn on the background run with dram schedule on.'
+  const fix = 'No saved report yet. Run dram run, or turn on automatic reviews with dram schedule on.'
   expect(await askForSummary($)).toContain(fix)
   expect(await summaryPane($)).toContain(fix)
 })

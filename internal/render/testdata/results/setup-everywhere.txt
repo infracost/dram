@@ -3,7 +3,7 @@
 │                                                                                              │
 │  Settings saved                                                                              │
 │                                                                                              │
-│  The background run is off.                                                                  │
+│  Automatic reviews are off.                                                                  │
 │                                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────╯
   Name  Not available

@@ -106,7 +106,7 @@ func setupDefaults(ctx context.Context, g *globals, a *setupAttempt) (*collected
 	}
 	if err != nil {
 		a.done(g, agents, false)
-		return nil, fmt.Errorf("settings saved, but the background run could not be turned on: %w", err)
+		return nil, fmt.Errorf("settings saved, but automatic reviews could not be turned on: %w", err)
 	}
 	result.Schedule = installed
 	a.done(g, agents, true)
