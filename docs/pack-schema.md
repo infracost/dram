@@ -607,8 +607,10 @@ section any pattern reads, what the answer holds, and that the data is data.
 A `judge.md` is one section of that prompt. It starts with the pattern's own
 goal, not a role line, and does not list the inputs. A prompt written when
 `{{inputs}}` was required still loads: the CLI fills `{{inputs}}` with a
-pointer to the frame's list. A pattern from an added pack has a call of its
-own, with the same frame around its one section. In a shared call, a pattern
+pointer to the frame's list. Each added pack has calls of its own for its
+model patterns, up to 8 patterns in each call, with the same frame around
+their sections: no other pack's prompt text is in those calls. In a shared
+call, a pattern
 whose `window_days` is narrower than the call's is told the date its window
 starts.
 

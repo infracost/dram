@@ -21,7 +21,7 @@ import (
 type RefreshOptions struct {
 	Proposer *Proposer
 	// Configs are the patterns one call per account judges: the built-in
-	// patterns together, or one added pattern on its own.
+	// patterns together, or up to 8 of one added pack's patterns.
 	Configs  []Config
 	AgentFor func(source, root string) (agent.Config, string)
 	Progress func(label string)
@@ -75,18 +75,18 @@ func Refresh(ctx context.Context, dir string, r *collected.Report, o RefreshOpti
 		return g.owns(x.Item) && !read[x.Item.AccountKey]
 	})
 	maps.DeleteFunc(c.Calls, func(key string, _ Call) bool {
+		// The shared call's records, and the records its patterns kept of
+		// their own calls before they shared one. An old record goes once the
+		// shared one holds its complete_at, or its account is gone.
 		if !g.merged() {
-			account, ours := strings.CutPrefix(key, g[0].callKey(""))
-			return ours && !read[account]
-		}
-		// The shared call's records, and the records the built-in patterns
-		// kept of their own calls before they shared one. An old record goes
-		// once the shared one holds its complete_at, or its account is gone.
-		if !strings.Contains(key, "\x00") {
+			if account, ours := strings.CutPrefix(key, g.callKey("")); ours {
+				return !read[account]
+			}
+		} else if !strings.Contains(key, "\x00") {
 			return !read[key]
 		}
 		account := key[strings.LastIndex(key, "\x00")+1:]
-		_, shared := c.Calls[account]
+		_, shared := c.Calls[g.callKey(account)]
 		return slices.ContainsFunc(g, func(cfg Config) bool { return strings.HasPrefix(key, cfg.callKey("")) }) && (shared || !read[account])
 	})
 	now := o.Now.UTC()

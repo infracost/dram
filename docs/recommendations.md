@@ -27,8 +27,15 @@ agent setup. The code is in `internal/blocks/propose` and
    settings, for the account and each project it worked in.
 4. **Propose.** One call per account, all accounts at once, on the account's
    own agent CLI at medium effort. Every built-in model pattern shares that
-   call. A pattern from an added pack has a call of its own, because its
-   prompt text could otherwise steer what another pattern proposes. Claude
+   call. Each added pack has calls of its own for its patterns, because its
+   prompt text could otherwise steer what another pack's patterns propose.
+   A call holds up to 8 of the pack's patterns that ask for the same
+   `window_days` and `effort`, in pattern directory order, so that no
+   pattern pays for another's wider window or higher effort. The budget
+   funds a call whole or not at all, so a small `budget.added_percent` can
+   fund none of a large pack's calls. Raise it to fund them. A pack with 42
+   model patterns that all ask alike reads the history 6 times, not 42
+   times. Claude
    uses `claude-opus-5-5` unless `agents.claude.recommend_model` is set;
    Codex uses its `recommend_model`, else the model its `config.toml` sets,
    else its review model. The CLI writes the prompt's frame once: the role,
@@ -68,8 +75,17 @@ at their estimate on the same usage ledger as reviews, and settled at what
 they cost. The shared call is one ledger row, with no pattern named, and its
 answer is budgeted at one pattern's answer size for each pattern in it. The
 shared call's record is keyed by the account in `dram recs --json` `calls`,
-with each pattern's outcome under `patterns`; an added pattern's own call is
-keyed by its pack, its pattern and the account.
+with each pattern's outcome under `patterns`. An added pack's call is keyed
+by its pack, an empty field, the call's first pattern id and the account. It
+names the pack in its ledger row, and the pattern too when the call has 1
+pattern. A record from before an added pack's patterns shared a call, keyed
+by the pack, the pattern and the account, goes once the pack's call has a
+record. After a refresh in which every pack loaded, a record of a call that
+no pack makes now goes: an uninstalled pack's, a disabled pattern's, or an
+added pack's call after its patterns moved between calls. So its warning
+line goes too. A call whose patterns moved still starts its sample from the
+full read of a call that held one of them. If a pack did
+not load, every record is kept, because that pack's calls are not known.
 
 A call that a budget stopped has a `budget` field: `pace` (the 7-day share),
 `total` (the 30-day budget), `added` (the share of packs that are not built
@@ -80,8 +96,9 @@ number of calls and accounts. The line names the accounts, the `dram config
 set` command that changes that budget, and `dram recommendations refresh`. If
 `total` and `pace` both stopped calls, only the `total` line shows, with the
 accounts of both. A budget skip from an earlier refresh gives no line. A
-failed call keeps its own line, and an added pattern's line names the
-pattern. A $0 budget gives 1 line in `notes`, not a warning. `dram
+failed call keeps its own line, and an added pack's line names its call's
+patterns.
+A $0 budget gives 1 line in `notes`, not a warning. `dram
 recommendations` and the plugin's Recommendations tab print these lines as
 they are.
 
@@ -117,7 +134,7 @@ Every call is planned before any is sent, so a refresh splits its money once.
   can read in full what the sample left out.
 
 `dram recommendations refresh --estimate` prints a row for each call: each
-account's shared call, then each added pattern's own. A row names the
+account's shared call, then each of the added packs' calls. A row names the
 patterns its call judges (`pattern_ids` in JSON), the account's sessions and
 how many are new, its fixed cost, its full read, its share, what
 is left of the pace and of the 30-day budget, and how many sessions a paced

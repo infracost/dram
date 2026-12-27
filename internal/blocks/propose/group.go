@@ -12,36 +12,38 @@ import (
 )
 
 // group is the patterns one call per account judges together, ordered by
-// pack id and then pattern id. The built-in patterns share a call; an added
-// pattern has one of its own, a group of one.
+// pack id and then pattern id. The built-in patterns share a call; each
+// added pack's patterns share one of their own.
 type group []Config
 
-// newGroup orders cfgs as the prompt writes their sections. Only built-in
-// patterns may share a call: an added pack's text could steer another
-// pattern's answer.
+// newGroup orders cfgs as the prompt writes their sections. An added pack
+// shares a call with no other pack: its text could steer another pack's
+// answer.
 func newGroup(cfgs []Config) (group, error) {
 	g := group(slices.Clone(cfgs))
 	slices.SortFunc(g, func(a, b Config) int {
 		return cmp.Or(cmp.Compare(a.PackID, b.PackID), cmp.Compare(a.PatternID, b.PatternID))
 	})
-	if len(g) == 0 || len(g) > 1 && !g.merged() {
-		return nil, fmt.Errorf("a call judges one added pattern or built-in patterns only: %s", strings.Join(g.ids(), ", "))
+	if len(g) == 0 || !g.merged() && slices.ContainsFunc(g, func(c Config) bool { return c.PackID != g[0].PackID || c.PackTrust == string(pack.TrustBuiltin) }) {
+		return nil, fmt.Errorf("a call judges one added pack's patterns or built-in patterns only: %s", strings.Join(g.ids(), ", "))
 	}
 	return g, nil
 }
 
 // merged reports whether the group is the built-in patterns' shared call,
-// recorded under the bare account key, rather than one added pattern's own.
+// recorded under the bare account key, rather than one added pack's own.
 func (g group) merged() bool {
 	return !slices.ContainsFunc(g, func(c Config) bool { return c.PackTrust != string(pack.TrustBuiltin) })
 }
 
-// callKey names the group's call for an account.
+// callKey names the group's call for an account. An added pack's calls are
+// named by their first pattern after an empty field, so they differ from
+// its patterns' keys from before they shared a call.
 func (g group) callKey(account string) string {
 	if g.merged() {
 		return account
 	}
-	return g[0].callKey(account)
+	return g[0].PackID + "\x00\x00" + g[0].PatternID + "\x00" + account
 }
 
 // windowDays is the widest window any pattern reads.

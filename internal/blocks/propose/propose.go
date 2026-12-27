@@ -258,7 +258,7 @@ func (p *Proposer) send(ctx context.Context, c *Candidates, s status.Statuses, p
 	case call.Status == CallFailed:
 		who := call.AccountLabel
 		if !req.cfgs.merged() {
-			who += ": " + req.cfgs[0].PatternID
+			who += ": " + strings.Join(req.cfgs.ids(), ", ")
 		}
 		call.Problem = fmt.Sprintf("%s: the last refresh couldn't propose: %s", who, call.Error)
 	case call.Action != "":
@@ -320,6 +320,13 @@ func (p *Proposer) planCall(c *Candidates, s status.Statuses, t proposeTarget, m
 		// last full read still says which sessions a sample reads first.
 		for _, cfg := range g {
 			if old, ok := c.Calls[cfg.callKey(key)]; ok && old.CompleteAt.After(last.CompleteAt) {
+				last.CompleteAt = old.CompleteAt
+			}
+		}
+		// The pack's calls from before its patterns moved between calls.
+		for k, old := range c.Calls {
+			if !g.merged() && strings.HasPrefix(k, g[0].PackID+"\x00\x00") && strings.HasSuffix(k, "\x00"+key) && old.CompleteAt.After(last.CompleteAt) &&
+				slices.ContainsFunc(g, func(cfg Config) bool { _, ok := old.Patterns[cfg.PatternID]; return ok }) {
 				last.CompleteAt = old.CompleteAt
 			}
 		}
@@ -476,9 +483,13 @@ func (p *Proposer) call(ctx context.Context, t proposeTarget, req request, model
 	}
 	defer closeRunner()
 	rc := collected.ReviewCall{At: time.Now().UTC(), Kind: string(agent.KindRecommend), Agent: t.agent, Account: ledgerAccount, Model: model, PackTrust: req.cfgs[0].PackTrust, Priced: collected.PricedExact, EstimateUSD: estimate, ChargedUSD: estimate, Status: collected.CallPending}
-	// A shared call names no one pattern; the built-in patterns all share it.
+	// A shared call names no one pattern; the built-in patterns all share it,
+	// and an added pack's patterns share the pack's.
 	if !req.cfgs.merged() {
-		rc.PackID, rc.PatternID = req.cfgs[0].PackID, req.cfgs[0].PatternID
+		rc.PackID = req.cfgs[0].PackID
+		if len(req.cfgs) == 1 {
+			rc.PatternID = req.cfgs[0].PatternID
+		}
 	}
 	id, err := p.reserve(rc, allot, paced)
 	if err != nil {
