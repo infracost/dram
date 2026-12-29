@@ -29,13 +29,18 @@ export async function loadSpend($: EngineInterface, settings: Settings): Promise
   let isUnpriced = false
   try {
     const run = await runCli($, settings, ['stats', '--since', since.toISOString(), '--until', now.toISOString()], { timeoutMs: STATS_TIMEOUT_MS })
-    const out = run?.exitCode === 0 ? (JSON.parse(run.stdout) as StatsOutput) : null
+    if (!run) {
+      // runCli has logged why.
+      await writeSpend($, null, false)
+      return null
+    }
+    const out = run.exitCode === 0 ? (JSON.parse(run.stdout) as StatsOutput) : null
     if (out?.catalog_unavailable) {
       isUnpriced = true
       throw new Error('no prices cached and the price catalog could not be reached')
     }
     const usd = out ? Number(out.high_usd) : NaN
-    if (!Number.isFinite(usd)) throw new Error(run ? `exit ${run.exitCode}: ${run.stderr.trim()}` : 'no output')
+    if (!Number.isFinite(usd)) throw new Error(`exit ${run.exitCode}: ${run.stderr.trim()}`)
     spent = {
       usd,
       since: since.getTime(),

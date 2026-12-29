@@ -51,7 +51,7 @@ func TestStatsPricesUsageSinceADate(t *testing.T) {
 	end, _ := time.Parse(time.RFC3339, "2026-10-31T00:00:00Z")
 	cache := filepath.Join(base, "cache")
 	config := testConfig(map[string][]string{"claude": {claude}, "codex": {codex}})
-	s, err := stats(context.Background(), config, since, end, parseCache{dir: cache, readOnly: true})
+	s, err := stats(context.Background(), config, since, end, parseCache{dir: cache, readOnly: true}, filepath.Join(base, "usage"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestStatsPricesUsageSinceADate(t *testing.T) {
 	}
 
 	since, _ = time.Parse(time.RFC3339, "2026-09-01T00:00:00Z")
-	wider, err := stats(context.Background(), config, since, end, parseCache{dir: cache, readOnly: true})
+	wider, err := stats(context.Background(), config, since, end, parseCache{dir: cache, readOnly: true}, filepath.Join(base, "usage"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestStatsPricesUsageSinceADate(t *testing.T) {
 		t.Fatalf("a wider window adds the earlier record: %s", wider.BySource["claude"].LowUSD)
 	}
 	config.ExcludeSessions = []string{"old"}
-	if saved, err := stats(context.Background(), config, since, end, parseCache{dir: cache, readOnly: true}); err != nil || saved.BySource["claude"].Sessions != 1 {
+	if saved, err := stats(context.Background(), config, since, end, parseCache{dir: cache, readOnly: true}, filepath.Join(base, "usage")); err != nil || saved.BySource["claude"].Sessions != 1 {
 		t.Fatalf("the exclude_sessions setting: %+v, %v", saved, err)
 	}
 	if _, err := os.Stat(cache); !os.IsNotExist(err) {
@@ -150,5 +150,40 @@ func TestStatsReportsCatalogAge(t *testing.T) {
 				t.Fatalf("not priced: %+v", s)
 			}
 		})
+	}
+}
+
+func TestStatsPrunesUsageNotReadLately(t *testing.T) {
+	t.Setenv(catalog.EnvVar, "off")
+	base := t.TempDir()
+	claude := filepath.Join(base, "claude")
+	now := time.Now().UTC()
+	writeLines(t, filepath.Join(claude, "projects", "p", "s.jsonl"), claudeUsageLine("a", now.Add(-time.Hour).Format(time.RFC3339), 1000))
+	d := New(filepath.Join(base, "state"))
+	read := func() {
+		t.Helper()
+		if _, err := d.Stats(context.Background(), testConfig(map[string][]string{"claude": {claude}}), now.Add(-24*time.Hour), time.Time{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read()
+	entries, err := os.ReadDir(d.usageCacheDir())
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("saved %v, %v", entries, err)
+	}
+	inUse, unused := filepath.Join(d.usageCacheDir(), entries[0].Name()), filepath.Join(d.usageCacheDir(), "deleted.json")
+	writeLines(t, unused, "{}")
+	old := now.Add(-usageWindow - time.Hour)
+	for _, path := range []string{inUse, unused} {
+		if err := os.Chtimes(path, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read()
+	if _, err := os.Stat(unused); !os.IsNotExist(err) {
+		t.Fatalf("an unused entry was kept: %v", err)
+	}
+	if _, err := os.Stat(inUse); err != nil {
+		t.Fatalf("an entry in use was removed: %v", err)
 	}
 }
