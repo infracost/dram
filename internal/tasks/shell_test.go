@@ -1,7 +1,9 @@
 package tasks
 
 import (
+	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/infracost/dram/internal/collected"
@@ -63,5 +65,25 @@ func TestChangesFilesByEditToolOrAShellWrite(t *testing.T) {
 	}
 	if ChangesFiles([]*collected.Evidence{{Role: "tool_result", Text: edit}}) {
 		t.Fatal("only calls change files")
+	}
+}
+
+func TestChangesFilesIgnoresFailedLongCopilotCall(t *testing.T) {
+	command := "echo hi > notes.txt " + strings.Repeat("x", 2000)
+	args, _ := json.Marshal(map[string]string{"command": command})
+	data := fmt.Sprintf(`{"id":"s","type":"session.start","timestamp":"2026-09-25T00:00:00Z","data":{"sessionId":"session","context":{"cwd":"/repo"}}}
+{"id":"c","type":"tool.execution_start","timestamp":"2026-09-25T00:00:02Z","data":{"toolCallId":"call","toolName":"bash","arguments":%s}}
+{"id":"t","type":"tool.execution_complete","timestamp":"2026-09-25T00:00:03Z","data":{"toolCallId":"call","success":false,"result":{"content":"permission denied"}}}
+`, string(args))
+	r, err := sessions.Parse(strings.NewReader(data), "/copilot/events.jsonl", "copilot", int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	events := make([]*collected.Evidence, 0, len(r.Events))
+	for i := range r.Events {
+		events = append(events, &r.Events[i])
+	}
+	if ChangesFiles(events) {
+		t.Fatal("a failed Copilot call with a long command changed nothing")
 	}
 }

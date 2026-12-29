@@ -43,7 +43,7 @@ func (t *transcript) copilotLine(l logLine, m *message, raw []byte) {
 		// Copilot marks a bash call successful whatever its exit code.
 		ok := d.Success != nil && *d.Success && (!strings.HasPrefix(t.calls[d.ToolCallID], "bash ") || strings.HasSuffix(strings.TrimSpace(d.Result.Content), "<exited with exit code 0>"))
 		t.readDone(d.ToolCallID, ok, m, m.id)
-		m.role, m.text = "tool_result", ToolCallPrefix+t.calls[d.ToolCallID]+ToolResultPrefix+d.Result.Content
+		m.role, m.text = "tool_result", ToolCallPrefix+Clip(t.calls[d.ToolCallID], MaxResultCall)+ToolResultPrefix+d.Result.Content
 		if m.toolError = d.Success != nil && !*d.Success; m.toolError {
 			var e struct{ Error json.RawMessage }
 			_ = json.Unmarshal(l.Data, &e)

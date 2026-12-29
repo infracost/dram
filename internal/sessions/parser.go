@@ -21,7 +21,7 @@ import (
 // ParserVersion keys the parse cache and is saved on every collected. Raise it
 // by one whenever the parser would read the same file differently; every
 // file is parsed again once.
-const ParserVersion = "18"
+const ParserVersion = "19"
 
 // A tool result record reads ToolCallPrefix, the call, ToolResultPrefix and
 // the output, then a line starting ToolErrorMarker if the call failed. A
