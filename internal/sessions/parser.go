@@ -131,7 +131,7 @@ type transcript struct {
 	unmarked []int
 }
 
-func parseLog(r io.Reader, path, source string, limit int64) (Record, error) {
+func newTranscript(path, source string) *transcript {
 	stem := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
 	t := &transcript{source: source, path: path, stem: stem, model: "unknown", seen: map[string]bool{}, calls: map[string]string{}, tools: map[string]string{}, usage: map[string]int{}}
 	sid := stem
@@ -139,6 +139,11 @@ func parseLog(r io.Reader, path, source string, limit int64) (Record, error) {
 		sid = filepath.Base(filepath.Dir(path))
 	}
 	t.rec = Record{Meta: collected.SessionMeta{Source: source, Path: path, SourceSessionID: sid, Cwd: ""}, Events: []collected.Evidence{}, Usage: []collected.Usage{}, Issues: []collected.ParseIssue{}}
+	return t
+}
+
+func parseLog(r io.Reader, path, source string, limit int64) (Record, error) {
+	t := newTranscript(path, source)
 	if limit >= 0 {
 		r = io.LimitReader(r, limit+1)
 	}
@@ -182,13 +187,10 @@ func parseLog(r io.Reader, path, source string, limit int64) (Record, error) {
 		}
 		t.message(m)
 	}
-	switch source {
-	case config.Codex:
-		t.codexUsage()
-	case config.Copilot:
+	if source == config.Copilot {
 		return t.copilotFinish()
 	}
-	return t.finish(), nil
+	return t.finishRecord(), nil
 }
 
 func (t *transcript) issue(line int64, reason string) {

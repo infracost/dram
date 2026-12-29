@@ -92,7 +92,7 @@ func loadFile(file sessions.SourceFile, workspace string, cache parseCache, cat 
 		p.Meta.Root, p.Meta.RootKind = file.Root, &kind
 	}
 	for _, e := range p.Events {
-		if e.Role == "user" && strings.HasPrefix(strings.TrimSpace(e.Text), tasks.SelfCallMarker()) {
+		if sessions.StartsWithMarker(e, tasks.SelfCallMarker()) {
 			l.selfCall = true
 		}
 	}

@@ -12,7 +12,7 @@ import (
 	"github.com/infracost/dram/internal/collected"
 )
 
-func TestStatsPrintsJSONAndSavesNothing(t *testing.T) {
+func TestStatsPrintsJSONAndSavesOnlyItsCache(t *testing.T) {
 	dir := t.TempDir()
 	history := codexFixture(t, dir)
 	state := filepath.Join(dir, "state")
@@ -25,7 +25,7 @@ func TestStatsPrintsJSONAndSavesNothing(t *testing.T) {
 	if s.BySource["codex"].Sessions != 1 || s.Sessions != 1 {
 		t.Fatalf("stats = %+v", s)
 	}
-	if after, _ := os.ReadDir(state); len(after) != len(before) {
+	if after, _ := os.ReadDir(state); len(after) != len(before)+1 || !slices.ContainsFunc(after, func(e os.DirEntry) bool { return e.Name() == "cache" }) {
 		t.Fatalf("stats changed the state directory: %v then %v", before, after)
 	}
 	if err := json.Unmarshal([]byte(mustExecute(t, state, "stats", "--json", "--since", "2026-08-01", "--until", "2026-08-31T23:59:59Z")), &s); err != nil || s.Sessions != 0 {

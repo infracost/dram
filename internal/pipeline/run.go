@@ -118,12 +118,14 @@ func (p *Run) observe() {
 	}
 }
 
-// pruneParseCache removes old parse cache entries, and the parse cache
-// earlier versions kept directly in cache/, named by a 64-character hash. A
-// file it cannot remove is left for the next run.
+// pruneParseCache removes old parse and usage cache entries, and the parse
+// cache earlier versions kept directly in cache/, named by a 64-character
+// hash. A file it cannot remove is left for the next run.
 func (d *StateDir) pruneParseCache() {
-	if err := pruneParseCache(d.parseCacheDir()); err != nil {
-		slog.Debug("parse cache prune failed", "err", err)
+	for _, dir := range []string{d.parseCacheDir(), d.usageCacheDir()} {
+		if err := pruneParseCache(dir); err != nil {
+			slog.Debug("cache prune failed", "dir", dir, "err", err)
+		}
 	}
 	old, _ := filepath.Glob(filepath.Join(d.Path, "cache", "*.json"))
 	for _, path := range old {
@@ -167,6 +169,8 @@ func (o RunOptions) Bounded(ctx context.Context) (context.Context, context.Cance
 }
 
 func (d *StateDir) parseCacheDir() string { return filepath.Join(d.Path, "cache", "parse") }
+
+func (d *StateDir) usageCacheDir() string { return filepath.Join(d.Path, "cache", "usage") }
 
 // Preview is what a run would do: the packs and patterns that would run, and
 // the sessions they would run over. It takes no lock and writes nothing.
