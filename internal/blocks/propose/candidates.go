@@ -238,6 +238,41 @@ func SaveCandidates(dir string, c *Candidates) error {
 	return fsutil.AtomicJSON(candidatesPath(dir), c)
 }
 
+// PruneCalls deletes the records of calls that no pack makes now: an added
+// pack that is gone, a disabled pattern's, or one of a pack's calls after
+// its patterns moved, so no stale record keeps its warning line. calls are
+// every call a run with no skipped pack makes. A record such a call may
+// still read is kept: its own, and its patterns' own from before they
+// shared one. The caller holds the run lock.
+func PruneCalls(dir string, calls [][]Config) error {
+	c, err := LoadCandidates(dir)
+	if err != nil {
+		return err
+	}
+	live := map[string]bool{}
+	for _, cfgs := range calls {
+		g, err := newGroup(cfgs)
+		if err != nil {
+			return err
+		}
+		live[g.callKey("")] = true
+		for _, cfg := range g {
+			live[cfg.callKey("")] = true
+		}
+	}
+	n := len(c.Calls)
+	maps.DeleteFunc(c.Calls, func(key string, _ Call) bool {
+		// The built-in patterns' shared call is keyed by the account alone;
+		// a refresh drops an account that is gone.
+		i := strings.LastIndex(key, "\x00")
+		return i >= 0 && !live[key[:i+1]]
+	})
+	if len(c.Calls) == n {
+		return nil
+	}
+	return SaveCandidates(dir, c)
+}
+
 // Verified are cfg's candidates that passed verification, most valuable
 // first: by monthly dollars plus minutes at $1 a minute, then by how often
 // cited. One file holds every model pattern's items, so the rest are left.

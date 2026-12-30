@@ -111,7 +111,61 @@ func TestBuiltInPacksAreAskedFirst(t *testing.T) {
 	require.Len(t, m.asked, 2)
 	assert.Equal(t, "infracost/recommend", m.asked[0], "the core pack is asked before the added one")
 	assert.Equal(t, "aaa/added", m.asked[1])
-	assert.Equal(t, [][]string{{"infracost/recommend"}, {"aaa/added"}}, m.shared, "an added pack's pattern has a call of its own")
+	assert.Equal(t, [][]string{{"infracost/recommend"}, {"aaa/added"}}, m.shared, "an added pack has a call of its own")
+}
+
+// An added pack's model patterns share calls of at most 8, so a pack of 9
+// reads its history twice, not 9 times. Two added packs never share one.
+func TestEachAddedPackSharesCallsForItsPatterns(t *testing.T) {
+	dir := renamedPack(t, "../../packs/recommend", "infracost/recommend", "aaa/added")
+	want := []string{}
+	for i := 1; i <= 8; i++ {
+		name := "p" + strconv.Itoa(i)
+		copied := filepath.Join(dir, "patterns", name)
+		require.NoError(t, os.CopyFS(copied, os.DirFS(filepath.Join(dir, "patterns", "recommend"))))
+		yaml := filepath.Join(copied, "pattern.yaml")
+		b, err := os.ReadFile(yaml) // #nosec G304 -- a copy this test just made
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(yaml, []byte(strings.Replace(string(b), "id: aaa/added", "id: aaa/"+name, 1)), 0o600))
+		want = append(want, "aaa/"+name)
+	}
+	other := renamedPack(t, "../../packs/recommend", "infracost/recommend", "bbb/other")
+
+	set, err := pack.LoadAll(packs.FS(), packs.Roots, []pack.Source{
+		{ID: "aaa/added", Dir: dir, Repo: "github.com/acme/packs", Kind: pack.KindInstalled},
+		{ID: "bbb/other", Dir: other, Repo: "github.com/acme/packs", Kind: pack.KindInstalled},
+	}, pack.Policy{OptedIn: []string{"github.com/acme/packs"}})
+	require.NoError(t, err)
+	require.Empty(t, set.Skipped())
+
+	m := &model{}
+	_, err = detection.Proposed(t.Context(), set, m)
+	require.NoError(t, err)
+	assert.Equal(t, [][]string{{"infracost/recommend"}, want, {"aaa/added"}, {"bbb/other"}}, m.shared)
+}
+
+// A call reads the widest window any of its patterns asks for, so a pattern
+// that asks for a different window has a call apart.
+func TestOnlyPatternsThatAskAlikeShareACall(t *testing.T) {
+	dir := renamedPack(t, "../../packs/recommend", "infracost/recommend", "aaa/added")
+	wide := filepath.Join(dir, "patterns", "wide")
+	require.NoError(t, os.CopyFS(wide, os.DirFS(filepath.Join(dir, "patterns", "recommend"))))
+	yaml := filepath.Join(wide, "pattern.yaml")
+	b, err := os.ReadFile(yaml) // #nosec G304 -- a copy this test just made
+	require.NoError(t, err)
+	edited := strings.NewReplacer("id: aaa/added", "id: aaa/wide", "window_days: 14", "window_days: 90").Replace(string(b))
+	require.NoError(t, os.WriteFile(yaml, []byte(edited), 0o600))
+
+	set, err := pack.LoadAll(packs.FS(), packs.Roots,
+		[]pack.Source{{ID: "aaa/added", Dir: dir, Repo: "github.com/acme/packs", Kind: pack.KindInstalled}},
+		pack.Policy{OptedIn: []string{"github.com/acme/packs"}})
+	require.NoError(t, err)
+	require.Empty(t, set.Skipped())
+
+	m := &model{}
+	_, err = detection.Proposed(t.Context(), set, m)
+	require.NoError(t, err)
+	assert.Equal(t, [][]string{{"infracost/recommend"}, {"aaa/added"}, {"aaa/wide"}}, m.shared)
 }
 
 func TestCheckedSavesWhereEachPackCameFrom(t *testing.T) {

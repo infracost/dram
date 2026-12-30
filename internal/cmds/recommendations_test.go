@@ -17,10 +17,14 @@ import (
 	"github.com/infracost/dram/internal/collected"
 	"github.com/infracost/dram/internal/config"
 	"github.com/infracost/dram/internal/fsutil"
+	"github.com/infracost/dram/internal/pack"
 	"github.com/infracost/dram/internal/pipeline"
 	"github.com/infracost/dram/internal/status"
 	"github.com/infracost/dram/internal/store"
+	"github.com/infracost/dram/packs"
 	"github.com/shopspring/decimal"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // seedRecs saves two verified candidates, as a refresh would.
@@ -203,6 +207,38 @@ type recsAgent struct{ calls []agent.Request }
 func (a *recsAgent) Run(_ context.Context, r agent.Request) (agent.Response, error) {
 	a.calls = append(a.calls, r)
 	return agent.Response{Output: []byte(`{"infracost.recommend":[]}`), Model: r.Model, Tokens: collected.CallTokens{Known: true, Input: 10_000, Output: 500}}, nil
+}
+
+// A refresh deletes the record of a pack that is gone, unless a pack did not
+// load: then it cannot tell gone from skipped, and keeps every record.
+func TestARefreshPrunesCallsOnlyWhenEveryPackLoaded(t *testing.T) {
+	gone := "acme/gone\x00\x00acme/gone\x00claude-1"
+	for _, tc := range []struct {
+		name    string
+		sources []pack.Source
+		kept    bool
+	}{
+		{name: "every pack loaded", kept: false},
+		{name: "a pack did not load", sources: []pack.Source{{ID: "acme/broken", Dir: filepath.Join(t.TempDir(), "missing"), Repo: "github.com/acme/packs", Kind: pack.KindInstalled}}, kept: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			set, err := pack.LoadAll(packs.FS(), packs.Roots, tc.sources, pack.Policy{OptedIn: []string{"github.com/acme/packs"}})
+			require.NoError(t, err)
+			require.Equal(t, tc.kept, len(set.Skipped()) > 0)
+			require.NoError(t, propose.SaveCandidates(dir, &propose.Candidates{Calls: map[string]propose.Call{
+				gone:       {Status: propose.CallFailed, Problem: "claude: acme/gone: the last refresh couldn't propose: x"},
+				"claude-1": {Status: propose.CallDone},
+			}}))
+
+			require.NoError(t, pruneCalls(dir, set))
+			c, err := propose.LoadCandidates(dir)
+			require.NoError(t, err)
+			_, ok := c.Calls[gone]
+			assert.Equal(t, tc.kept, ok)
+			assert.Contains(t, c.Calls, "claude-1", "the built-in patterns' shared call is kept")
+		})
+	}
 }
 
 func TestRecsRefreshProposesOncePerChangeAndSavesNoReport(t *testing.T) {

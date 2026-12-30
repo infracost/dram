@@ -551,8 +551,8 @@ func estimateRecs(ctx context.Context, w *pipeline.StateDir, s *config.Settings)
 	agents := reviewOptions(s)
 	p := &propose.Proposer{Budget: budget, Headroom: agents.Headroom, AddedPercent: s.Budget.AddedPercent}
 	out := []propose.AccountEstimate{}
-	// One row per call: the built-in patterns' shared call, then each added
-	// pattern's own.
+	// One row per call: the built-in patterns' shared call, then each of the
+	// added packs' calls.
 	for _, call := range detection.ModelPatterns(set) {
 		es, err := propose.Estimate(w.Path, run.Input, propose.RefreshOptions{
 			Proposer: p, Configs: configsOf(call), Now: time.Now(),
@@ -664,6 +664,9 @@ func refreshRecs(ctx context.Context, w *pipeline.StateDir, s *config.Settings, 
 		// once-a-day gate reads that stamp, so it is put back.
 		return out, errors.Join(err, propose.Restamp(w.Path, before.RefreshedAt))
 	}
+	// The refresh is saved; a failed prune only leaves stale records for the
+	// next refresh to prune.
+	_ = pruneCalls(w.Path, set)
 	// The refresh is saved; failing to re-read it only loses its events.
 	after, err := propose.LoadCandidates(w.Path)
 	if err != nil {
@@ -673,6 +676,20 @@ func refreshRecs(ctx context.Context, w *pipeline.StateDir, s *config.Settings, 
 	out.life = recLifeOf(w.Path, before, after, was, m.now)
 	out.life.events = append(out.life.events, measuredEvents(w.Path, measured, m.now)...)
 	return out, nil
+}
+
+// pruneCalls deletes the records of calls that set's packs no longer make.
+// A set that skipped a pack does not know that pack's calls, so it keeps
+// every record.
+func pruneCalls(dir string, set *pack.Set) error {
+	if set == nil || len(set.Skipped()) > 0 {
+		return nil
+	}
+	calls := [][]propose.Config{}
+	for _, call := range detection.ModelPatterns(set) {
+		calls = append(calls, configsOf(call))
+	}
+	return propose.PruneCalls(dir, calls)
 }
 
 // proposeModel runs detection.model blocks: it proposes for every account

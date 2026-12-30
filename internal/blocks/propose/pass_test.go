@@ -2,8 +2,10 @@ package propose
 
 import (
 	"context"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -60,7 +62,7 @@ func addedSecond() Config {
 	return c
 }
 
-func TestAnAddedPatternSkippedForBudgetKeepsItsOwnKey(t *testing.T) {
+func TestAnAddedPackSkippedForBudgetKeepsItsOwnKey(t *testing.T) {
 	p, _ := proposer(t, 30, &fakeRunner{})
 	g, err := newGroup([]Config{addedSecond()})
 	require.NoError(t, err)
@@ -68,7 +70,7 @@ func TestAnAddedPatternSkippedForBudgetKeepsItsOwnKey(t *testing.T) {
 	req, _, err := p.sampled(pl)
 	var skip *skipError
 	require.ErrorAs(t, err, &skip)
-	assert.Equal(t, addedSecond().callKey("acc"), req.cfgs.callKey("acc"))
+	assert.Equal(t, "acme/scripts\x00\x00infracost/second\x00acc", req.cfgs.callKey("acc"))
 }
 
 func TestAGroupWithNoEffortLeavesTheAgentDefault(t *testing.T) {
@@ -164,7 +166,7 @@ func TestEditingOnePatternsPromptRerunsTheSharedCall(t *testing.T) {
 	assert.Len(t, f.calls, 2)
 }
 
-func TestAnAddedPatternKeepsItsOwnCall(t *testing.T) {
+func TestAnAddedPackKeepsItsOwnCall(t *testing.T) {
 	f := &fakeRunner{answer: `{"infracost.second":[]}`}
 	p, budget := proposer(t, 100, f)
 	p.AddedPercent = 100
@@ -173,19 +175,45 @@ func TestAnAddedPatternKeepsItsOwnCall(t *testing.T) {
 	require.NoError(t, p.propose(context.Background(), c, status.Statuses{}, target(), refreshed, addedSecond()))
 	require.Len(t, f.calls, 1)
 	assert.Equal(t, 1, strings.Count(f.calls[0].Prompt, "\n# PATTERN "))
-	assert.Equal(t, CallDone, c.Calls[addedSecond().callKey(account.Key)].Status)
+	assert.Equal(t, CallDone, c.Calls[group{addedSecond()}.callKey(account.Key)].Status)
 	assert.Equal(t, "shared", c.Calls[account.Key].Input, "the shared call's record is untouched")
 	assert.True(t, budget.AddedSpent().IsPositive(), "the added pack's call is charged to its share")
 }
 
-func TestAFailedAddedPatternsLineNamesThePattern(t *testing.T) {
+func TestAFailedAddedCallsLineNamesItsPatterns(t *testing.T) {
 	p, _ := proposer(t, 100, &fakeRunner{answer: "not json"})
 	p.AddedPercent = 100
 	c := emptyCandidates()
 	require.NoError(t, p.propose(context.Background(), c, status.Statuses{}, target(), refreshed, addedSecond()))
-	got := c.Calls[addedSecond().callKey(account.Key)]
+	got := c.Calls[group{addedSecond()}.callKey(account.Key)]
 	assert.Equal(t, CallFailed, got.Status)
 	assert.True(t, strings.HasPrefix(got.Problem, account.Label+": "+addedSecond().PatternID+": the last refresh couldn't propose: "), got.Problem)
+}
+
+// When a pack's patterns move between calls, a call with a new key still
+// starts its sample from the full read of the call its patterns were in.
+func TestAMovedCallKeepsItsPatternsLastFullRead(t *testing.T) {
+	dir := t.TempDir()
+	key := accounts(prsHistory())[0].account.Key
+	full := refreshed.Add(-48 * time.Hour)
+	moved := addedSecond()
+	moved.PatternID = "acme/a"
+	other := addedSecond()
+	other.PackID = "acme/other"
+	if err := SaveCandidates(dir, &Candidates{Calls: map[string]Call{
+		group{moved}.callKey(key): {Status: CallDone, CompleteAt: full, Patterns: map[string]PatternCall{addedSecond().PatternID: {}}},
+		group{other}.callKey(key): {Status: CallDone, CompleteAt: refreshed, Patterns: map[string]PatternCall{addedSecond().PatternID: {}}},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	c, err := LoadCandidates(dir)
+	require.NoError(t, err)
+	p, _ := proposer(t, 100, &fakeRunner{answer: prsProposal})
+	g := group{addedSecond()}
+	tg := targets(prsHistory(), g, RefreshOptions{AgentFor: anyTarget})[0]
+	pl, ok := p.plan(c, status.Statuses{}, tg, tg.model(), refreshed, g, true)
+	require.True(t, ok)
+	assert.True(t, pl.call.CompleteAt.Equal(full), "another pack's record is not read")
 }
 
 func TestTheSharedCallTakesOverThePatternsOwnRecords(t *testing.T) {
@@ -247,18 +275,92 @@ func TestAnAnswerNoPatternCanReadIsAFailedCall(t *testing.T) {
 	assert.Empty(t, c.Items)
 }
 
-func TestOnlyBuiltInPatternsShareACall(t *testing.T) {
+func TestOnlyOnePacksPatternsShareACall(t *testing.T) {
 	_, err := newGroup([]Config{shipped(), addedSecond()})
 	assert.ErrorContains(t, err, "built-in patterns only")
 	_, err = newGroup(nil)
 	assert.Error(t, err)
+	other := addedSecond()
+	other.PackID = "acme/other"
+	_, err = newGroup([]Config{addedSecond(), other})
+	assert.ErrorContains(t, err, "one added pack's patterns", "two added packs never share a call")
+	// An added pattern under a built-in pack's id stays out of its call.
+	sameID := addedSecond()
+	sameID.PackID = shipped().PackID
+	_, err = newGroup([]Config{shipped(), sameID})
+	assert.Error(t, err)
+
+	third := addedSecond()
+	third.PatternID = "acme/third"
+	g, err := newGroup([]Config{addedSecond(), third})
+	require.NoError(t, err, "one added pack's patterns share a call")
+	assert.Equal(t, "acme/scripts\x00\x00acme/third\x00"+account.Key, g.callKey(account.Key), "named by its first pattern")
+	assert.NotEqual(t, addedSecond().callKey(account.Key), g.callKey(account.Key), "it is not a pattern's own record")
+
 	// A pattern with no recorded trust is not the shared call, so its record
 	// can't overwrite the shared one.
 	unknown := second()
 	unknown.PackTrust = ""
-	g, err := newGroup([]Config{unknown})
+	g, err = newGroup([]Config{unknown})
 	require.NoError(t, err)
-	assert.Equal(t, unknown.callKey(account.Key), g.callKey(account.Key))
+	assert.NotEqual(t, account.Key, g.callKey(account.Key))
+}
+
+// An added pack's call takes over the records its patterns kept of their
+// own calls, as the built-in patterns' shared call did.
+func TestAnAddedPacksCallTakesOverItsPatternsOwnRecords(t *testing.T) {
+	dir := t.TempDir()
+	key := accounts(prsHistory())[0].account.Key
+	other := addedSecond()
+	other.PackID = "acme/other"
+	if err := SaveCandidates(dir, &Candidates{Calls: map[string]Call{
+		addedSecond().callKey(key): {Status: CallDone, Input: "old"},
+		other.callKey(key):         {Status: CallDone, Input: "theirs"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	p, _ := proposer(t, 100, &fakeRunner{answer: `{"infracost.second":[]}`})
+	p.AddedPercent = 100
+	got, err := Refresh(context.Background(), dir, prsHistory(), RefreshOptions{Proposer: p, Configs: []Config{addedSecond()}, AgentFor: anyTarget, Now: refreshed})
+	require.NoError(t, err)
+	assert.NotContains(t, got.Calls, addedSecond().callKey(key))
+	assert.Equal(t, CallDone, got.Calls[group{addedSecond()}.callKey(key)].Status)
+	assert.Equal(t, "theirs", got.Calls[other.callKey(key)].Input, "another pack's record is not this pack's")
+}
+
+// A call that no pack makes now loses its record, so a failed one cannot
+// keep its warning line. A record a live call may still read is kept.
+func TestPruneCallsDropsCallsNoPackMakes(t *testing.T) {
+	dir := t.TempDir()
+	const acct = "claude-1"
+	a := addedSecond()
+	a.PatternID = "acme/a"
+	live := group{a, addedSecond()}
+	gone := addedSecond()
+	gone.PackID = "acme/uninstalled"
+	failed := Call{Status: CallFailed, Problem: "claude: the last refresh couldn't propose: x"}
+	keep := map[string]Call{
+		acct:                        {Status: CallDone},
+		shipped().callKey(acct):     {Status: CallDone},
+		live.callKey(acct):          {Status: CallDone},
+		addedSecond().callKey(acct): {Status: CallDone},
+	}
+	drop := map[string]Call{
+		group{addedSecond()}.callKey(acct):                                       failed,
+		group{Config{PackID: a.PackID, PatternID: "acme/removed"}}.callKey(acct): failed,
+		group{gone}.callKey(acct):                                                failed,
+		gone.callKey(acct):                                                       failed,
+	}
+	all := maps.Clone(keep)
+	maps.Copy(all, drop)
+	require.NoError(t, SaveCandidates(dir, &Candidates{Calls: all}))
+
+	require.NoError(t, PruneCalls(dir, [][]Config{{shipped()}, live}))
+	got, err := LoadCandidates(dir)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, slices.Collect(maps.Keys(keep)), slices.Collect(maps.Keys(got.Calls)))
+	problems, _ := Problems(got.Calls)
+	assert.Empty(t, problems)
 }
 
 // An account read this run but given no call keeps its old per-pattern

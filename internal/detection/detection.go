@@ -28,11 +28,16 @@ import (
 type Model interface {
 	// ProposeAll runs the included patterns' blocks in one call per account,
 	// and returns what each proposed by pattern id: the built-in patterns
-	// together, or one added pattern on its own.
+	// together, or up to maxAddedPerCall of one added pack's patterns.
 	ProposeAll(ctx context.Context, in []Included) (map[string][]store.Recommendation, error)
 	// Usage is what the calls made so far used.
 	Usage() collected.RunUsage
 }
+
+// maxAddedPerCall caps an added pack's patterns in one call. Each pattern
+// adds to the answer the call is budgeted for, and the call's timeout does
+// not grow with it, so a large pack is read in a few calls.
+const maxAddedPerCall = 8
 
 // Included is one pattern a shared model call judges.
 type Included struct {
@@ -41,9 +46,10 @@ type Included struct {
 }
 
 // ModelPatterns groups the set's enabled model patterns by call: the
-// built-in ones share the first, and each added one has its own. An added
-// pack's prompt text could steer what another pattern proposes in a shared
-// call, so it stays out until every slice is checked.
+// built-in ones share the first, and each added pack's share calls of their
+// own, at most maxAddedPerCall patterns each. An added pack's prompt text
+// could steer what another pack's patterns propose in a shared call, so it
+// stays out until every slice is checked.
 func ModelPatterns(set *pack.Set) [][]Included {
 	if set == nil {
 		return nil
@@ -51,6 +57,7 @@ func ModelPatterns(set *pack.Set) [][]Included {
 	var shared []Included
 	var own [][]Included
 	for _, p := range set.Packs() {
+		var mine []Included
 		for _, pat := range p.Patterns {
 			if pat.ModelBlock() == nil || !pat.Enabled() {
 				continue
@@ -58,8 +65,22 @@ func ModelPatterns(set *pack.Set) [][]Included {
 			if p.Trust == pack.TrustBuiltin {
 				shared = append(shared, Included{Pack: p, Pattern: pat})
 			} else {
-				own = append(own, []Included{{Pack: p, Pattern: pat}})
+				mine = append(mine, Included{Pack: p, Pattern: pat})
 			}
+		}
+		// A call reads the widest window at the highest effort any of its
+		// patterns asks for, so only patterns that ask alike share one.
+		alike, kinds := map[string][]Included{}, []string{}
+		for _, in := range mine {
+			m := in.Pattern.ModelBlock()
+			kind := fmt.Sprint(m["window_days"], "\x00", m["effort"])
+			if _, ok := alike[kind]; !ok {
+				kinds = append(kinds, kind)
+			}
+			alike[kind] = append(alike[kind], in)
+		}
+		for _, kind := range kinds {
+			own = slices.AppendSeq(own, slices.Chunk(alike[kind], maxAddedPerCall))
 		}
 	}
 	if len(shared) == 0 {
